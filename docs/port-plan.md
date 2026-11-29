@@ -1,0 +1,149 @@
+# Lumi Copilot: port plan
+
+Port of ST-Copilot v2.9.0 (Quaren, MIT, https://github.com/Supker/ST-Copilot) to Lumiverse as a Spindle
+extension. Scope chosen by the user on 2026-11-30: near-full parity, everything except the theme engine, in a
+new Lumiverse-only repo.
+
+Reference docs in this folder:
+- `st-copilot-spec.md`: what the original does, with `src/file:line` references. Use it as an index into the
+  original source, not as ground truth; only some references were checked by content. When the spec and the source
+  disagree, the source wins.
+- `spindle-mapping.md`: which Spindle API, permission and UI surface implements each feature, and the gaps.
+- Original source (read-only): `G:\SillyTavern\public\scripts\extensions\third-party\ST-Copilot\src\`.
+- Working Spindle example: `G:\SillyTavern\public\scripts\extensions\third-party\next-choices\src\lumiverse\`.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Repo | `G:\lumi-copilot`, local git first. GitHub repo (name and visibility to be confirmed by the user) only when phase 0 needs an install. |
+| Manifest | `spindle.json`, identifier `lumi_copilot`, name "Copilot". |
+| Language and build | TypeScript, `Bun.build` → `dist/frontend.js` (browser ESM) and `dist/backend.js` (bun ESM), like next-choices. `dist/` is committed because Lumiverse installs from GitHub. |
+| UI | Preact + TSX in the frontend bundle (about 4 KB). The original has about 9,000 lines of jQuery UI; components keep that manageable. No `eval`/`new Function`, so no extra capabilities. Theme via `--lumiverse-*` CSS variables. |
+| Split | Backend: every LLM call, every read and write of chats, characters, lorebooks, presets and regex, the tool loop, and all persistence (`spindle.userStorage`). Frontend: window, rendering, input, search, sounds, hotkeys. RPC with `requestId` and a `hello` handshake, as in next-choices. |
+| Host-independent logic | Carried over almost verbatim from the MIT source, typed, with the MIT notice and Quaren's copyright kept: `util-text.js` (anchor matcher, JSON repair), `util-diff.js`, the proposal, tool-call and memory-update parsers, and the prompt constants in `constants.js`. Pinned with `bun test`, including the spec's conformance vectors (Part 3 §3.4.5). Only the host adapters and UI are rewritten. |
+| Tool calls | Text-parsed ```` ```tool_call ```` fences, as in the original. Works on every connection, so native tool calling is not needed. |
+| Window | Desktop: chromeless float widget (`ui_panels`) with our own header, drag area and resize handle. Mobile: dock panel (bottom sheet). Fallback if the float widget can't do resize or click-through: `mountApp` (`app_manipulation`). Settled in phase 0. |
+| Storage | `userStorage`: `settings.json`, `sessions/<chatId>/index.json`, `sessions/<chatId>/<sessionId>.json`, `memory/<scope>.json`, `stats/<yyyy-mm>.json`, `lorebook-overrides.json`. Keyed by stable Lumiverse ids (character UUID, chat UUID), not ST's array index. A cleanup pass on startup removes sessions of deleted chats, because Spindle has no chat-deleted event. |
+| Permissions | `generation, chats, chat_mutation, characters, world_books, personas, presets, regex_scripts, ui_panels`. Optional, only if needed: `app_manipulation` (ghost mode fallback), `images` (attachments). `tools` is never requested; it would expose Copilot's tools to the roleplay. |
+
+## Deviations from the original (need the user's OK)
+
+| # | Original feature | In the port | Why |
+|---|---|---|---|
+| D1 | Theme engine, colour picker, theme import/export | Dropped | Agreed: Lumiverse themes its own UI. |
+| D2 | Window backgrounds (image/video), drag "wobble" | Dropped | Part of the theming layer. |
+| D3 | Author's note in context | Dropped | Lumiverse has no author's note. |
+| D4 | Custom endpoint (direct `/chat/completions` URL + key) and the `window.fetch` patching | Dropped. Use Lumiverse connection profiles; you can add a cheap model as its own profile. | The backend sandbox blocks direct HTTP, and keys belong in Lumiverse's connection manager. |
+| D5 | Summaryception and Aspect Evolutia integrations | Dropped | Those are ST extensions. |
+| D6 | Image captioning fallback (ST Captioning extension) | Dropped. Images go only to vision-capable models. | No captioning extension in Lumiverse. |
+| D7 | Group chats: edit any member's card | Limited: Copilot knows that a chat is a group, and works on the characters it can identify from the messages. | Spindle has almost no group API. |
+| D8 | Lorebook activation | Copilot's own keyword scanner over the same books and entries (global, character, persona, chat). | Lumiverse can't run activation over arbitrary text. |
+| D9 | Inserting messages mid-chat, changing a message's role | Only if this Lumiverse build has `runtime-state-v1` (checked in phase 0); otherwise the proposal card says it can't be applied. | API limit. |
+| D10 | Macros: `{{char}}`/`{{user}}` are left unexpanded in Copilot's prompts and directives | Fixed: everything goes through `spindle.macros.resolve`. | Bug in the original. |
+| D11 | Chat-edit delete removes two messages (double splice), custom key leaks into logs and exports, settings keys that are never read | Fixed or dropped. | Bugs and dead code in the original. |
+| D12 | Uploaded completion sounds | Built-in sounds plus upload, stored per user. | The original's uploads can't play. |
+
+## Phases
+
+Each phase ends installed in Lumiverse and checked in the browser pane. The steps use the
+`step → verify: check` form.
+
+### Phase 0: scaffold and runtime spike
+
+1. Repo skeleton: `package.json`, `tsconfig.json`, `scripts/build.mjs`, `spindle.json`, `LICENSE` (MIT, both
+   copyrights), README stub, `src/backend`, `src/frontend`, `src/shared`, `test/`.
+   → verify: `bun run build` and `bun test` pass; `dist/backend.js` contains none of the blocked imports.
+2. Minimal extension: backend `hello`, ping RPC, settings load and save; frontend registers the input-bar action,
+   the Alt+Shift+C hotkey and a float widget with "hello".
+3. Dev loop: install from GitHub once, then find the fastest update path: the Update button or API, pointing the
+   installed clone's remote at the local repo, or rebuilding into the installed `dist/` plus an extension reload.
+   → verify: a one-line change shows up in Lumiverse without a new GitHub push.
+4. Spike every item the mapping marks "verify at runtime", and record the results in `docs/runtime-findings.md`:
+   - float widget: own resize handle with `setSize`, `pointer-events:none` click-through, z-index against modals,
+     drag handle in chromeless mode, saved position;
+   - host capabilities: `runtime-state-v1`, `frontend-extensibility-v2` (settings tab), `connection-kinds-v1`;
+   - `quietStream`/`rawStream` chunk shape, reasoning chunks, the `done` chunk with usage, abort;
+   - `sendToFrontend` size limit (send 1 MB, then 5 MB);
+   - undocumented keys: preset block `marker: "main_prompt"`, chat `metadata.chat_world_book_ids`, character
+     `depth_prompt`;
+   - server version against `lumiverse-spindle-types` 0.6.79.
+   → verify: every item has a recorded answer and the window design is final.
+
+### Phase 1: working Copilot (vertical slice)
+
+This phase alone already answers the original request.
+
+1. Context builder (backend): Copilot system prompt, character card fields, persona, main preset prompt, last N
+   roleplay messages (hidden toggle, swipes of the last message), regex cleanup, macros. Message layout as in the
+   original (spec Part 2 §A.4): system, `<roleplay_context>` user turn plus an assistant acknowledgement, Copilot
+   history, then the new question.
+   → verify: unit tests for the layout; the payload inspector shows the expected messages for a real chat.
+2. Generation: current connection or a chosen profile, streaming to the window, stop, regenerate with swipes,
+   continue, reasoning shown in a collapsible block, token counts.
+   → verify: ask "what should I do next turn?" in a real chat: the answer streams, Stop works, and nothing is added to
+   the roleplay chat.
+3. Sessions: several per chat, new, rename, delete, temporary sessions, export and import, kept across reloads.
+   → verify: two sessions in one chat, reload, both are still there; switching chats switches the sessions.
+4. Chat UI: Markdown rendering, edit and delete Copilot messages, swipes, copy, favourites, quick prompts with
+   macros, CTX slider, payload inspector (formatted and JSON).
+5. Settings: settings tab (or the extensions mount), configuration profiles bound to a character or chat, session
+   overrides.
+   → verify: a changed setting survives a reload; a profile bound to a character applies when you open that chat.
+
+### Phase 2: lorebooks
+
+1. Lorebook selection and scanner: books from global, character, persona and chat sources; three-state book toggle;
+   per-entry always/never overrides; keyword scan with secondary keys and logic, case sensitivity, whole words,
+   regex keys, `{{outlet::name}}`, `{{active_lorebooks}}`. "In context" badges.
+   → verify: unit tests on fixture entries; in a real chat the entries the scanner picks match what you'd expect.
+2. Lorebook Manager (drawer tab or modal): list books and entries, edit, create, delete.
+3. AI edit proposals: directive prompt, parser, target resolution, anchor matcher (carried-over code plus the
+   conformance vectors), diff viewer, apply/reject per change or all, binding a new book to the character.
+   → verify: on a scratch lorebook that Copilot created, ask Copilot to edit an entry; the diff is right; after Apply,
+   every field you didn't change (order, whole-word matching, keys) is unchanged.
+
+### Phase 3: characters and chat edits
+
+1. Character Manager: read and edit card fields, per-character context inclusion rules.
+2. Character edit and create proposals with diff and apply.
+   → verify: on a scratch character, Apply changes only the proposed fields.
+3. Chat edit proposals: edit text, hide/unhide, delete, insert (if `runtime-state-v1`), rename chat; history
+   notices.
+   → verify: in a scratch chat, the proposals land on the right messages; delete removes exactly one message.
+
+### Phase 4: tools and memory
+
+1. Tool loop on the backend: the 7 original tools (lorebook search, `get_lorebooks`, character fields, chat
+   messages, memory, `ask_user`), round limit, tool results shown in the chat, a settings pane for which tools are
+   enabled.
+   → verify: "what do my lorebooks say about X?" triggers a search tool round and the answer cites the entry.
+2. Persistent memory: global, character, chat and session scopes, the `memory-update` block parser, memory UI.
+   → verify: a fact saved in chat scope shows up in a new session of the same chat but not in another chat.
+
+### Phase 5: extras and polish
+
+1. Message picker: hand-pick roleplay messages for the context.
+2. Usage stats: messages, regenerations, sessions, lorebook edits, tokens in/out; SVG charts; filters by global,
+   character or chat over 30 days, 12 weeks or years.
+3. Attachments: text files and images (vision models), internal viewer.
+4. Ctrl+F search inside the window, ghost mode (Alt+Shift+G), completion sounds, font size, low performance
+   mode, mobile layout, debug log export (without secrets).
+   → verify: full manual pass over the README feature list in Lumiverse, desktop and mobile size.
+
+## Testing and safety
+
+- `bun test` for all pure logic: parsers, anchor matcher, diff, context layout, lorebook scanner, settings
+  migration.
+- Browser checks in the in-app browser pane with your Lumiverse login. That doesn't take over your screen or mouse.
+- Write tests (phases 2-4) only touch scratch characters, lorebooks and chats that the tests create, and remove them
+  afterwards. `G:\Lumiverse Data\lumiverse.db` is backed up before the first write test.
+
+## Delegation
+
+Following the model routing in your CLAUDE.md, with the main session reviewing every diff, running the tests and
+doing the browser checks:
+- Carried-over logic and its tests (well specified): DeepSeek.
+- Frontend UI and backend adapters (needs judgment): Sonnet 5.5, high effort.
+- Review at the end of each phase: Opus 5.5, medium effort.
+- Never two writers on the same files at once.

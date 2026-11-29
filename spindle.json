@@ -1,0 +1,22 @@
+{
+  "version": "0.1.0",
+  "name": "Copilot",
+  "identifier": "lumi_copilot",
+  "author": "disreconnected",
+  "github": "https://github.com/disreconnected/lumi-copilot",
+  "homepage": "https://github.com/disreconnected/lumi-copilot",
+  "description": "An out-of-character assistant window: brainstorm, ask about the story, and manage lorebooks, characters and chat history without touching the roleplay. Port of ST-Copilot by Quaren.",
+  "permissions": [
+    "generation",
+    "chats",
+    "chat_mutation",
+    "characters",
+    "world_books",
+    "personas",
+    "presets",
+    "regex_scripts",
+    "ui_panels"
+  ],
+  "entry_backend": "dist/backend.js",
+  "entry_frontend": "dist/frontend.js"
+}
