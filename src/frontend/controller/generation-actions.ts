@@ -1,9 +1,11 @@
 // Generation (send, regenerate, continue, stop), streaming into the store, and per-message actions.
 import type { GenerationChunk, GenerationResult } from '../../shared/api';
 import { errorMessage, isAbortError } from '../../shared/rpc';
-import type { Bucket, CopilotMessage } from '../../shared/types';
+import type { Attachment, Bucket, CopilotMessage } from '../../shared/types';
 import type { ApiCallOptions } from '../api';
 import { memoryToastLines } from '../../shared/memory';
+import { previewAttachments } from '../lib/attachments';
+import { onGenerationFinished } from '../lib/completion';
 import { shownToolCalls, upsertToolCall } from '../lib/tool-cards';
 import type { Env, GenerationKind } from './types';
 
@@ -94,11 +96,14 @@ export function createGenerationActions(env: Env) {
                 onChunk: (chunk) => onChunk(target.chatId, kind, chunk),
             });
             if (store.get().chatId === target.chatId) env.applyBucket(target.chatId, result.bucket);
+            const finished = result.bucket.sessions.flatMap((s) => s.messages).find((m) => m.id === result.messageId);
+            onGenerationFinished(kind, !finished?.error);
             if (result.memory?.length && store.get().settings.memoryNotify) {
                 env.toast([`Memory Updated (${result.memory.length})`, ...memoryToastLines(result.memory)].join('\n'), 'success', MEMORY_TOAST_MS);
             }
         } catch (error) {
             if (!(isAbortError(error) || (error as { aborted?: boolean })?.aborted)) env.toast(errorMessage(error));
+            onGenerationFinished(kind, false);
             await refetchBucket(target.chatId);
         } finally {
             if (abortController === controller) abortController = null;
@@ -114,10 +119,11 @@ export function createGenerationActions(env: Env) {
 
     // ---- generation entry points ------------------------------------------------------------------------------
 
-    function send(text: string): Promise<void> {
+    /** `attachments` are already uploaded (metadata); the text may be empty when there are some. */
+    function send(text: string, attachments?: Attachment[]): Promise<void> {
         const trimmed = text.trim();
-        if (!trimmed) return Promise.resolve();
-        return run('send', (t, options) => api.call('generate.send', { ...t, text: trimmed }, options));
+        if (!trimmed && !attachments?.length) return Promise.resolve();
+        return run('send', (t, options) => api.call('generate.send', { ...t, text: trimmed, ...(attachments?.length ? { attachments } : {}) }, options));
     }
 
     function regenerate(messageId?: string): Promise<void> {
@@ -196,7 +202,10 @@ export function createGenerationActions(env: Env) {
     async function previewPayload(draft: string) {
         const target = env.target();
         if (!target) throw new Error('Open a chat to use Copilot.');
-        return api.call('generate.preview', { ...target, draft });
+        // Files still waiting in the composer count too (their text goes in, images show as [Image "name"]). The bodies
+        // are clipped so the call stays well under the RPC limit; the inspector is a preview, not the upload.
+        const pending = previewAttachments(store.get().pendingAttachments);
+        return api.call('generate.preview', { ...target, draft, ...(pending.length ? { pendingAttachments: pending } : {}) });
     }
 
     return { send, regenerate, continueReply, regenerateFrom, answerAsk, stop: abortGeneration, abortGeneration, editMessage, toggleStar, deleteMessage, saveAndRegenerate, stepSwipe, previewPayload };

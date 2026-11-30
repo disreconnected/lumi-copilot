@@ -47,8 +47,19 @@ export function WindowSection() {
             <Field stacked label="Open / close hotkey" right={<Toggle checked={settings.hotkeyEnabled} onChange={(hotkeyEnabled) => set({ hotkeyEnabled })} />}>
                 <HotkeyInput value={settings.hotkey} onChange={(hotkey) => set({ hotkey })} />
             </Field>
+            <Field
+                stacked
+                label="Search hotkey"
+                hint="Opens search in the window after you click inside it. Elsewhere the browser's own search runs."
+                right={<Toggle checked={settings.searchHotkeyEnabled} onChange={(searchHotkeyEnabled) => set({ searchHotkeyEnabled })} />}
+            >
+                <HotkeyInput value={settings.searchHotkey} onChange={(searchHotkey) => set({ searchHotkey })} />
+            </Field>
             <Field stacked label="Ghost mode hotkey" right={<Toggle checked={settings.ghostModeHotkeyEnabled} onChange={(ghostModeHotkeyEnabled) => set({ ghostModeHotkeyEnabled })} />}>
                 <HotkeyInput value={settings.ghostModeHotkey} onChange={(ghostModeHotkey) => set({ ghostModeHotkey })} />
+            </Field>
+            <Field label="Low performance mode" hint="Turns off blur, shadows and animations, and updates a streaming reply less often.">
+                <Toggle checked={settings.performanceMode} onChange={(performanceMode) => set({ performanceMode })} />
             </Field>
         </Section>
     );

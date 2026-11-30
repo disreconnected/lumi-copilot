@@ -6,6 +6,7 @@ import {
     ensureWrapped,
     estimateTokens,
     formatPayloadAsText,
+    IMAGE_TOKENS,
     joinContinuation,
     type ContextInputs,
 } from '../../src/shared/context';
@@ -458,9 +459,12 @@ describe('estimateTokens', () => {
         expect(estimateTokens('a'.repeat(36))).toBe(11);
     });
 
-    test('parts use text parts only', () => {
-        // Text parts are joined with '\n', so 8 chars / 3.5 rounds to 3.
-        expect(estimateTokens([{ type: 'text', text: 'a'.repeat(7) }, { type: 'image_url', image_url: { url: 'x' } }])).toBe(3);
+    test('parts: the text parts by length, each image a flat IMAGE_TOKENS (D46)', () => {
+        // Text parts are joined with '\n' (8 chars / 3.5 rounds to 3); image parts add no text.
+        expect(estimateTokens([{ type: 'text', text: 'a'.repeat(4) }, { type: 'text', text: 'b'.repeat(3) }])).toBe(3);
+        expect(estimateTokens([{ type: 'text', text: 'a'.repeat(7) }, { type: 'image_url', image_url: { url: 'x' } }])).toBe(2 + IMAGE_TOKENS);
+        expect(estimateTokens([{ type: 'image_url', image_url: { url: 'x' } }, { type: 'image_url', image_url: { url: 'y' } }])).toBe(2 * IMAGE_TOKENS);
+        expect(IMAGE_TOKENS).toBe(1000);
         expect(estimateTokens([])).toBe(0);
     });
 });

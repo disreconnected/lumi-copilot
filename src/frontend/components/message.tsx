@@ -15,6 +15,7 @@ import { ChatEditCard } from './chat-proposal-card';
 import { creationKey } from '../lib/character';
 import { bodyParts, displayContent, roundLabel, shownToolCalls, visibleRecords } from '../lib/tool-cards';
 import { AskBox } from './ask-box';
+import { AttachmentBadges } from './attachments';
 import { HistoryLines } from './history-lines';
 import { Icon } from './icons';
 import { ProposalCard } from './proposal-card';
@@ -128,7 +129,10 @@ function MessageView({ msg, live, isLastAssistant, busy }: Props) {
                         </div>
                     </div>
                 ) : isUser ? (
-                    <div class="lcp-text">{msg.content}</div>
+                    <>
+                        {msg.attachments?.length ? <AttachmentBadges items={msg.attachments} /> : null}
+                        {msg.content && <div class="lcp-text">{msg.content}</div>}
+                    </>
                 ) : body.length ? (
                     body.map((part) => (part.kind === 'text' ? <Markdown key={part.key} text={part.text} /> : <ToolCard key={part.key} part={part} />))
                 ) : hasCards ? null : streaming ? (

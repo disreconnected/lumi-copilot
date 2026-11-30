@@ -202,12 +202,13 @@ describe('session and message methods', () => {
         await expect(h.call('session.setOverride', { chatId: CHAT, sessionId, key: '__proto__', value: 1 })).rejects.toThrow('Invalid override key');
     });
 
-    test('setPicked stores sorted unique non-negative integers', async () => {
+    test('setPicked stores unique non-empty message ids in the order given', async () => {
         const { h, sessionId } = await setup();
-        const b = await h.call('session.setPicked', { chatId: CHAT, sessionId, indices: [5, 2, 2, -1, 1.5, 9] });
-        expect(b.sessions[0].pickedChatIndices).toEqual([2, 5, 9]);
-        const empty = await h.call('session.setPicked', { chatId: CHAT, sessionId, indices: [] });
-        expect(empty.sessions[0].pickedChatIndices).toEqual([]);
+        const ids = ['m5', 'm2', 'm2', '', 7, null, 'm9'] as unknown as string[];
+        const b = await h.call('session.setPicked', { chatId: CHAT, sessionId, ids });
+        expect(b.sessions[0].pickedMessageIds).toEqual(['m5', 'm2', 'm9']);
+        const empty = await h.call('session.setPicked', { chatId: CHAT, sessionId, ids: [] });
+        expect(empty.sessions[0].pickedMessageIds).toEqual([]);
     });
 
     test('export then import adds a new active session', async () => {

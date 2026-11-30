@@ -1,8 +1,9 @@
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
 import type { ChatInfo } from '../../shared/api';
 import type { CopilotSettings } from '../../shared/settings';
-import type { Bucket, Memory, Session, ToolCallRecord } from '../../shared/types';
+import type { AttachmentKind, Bucket, Memory, Session, ToolCallRecord } from '../../shared/types';
 import type { TypedApi } from '../api';
+import type { PendingAttachment } from '../lib/attachments';
 import type { RpcClient } from '../rpc-client';
 import type { Store } from './store';
 
@@ -57,6 +58,14 @@ export interface DialogResult {
     checked: boolean;
 }
 
+/** The attachment shown in the lightbox; `data` is null while a sent file is being fetched. */
+export interface LightboxState {
+    kind: AttachmentKind;
+    name: string;
+    data: string | null;
+    error?: string;
+}
+
 export interface AppState {
     /** 'loading' until the backend answered and settings are loaded. */
     phase: 'loading' | 'ready' | 'error';
@@ -78,6 +87,11 @@ export interface AppState {
     isMobile: boolean;
     /** Every stored memory of the user (all scopes), newest first as the backend lists them. */
     memories: Memory[];
+    /** Files picked in the composer and not sent yet (D46). */
+    pendingAttachments: PendingAttachment[];
+    /** true while the pending files are being uploaded for a send. */
+    uploading: boolean;
+    lightbox: LightboxState | null;
 }
 
 /** Everything the action modules share. */

@@ -33,6 +33,12 @@ export interface FakeOptions {
     globalBooks?: string[];
     /** Make characters.create throw with this message. */
     failCreate?: string;
+    /** userStorage.list's path separator ('\\' as on Windows). */
+    listSeparator?: string;
+    /** read() returns '' for a missing file instead of throwing. */
+    readMissingAsEmpty?: boolean;
+    /** Like a host whose mkdir is not recursive: write needs the parent folder, mkdir fails for an existing or parentless folder. */
+    strictDirs?: boolean;
 }
 
 export interface StreamCall {
@@ -88,6 +94,11 @@ export function createFakeSpindle(options: FakeOptions = {}) {
         getGlobal: 0,
         /** Every chat write: { op, ... } (chat.updateMessage / deleteMessage / setMessagesHidden, runtimeState.write, chats.update). */
         chatOps: [] as Array<Record<string, any>>,
+        /** userStorage.write / delete (plain files: attachments, sounds). */
+        writesFile: [] as Array<{ path: string; userId?: string }>,
+        deletes: [] as Array<{ path: string; userId?: string }>,
+        /** userStorage.mkdir calls, in order. */
+        mkdirs: [] as string[],
     };
     let entrySeq = 0;
     const wbBooks: Array<{ id: string; name: string; description: string; metadata: Record<string, unknown> }> = (options.books ?? []).map((b) => ({
@@ -126,6 +137,8 @@ export function createFakeSpindle(options: FakeOptions = {}) {
     let failReads = false;
 
     const fileKey = (path: string, userId?: string) => `${userId ?? ''}:${path}`;
+    const mtimes = new Map<string, string>();
+    const dirs = new Set<string>();
     const chat = options.chat === null ? null : { id: 'chat1', character_id: 'char1', name: 'The chat', metadata: {}, ...(options.chat ?? {}) };
     const character =
         options.character === null
@@ -176,6 +189,59 @@ export function createFakeSpindle(options: FakeOptions = {}) {
             error: (m: string) => calls.logs.push(`error ${m}`),
         },
         userStorage: {
+            // Plain files share `files` with the JSON ones, as on the host; `mtimes` holds each file's ISO modifiedAt.
+            async read(path: string, userId?: string) {
+                if (failReads) throw new Error('storage unavailable');
+                const text = files.get(fileKey(path, userId));
+                if (text === undefined) {
+                    if (options.readMissingAsEmpty) return '';
+                    throw new Error(`ENOENT: ${path}`);
+                }
+                return text;
+            },
+            async write(path: string, data: string, userId?: string) {
+                calls.writesFile.push({ path, userId });
+                if (options.strictDirs) {
+                    const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+                    if (parent && !dirs.has(fileKey(parent, userId))) throw new Error(`ENOENT: ${path}`);
+                }
+                files.set(fileKey(path, userId), data);
+                mtimes.set(fileKey(path, userId), new Date().toISOString());
+            },
+            async delete(path: string, userId?: string) {
+                calls.deletes.push({ path, userId });
+                files.delete(fileKey(path, userId));
+                mtimes.delete(fileKey(path, userId));
+            },
+            async exists(path: string, userId?: string) {
+                return files.has(fileKey(path, userId));
+            },
+            async mkdir(path: string, userId?: string) {
+                calls.mkdirs.push(path);
+                if (!options.strictDirs) return;
+                const parent = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
+                if (dirs.has(fileKey(path, userId))) throw new Error(`EEXIST: ${path}`);
+                if (parent && !dirs.has(fileKey(parent, userId))) throw new Error(`ENOENT: ${path}`);
+                dirs.add(fileKey(path, userId));
+            },
+            /** Like the host: paths relative to the prefix, recursive, with the platform separator (see listSeparator). */
+            async list(prefix = '', userId?: string) {
+                const start = fileKey(prefix, userId);
+                return [...files.keys()]
+                    .filter((k) => k.startsWith(start))
+                    .map((k) => k.slice(start.length).replace(/^\//, '').replace(/\//g, options.listSeparator ?? '/'));
+            },
+            async stat(path: string, userId?: string) {
+                const key = fileKey(path, userId);
+                const exists = files.has(key);
+                return {
+                    exists,
+                    isFile: exists,
+                    isDirectory: false,
+                    sizeBytes: exists ? files.get(key)!.length : 0,
+                    modifiedAt: mtimes.get(key) ?? new Date(0).toISOString(),
+                };
+            },
             async getJson(path: string, opts?: { fallback?: unknown; userId?: string }) {
                 calls.getJson.push(path);
                 if (getJsonDelay) await new Promise((r) => setTimeout(r, getJsonDelay));
@@ -413,6 +479,10 @@ export function createFakeSpindle(options: FakeOptions = {}) {
         setGetJsonDelay(ms: number) {
             getJsonDelay = ms;
         },
+        /** Set a stored file's modifiedAt (to age an attachment). */
+        setModified(path: string, at: Date, userId = 'u1') {
+            mtimes.set(fileKey(path, userId), at.toISOString());
+        },
         /** Deliver a host event to the backend's subscribers. */
         emit(event: string, payload: unknown, userId?: string) {
             for (const handler of handlers.get(event) ?? []) handler(payload, userId);
@@ -443,9 +513,12 @@ export interface CallOptions {
 }
 
 /** A backend on top of a fake spindle. Several harnesses may share one `files` map to simulate a restart. */
-export function createHarness(options: FakeOptions = {}, backendOptions: { debounceMs?: number; coalesceMs?: number; syncMs?: number; askTimeoutMs?: number } = {}) {
+export function createHarness(
+    options: FakeOptions = {},
+    backendOptions: { debounceMs?: number; coalesceMs?: number; syncMs?: number; askTimeoutMs?: number; statsDebounceMs?: number } = {},
+) {
     const fake = createFakeSpindle(options);
-    const backend = createBackend(fake.spindle, { version: 'test', debounceMs: 20, coalesceMs: 0, syncMs: 0, ...backendOptions });
+    const backend = createBackend(fake.spindle, { version: 'test', debounceMs: 20, statsDebounceMs: 20, coalesceMs: 0, syncMs: 0, ...backendOptions });
     const events: Array<{ name: string; data: unknown; userId: string | undefined }> = [];
     backend.setBroadcast((name, data, userId) => events.push({ name, data, userId }));
 

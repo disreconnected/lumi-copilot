@@ -79,6 +79,8 @@ export function createSettingsActions(env: Env, ask: (request: DialogRequest) =>
     function applyRemoteSettings(remote: CopilotSettings): void {
         if (saveTimer || inFlight > 0) return;
         if (JSON.stringify(remote) === lastSentJson || deepEqual(remote, settings())) return;
+        // What the backend holds now; otherwise a later change back to our last sent value would be taken for our echo.
+        lastSentJson = JSON.stringify(remote);
         store.set({ settings: remote });
     }
 

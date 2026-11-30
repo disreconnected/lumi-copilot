@@ -5,7 +5,10 @@ import { BOT_SVG } from './components/icons';
 import { ControllerContext } from './components/context';
 import { HostSettingsTab } from './components/host-settings-tab';
 import { createController } from './controller';
+import { installCompletion } from './lib/completion';
+import { installDebugListeners, recordRpc } from './lib/debug-log';
 import { parseHotkey, matchesHotkey } from './lib/hotkeys';
+import { installSearchHotkey } from './lib/search';
 import { createRpcClient } from './rpc-client';
 import { STYLES } from './styles';
 import { createWindowManager } from './window-manager';
@@ -16,7 +19,7 @@ export function setup(ctx: SpindleFrontendContext) {
     const cleanups: Array<() => void> = [];
     const track = (cleanup: () => void) => cleanups.push(cleanup);
 
-    const rpc = createRpcClient(ctx);
+    const rpc = createRpcClient(ctx, recordRpc);
     track(() => rpc.dispose());
     track(ctx.dom.addStyle(STYLES));
 
@@ -27,6 +30,29 @@ export function setup(ctx: SpindleFrontendContext) {
     controller.start();
 
     const settings = () => controller.store.get().settings;
+
+    // Debug log (own errors, changed setting names), completion sounds and the search hotkey.
+    track(
+        installDebugListeners({
+            readSettings: () => ({ ready: controller.store.get().phase === 'ready', settings: settings() }),
+            subscribe: (listener) => controller.store.subscribe(listener),
+        }),
+    );
+    track(
+        installCompletion({
+            settings,
+            loadSound: async (id) => (await rpc.call<{ dataUrl: string }>('sounds.get', { id })).dataUrl,
+        }),
+    );
+    track(
+        installSearchHotkey({
+            settings,
+            isVisible: () => manager.isVisible(),
+            widgetRoot: () => manager.getWidget()?.root ?? null,
+            hasChat: () => !!controller.store.get().bucket,
+            isBlocked: () => controller.store.get().settingsOpen || controller.store.get().dialog !== null || controller.store.get().lightbox !== null,
+        }),
+    );
 
     // Input bar action ("Copilot" in the composer's extras menu).
     try {

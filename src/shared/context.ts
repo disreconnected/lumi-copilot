@@ -8,6 +8,7 @@ import { isCharFieldIncluded } from './settings';
 import { CONTEXT_ACK, DEFAULT_SYSTEM_PROMPT } from './prompts';
 import type { CharacterInfo, CopilotMessage, LlmMessage, RoleplayMessage } from './types';
 import { buildHistoryContext, guessHistoryCategory } from './lb-changes';
+import { mergeAttachmentContent } from './attachments';
 
 export interface ContextInputs {
     settings: EffectiveSettings;
@@ -32,6 +33,8 @@ export interface ContextInputs {
     moduleBlocks?: string[];
     /** Copilot session history (oldest first). Messages with `pending` or `error` without content are skipped. */
     history: CopilotMessage[];
+    /** Stored attachment bodies by id (data URL or text); a missing id is sent as "not available" (D46). */
+    attachmentBodies?: Map<string, string>;
     /** Extra trailing user turn (Continue prompt, or the inspector's draft); null = none. */
     pendingUserText: string | null;
 }
@@ -212,7 +215,14 @@ export function assembleMessages(input: ContextInputs): LlmMessage[] {
     for (const message of input.history.slice(-limit)) {
         if (message.pending === true) continue;
         if (message.error && !message.content) continue;
-        messages.push({ role: message.role === 'system' ? 'user' : message.role, content: message.content });
+        // api.js:219-230: a message's files and images are sent again on every turn (D46).
+        const content = message.attachments?.length
+            ? mergeAttachmentContent(
+                  message.content,
+                  message.attachments.map((attachment) => ({ attachment, body: input.attachmentBodies?.get(attachment.id) ?? null })),
+              )
+            : message.content;
+        messages.push({ role: message.role === 'system' ? 'user' : message.role, content });
 
         // Spec A.8: proposal outcomes recorded on the active swipe (or the message, without swipes) are re-sent
         // as an extra user turn, so the model knows the outcome without re-emitting the block.
@@ -277,12 +287,15 @@ export function joinContinuation(existing: string, continuation: string): string
     return trimmed + (needsSpace ? ' ' : '') + continuation;
 }
 
-/** Fallback token estimate when no tokenizer is available: ceil(chars / 3.5). */
+/** Tokens counted for one image part (a flat guess, D46). */
+export const IMAGE_TOKENS = 1000;
+
+/** Fallback token estimate when no tokenizer is available: ceil(chars / 3.5), plus IMAGE_TOKENS per image. */
 export function estimateTokens(content: string | LlmMessage['content']): number {
     if (!content) return 0;
+    const images = Array.isArray(content) ? content.filter((part) => part.type === 'image_url').length * IMAGE_TOKENS : 0;
     const text = Array.isArray(content)
-        ? content.map((part) => (part.type === 'text' ? part.text : '')).join('\n')
+        ? content.flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')
         : content;
-    if (!text) return 0;
-    return Math.ceil(text.length / 3.5);
+    return images + (text ? Math.ceil(text.length / 3.5) : 0);
 }

@@ -4,6 +4,7 @@ import type { SpindleFloatWidgetHandle, SpindleFrontendContext } from 'lumiverse
 import { App } from './components/app';
 import { ControllerContext } from './components/context';
 import type { Controller } from './controller';
+import { primeAudio } from './lib/sounds';
 
 const DEFAULT_SIZE = { width: 440, height: 600 };
 const MIN_SIZE = { width: 320, height: 300 };
@@ -106,6 +107,8 @@ export function createWindowManager(ctx: SpindleFrontendContext, controller: Con
                 if (!(event.target as Element | null)?.closest?.('[data-drag-handle]')) event.stopPropagation();
             });
         }
+        // Audio may only start after a user gesture: the first press in the window readies the completion sound.
+        handle.root.addEventListener('pointerdown', primeAudio, { capture: true, once: true });
         cleanups.push(handle.onDragEnd(remember));
         render(
             <ControllerContext.Provider value={controller}>

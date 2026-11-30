@@ -15,16 +15,19 @@
 // again, up to toolsMaxRounds times. The stored content is the closed round texts joined by '\n\n'; its fences line
 // up one to one with the stored records.
 import type { GenerationRequestDTO, LlmMessageDTO, LlmMessagePartDTO } from 'lumiverse-spindle-types';
-import type { GenerationChunk, GenerationResult } from '../shared/api';
+import type { ApiParams, GenerationChunk, GenerationResult } from '../shared/api';
+import { attachmentPreviewText } from '../shared/attachments';
 import { normalizeCharNamesInBlock } from '../shared/char-changes';
-import { estimateTokens, formatPayloadAsText, joinContinuation, applyTrimStrings } from '../shared/context';
+import { IMAGE_TOKENS, estimateTokens, formatPayloadAsText, joinContinuation, applyTrimStrings } from '../shared/context';
 import { parseMemoryBlockFromText, stripMemoryBlock } from '../shared/memory';
 import { CONTINUE_PROMPT } from '../shared/prompts';
-import { addMessage, addSwipe, deleteMessage, genId, replaceSession, truncateAfter, updateMessage } from '../shared/session-ops';
+import { addMessage, addSwipe, deleteMessage, genId, normalizeAttachments, replaceSession, truncateAfter, updateMessage } from '../shared/session-ops';
 import { effectiveSettings, type EffectiveSettings } from '../shared/settings';
 import { isErrorResult } from '../shared/tool-exec';
 import { closeOpenFence, enabledTools, formatToolResults, outsideToolFences, resultText, toolFenceSegments, type ParsedCall } from '../shared/tools';
-import type { AppliedMemory, Bucket, CopilotMessage, LlmMessage, Memory, Session, ToolCallRecord, Usage } from '../shared/types';
+import type { AppliedMemory, Attachment, AttachmentKind, Bucket, CopilotMessage, LlmMessage, Memory, Session, StatMetric, ToolCallRecord, Usage } from '../shared/types';
+import { NOT_AVAILABLE, attachmentExists } from './attachments';
+import { clipText } from './debug-log';
 import { buildMessages, hiddenTagsOf, resolveMacros, resolveProposalNames, type Deps } from './gather';
 import { applyReplyMemory } from './memory';
 import type { HandlerContext } from './rpc-server';
@@ -44,6 +47,15 @@ export interface GenerateOptions {
 }
 
 type Mode = 'new' | 'swipe' | 'continue';
+type Kind = 'send' | 'regenerate' | 'continue';
+
+/** What the generator reports to stats and the debug log (D45, D52). Hooks must not throw. */
+export interface GeneratorHooks {
+    stat?(userId: string, chatId: string, metric: StatMetric, value: number): void;
+    debug?(userId: string, type: string, data: Record<string, unknown>): void;
+    /** Messages were removed (a regenerate on a user message): unused attachment files may be pruned. */
+    messagesDropped?(userId: string, chatId: string): void;
+}
 
 interface Plan {
     messageId: string;
@@ -51,6 +63,8 @@ interface Plan {
     /** Copilot history for the request (oldest first). */
     history: CopilotMessage[];
     pendingUserText: string | null;
+    /** The plan removed messages from the session (regenerate on a user message). */
+    dropped?: boolean;
 }
 
 interface ModelOutput {
@@ -147,6 +161,20 @@ function sumTokens(messages: LlmMessage[]): number {
     return messages.reduce((total, m) => total + estimateTokens(m.content), 0);
 }
 
+/** generate.preview's pendingAttachments, cleaned: name and kind, and the text of a text file. */
+function pendingItems(raw: unknown): { name: string; kind: AttachmentKind; text?: string }[] {
+    if (!Array.isArray(raw)) return [];
+    const out: { name: string; kind: AttachmentKind; text?: string }[] = [];
+    for (const item of raw) {
+        if (!item || typeof item !== 'object') continue;
+        const r = item as Record<string, unknown>;
+        if (r.kind !== 'image' && r.kind !== 'text') continue;
+        const name = typeof r.name === 'string' && r.name ? r.name : 'file';
+        out.push(r.kind === 'text' && typeof r.text === 'string' ? { name, kind: r.kind, text: r.text } : { name, kind: r.kind });
+    }
+    return out;
+}
+
 function addUsage(a: Usage | undefined, b: Usage): Usage {
     if (!a) return b;
     return { input: a.input + b.input, output: a.output + b.output, estimated: a.estimated || b.estimated };
@@ -156,7 +184,7 @@ function numberOrUndefined(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
-export function createGenerator(deps: Deps, store: Store, options: GenerateOptions = {}) {
+export function createGenerator(deps: Deps, store: Store, options: GenerateOptions = {}, hooks: GeneratorHooks = {}) {
     const coalesceMs = options.coalesceMs ?? 50;
     const syncMs = options.syncMs ?? 1000;
     const askTimeoutMs = options.askTimeoutMs ?? 10 * 60 * 1000;
@@ -271,8 +299,8 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
         return session;
     }
 
-    function planSend(session: Session, text: string): { session: Session; plan: Plan } {
-        const withUser = addMessage(session, 'user', text);
+    function planSend(session: Session, text: string, attachments: Attachment[]): { session: Session; plan: Plan } {
+        const withUser = addMessage(session, 'user', text, attachments.length ? { attachments } : undefined);
         const history = withUser.session.messages;
         const withReply = addMessage(withUser.session, 'assistant', '', { pending: true });
         return { session: withReply.session, plan: { messageId: withReply.message.id, mode: 'new', history, pendingUserText: null } };
@@ -291,7 +319,8 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
             const kept = truncateAfter(session, target.id);
             const history = kept.messages;
             const withReply = addMessage(kept, 'assistant', '', { pending: true });
-            return { session: withReply.session, plan: { messageId: withReply.message.id, mode: 'new', history, pendingUserText: null } };
+            const dropped = kept.messages.length < messages.length;
+            return { session: withReply.session, plan: { messageId: withReply.message.id, mode: 'new', history, pendingUserText: null, dropped } };
         }
         if (target.role !== 'assistant') throw new Error('Only user and assistant messages can be regenerated.');
 
@@ -428,6 +457,7 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
 
     async function generate(
         ctx: HandlerContext,
+        kind: Kind,
         chatId: string,
         sessionId: string,
         prepare: (session: Session, effective: EffectiveSettings) => Promise<(session: Session) => { session: Session; plan: Plan }>,
@@ -446,6 +476,13 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
                 const planned = planner(session);
                 return { bucket: replaceSession(b, planned.session), value: planned.plan };
             });
+            // Counted once the plan is stored, so a refused call counts nothing (D45: a regenerate counts once).
+            if (kind === 'send') hooks.stat?.(userId, chatId, 'msg', 1);
+            if (kind === 'regenerate') hooks.stat?.(userId, chatId, 'regen', 1);
+            if (plan.dropped) hooks.messagesDropped?.(userId, chatId);
+            const started = Date.now();
+            hooks.debug?.(userId, 'gen.start', { kind });
+
             const emit = (chunk: GenerationChunk) => ctx.emit(chunk);
             emit({ type: 'start', bucket, messageId: plan.messageId });
 
@@ -637,6 +674,18 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
             const applied = thrown === undefined ? await applyMemory(settings, userId, chatId, sessionId, memoryText) : [];
 
             const finalBucket = await finalize(userId, chatId, sessionId, plan, outcome);
+            hooks.debug?.(userId, 'gen.end', {
+                kind,
+                ms: Date.now() - started,
+                tokIn: usage?.input ?? 0,
+                tokOut: usage?.output ?? 0,
+                error: outcome.error ? clipText(outcome.error) : null,
+            });
+            // Tokens count only for a finished generation: this run's usage, summed over its tool rounds.
+            if (thrown === undefined && usage) {
+                hooks.stat?.(userId, chatId, 'tokIn', usage.input);
+                hooks.stat?.(userId, chatId, 'tokOut', usage.output);
+            }
             if (thrown !== undefined) throw thrown;
             return { bucket: finalBucket, messageId: plan.messageId, ...(applied.length ? { memory: applied } : {}) };
         } finally {
@@ -645,6 +694,17 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
     }
 
     // ---- public methods -------------------------------------------------------------------------------------
+
+    /** The send's attachments as stored metadata; each must be an uploaded file of this chat (else 'File not available.'). */
+    async function checkAttachments(userId: string, chatId: string, raw: unknown): Promise<Attachment[]> {
+        if (raw === undefined || raw === null) return [];
+        if (!Array.isArray(raw)) throw new Error(NOT_AVAILABLE);
+        const attachments = normalizeAttachments(raw) ?? [];
+        if (attachments.length !== raw.length) throw new Error(NOT_AVAILABLE);
+        const found = await Promise.all(attachments.map((a) => attachmentExists(spindle.userStorage, userId, chatId, a.id)));
+        if (found.includes(false)) throw new Error(NOT_AVAILABLE);
+        return attachments;
+    }
 
     async function expandIfEnabled(userId: string, chatId: string, settings: EffectiveSettings, text: string): Promise<string> {
         if (!settings.autoExpandMacros || !text) return text;
@@ -658,30 +718,34 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
     }
 
     return {
-        send(ctx: HandlerContext, params: { chatId: string; sessionId: string; text: string }): Promise<GenerationResult> {
-            return generate(ctx, params.chatId, params.sessionId, async (_session, effective) => {
+        send(ctx: HandlerContext, params: ApiParams<'generate.send'>): Promise<GenerationResult> {
+            return generate(ctx, 'send', params.chatId, params.sessionId, async (_session, effective) => {
                 const raw = typeof params.text === 'string' ? params.text : '';
-                if (!raw.trim()) throw new Error('Type a message first.');
+                const attachments = await checkAttachments(ctx.userId, params.chatId, params.attachments);
+                if (!raw.trim() && !attachments.length) throw new Error('Type a message first.');
                 const text = await expandIfEnabled(ctx.userId, params.chatId, effective, raw);
-                return (session) => planSend(session, text);
+                return (session) => planSend(session, text, attachments);
             });
         },
 
         regenerate(ctx: HandlerContext, params: { chatId: string; sessionId: string; messageId?: string }): Promise<GenerationResult> {
-            return generate(ctx, params.chatId, params.sessionId, async () => (session) => planRegenerate(session, params.messageId));
+            return generate(ctx, 'regenerate', params.chatId, params.sessionId, async () => (session) => planRegenerate(session, params.messageId));
         },
 
         continue(ctx: HandlerContext, params: { chatId: string; sessionId: string; messageId?: string }): Promise<GenerationResult> {
-            return generate(ctx, params.chatId, params.sessionId, async () => (session) => planContinue(session, params.messageId));
+            return generate(ctx, 'continue', params.chatId, params.sessionId, async () => (session) => planContinue(session, params.messageId));
         },
 
         /** What would be sent for `draft` right now. Reads only: no bucket change, nothing generated. */
-        async preview(ctx: HandlerContext, params: { chatId: string; sessionId: string; draft: string }) {
+        async preview(ctx: HandlerContext, params: ApiParams<'generate.preview'>) {
             const { userId } = ctx;
             const globals = await store.getSettings(userId);
             const session = findSession(await store.read(userId, params.chatId), params.sessionId);
             const settings = effectiveSettings(globals, session.overrides);
-            const draft = await expandIfEnabled(userId, params.chatId, settings, typeof params.draft === 'string' ? params.draft : '');
+            const expanded = await expandIfEnabled(userId, params.chatId, settings, typeof params.draft === 'string' ? params.draft : '');
+            // Files not uploaded yet show in the inspector's text form (D46); each image counts IMAGE_TOKENS.
+            const pending = pendingItems(params.pendingAttachments);
+            const draft = pending.length ? attachmentPreviewText(expanded, pending) : expanded;
             const messages = await buildMessages(deps, {
                 userId,
                 chatId: params.chatId,
@@ -691,7 +755,8 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
                 pendingUserText: draft.trim() ? draft : null,
                 memories: await loadMemories(userId),
             });
-            return { messages, text: formatPayloadAsText(messages), tokens: sumTokens(messages) };
+            const images = pending.filter((item) => item.kind === 'image').length;
+            return { messages, text: formatPayloadAsText(messages), tokens: sumTokens(messages) + images * IMAGE_TOKENS };
         },
 
         /** Answer a waiting ask_user; only the user whose generation asked can answer it. */

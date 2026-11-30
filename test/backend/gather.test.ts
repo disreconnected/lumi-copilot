@@ -54,10 +54,10 @@ describe('roleplay messages', () => {
         }
     });
 
-    test('picked messages are chosen by index_in_chat', async () => {
+    test('picked messages are chosen by message id', async () => {
         const h = createHarness({ messages: chatMessages(8) });
         const { activeSessionId: sessionId } = await h.call('bucket.get', { chatId: CHAT });
-        await h.call('session.setPicked', { chatId: CHAT, sessionId: sessionId!, indices: [1, 6] });
+        await h.call('session.setPicked', { chatId: CHAT, sessionId: sessionId!, ids: ['m1', 'm6'] });
         const { messages } = await h.call('generate.preview', { chatId: CHAT, sessionId: sessionId!, draft: '' });
         const joined = allText(messages);
         expect(joined).toContain('MSG-1 ');

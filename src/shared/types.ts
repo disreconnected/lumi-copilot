@@ -38,6 +38,19 @@ export interface CopilotMessage {
     historyLines?: string[];
     /** Tool calls for a message without swipes (otherwise they live on the active swipe). */
     toolCalls?: ToolCallRecord[];
+    /** Files sent with a user message: metadata only, bodies in `attachments/<chatId>/<id>.txt` (phase 5, D46). */
+    attachments?: Attachment[];
+}
+
+export type AttachmentKind = 'image' | 'text';
+
+export interface Attachment {
+    id: string; // 'att_<ts>_<rand5>'
+    name: string;
+    mime: string;
+    /** Bytes of the stored body. */
+    size: number;
+    kind: AttachmentKind;
 }
 
 export interface Session {
@@ -48,8 +61,8 @@ export interface Session {
     isTemporary: boolean;
     /** Per-session settings overrides, merged over the global settings (spec Part 1 §2.3). */
     overrides: Record<string, unknown>;
-    /** Roleplay message indices (index_in_chat) hand-picked for context (phase 5); empty = use contextDepth. */
-    pickedChatIndices?: number[];
+    /** Roleplay message ids hand-picked for context (phase 5, D44); empty = use contextDepth. */
+    pickedMessageIds?: string[];
 }
 
 /** All Copilot sessions of one roleplay chat. Stored as userStorage `sessions/<chatId>.json`. */
@@ -233,4 +246,39 @@ export interface ToolCallRecord {
     status: ToolCallStatus;
     /** What the model was sent: the string result, or JSON.stringify(result, null, 2). Absent while running or skipped. */
     result?: string;
+}
+
+/** One roleplay message in the message picker (phase 5, D44). */
+export interface PickerMessage {
+    /** index_in_chat */
+    index: number;
+    id: string;
+    role: 'user' | 'assistant' | 'system';
+    name: string;
+    hidden: boolean;
+    /** Hidden blocks stripped; first N lines, '…', last M lines; each line at most 200 characters. */
+    preview: string;
+    truncated: boolean;
+}
+
+export type StatMetric = 'msg' | 'regen' | 'sess' | 'tokIn' | 'tokOut' | 'qp' | 'lb' | 'edit';
+/** 'YYYYMMDD' -> 8 counts in STAT_METRICS order. */
+export type StatDays = Record<string, number[]>;
+/** Stats for the stats tab; `c` is null in a group chat (D45). */
+export interface StatsView {
+    g: StatDays;
+    c: StatDays | null;
+    ch: StatDays;
+}
+
+export interface CustomSound {
+    id: string;
+    name: string;
+    size: number;
+}
+
+export interface DebugEntry {
+    ts: number;
+    type: string;
+    data?: Record<string, unknown>;
 }

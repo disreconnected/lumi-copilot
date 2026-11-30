@@ -251,6 +251,18 @@ export const OVERRIDE_KEYS = [
 /** Effective settings = globals, then the active session's overrides (shallow, as in the original). */
 export type EffectiveSettings = CopilotSettings & Record<string, unknown>;
 
+/** The synthesized completion sounds: the keys of ST-Copilot ui/ui-widgets.js:452 `_SOUND_PRESETS`, without 'none'. */
+export const SOUND_PRESET_KEYS = ['chime', 'bell', 'soft', 'digital', 'pop'] as const;
+/** An uploaded sound's id (`snd_<ts>_<rand5>`); the setting holds it as `custom_<id>` (D48). */
+export const SOUND_ID_RE = /^snd_\d+_[a-z0-9]{1,10}$/;
+
+/** 'none', a preset key, or 'custom_<sound id>'. */
+export function isCompletionSound(value: unknown): value is string {
+    if (typeof value !== 'string') return false;
+    if (value === 'none' || (SOUND_PRESET_KEYS as readonly string[]).includes(value)) return true;
+    return value.startsWith('custom_') && SOUND_ID_RE.test(value.slice('custom_'.length));
+}
+
 /** Inclusive [min, max] ranges for every numeric setting; integers unless noted. */
 const NUMBER_RANGES: Record<string, [number, number]> = {
     opacity: [20, 100],
@@ -319,6 +331,7 @@ export function normalizeSettings(raw: unknown): CopilotSettings {
 
     // Legacy `true`/`'auto'` mean 'on'; 'off' is the only way to force non-streaming.
     out.forceStreaming = raw.forceStreaming === 'off' ? 'off' : 'on';
+    if (!isCompletionSound(out.completionSound)) out.completionSound = 'none';
 
     return out as unknown as CopilotSettings;
 }

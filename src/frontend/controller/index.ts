@@ -8,13 +8,18 @@ import type { Bucket, Session } from '../../shared/types';
 import { createApi } from '../api';
 import type { RpcClient } from '../rpc-client';
 import { chatIdFromEvent } from '../lib/chat-events';
+import { createAttachmentActions } from './attachment-actions';
 import { createCharacterActions } from './character-actions';
 import { createGenerationActions } from './generation-actions';
 import { createLorebookActions } from './lorebook-actions';
 import { createMemoryActions } from './memory-actions';
 import { createSessionActions } from './session-actions';
 import { createSettingsActions } from './settings-actions';
-import { createStore } from './store';
+import { createStatsActions } from './stats-actions';
+import { createStore, type Store } from './store';
+
+/** A streaming reply renders at most this often in low performance mode (D50). */
+const LOW_PERF_THROTTLE_MS = 250;
 import type { AppState, ConnectionOption, DialogRequest, DialogResult, Env } from './types';
 
 const INFO_REFRESH_EVENTS = ['MESSAGE_SENT', 'MESSAGE_DELETED', 'GENERATION_ENDED'];
@@ -28,7 +33,7 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
         }
     })();
 
-    const store = createStore<AppState>({
+    const store: Store<AppState> = createStore<AppState>({
         phase: 'loading',
         error: null,
         toast: null,
@@ -47,7 +52,10 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
         connections: [],
         isMobile,
         memories: [],
-    });
+        pendingAttachments: [],
+        uploading: false,
+        lightbox: null,
+    }, { throttleMs: (): number => (store.get().settings.performanceMode ? LOW_PERF_THROTTLE_MS : 40) });
     const api = createApi(rpc);
     const cleanups: Array<() => void> = [];
     let toastId = 0;
@@ -119,6 +127,8 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
     const lorebook = createLorebookActions(env);
     const characters = createCharacterActions(env);
     const memory = createMemoryActions(env);
+    const attachments = createAttachmentActions(env);
+    const stats = createStatsActions(env);
 
     // ---- chat tracking ---------------------------------------------------------------------------------------
 
@@ -134,6 +144,9 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
     async function setChat(chatId: string | null): Promise<void> {
         const token = ++chatSeq;
         generation.abortGeneration();
+        // A viewer from the old chat closes, and a late attachment.get of it is dropped. Pending files stay: they are
+        // uploaded into the chat they are sent in.
+        attachments.closeLightbox();
         store.set({ chatId, characterId: null, chat: null, bucket: null, busy: null, stream: null, chatLoading: !!chatId });
         if (!chatId) return;
         try {
@@ -205,6 +218,7 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
         store.set({ phase: 'loading', error: null });
         try {
             await rpc.waitForBackend();
+            stats.sendTimezone();
             const settings = await api.call('settings.get');
             if (disposed) return;
             settingsActions.setLoadedSettings(settings);
@@ -240,6 +254,7 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
             rpc.onEvent('memory.changed', (data) => memory.applyMemories((data as ApiEvents['memory.changed']).memories)),
             rpc.onEvent('settings.changed', (data) => settingsActions.applyRemoteSettings((data as ApiEvents['settings.changed']).settings)),
             rpc.onHello(() => {
+                stats.sendTimezone();
                 // A restarted backend: reload everything once it is up.
                 if (store.get().phase !== 'loading') void init();
             }),
@@ -272,6 +287,8 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
         ...lorebook,
         ...characters,
         ...memory,
+        ...attachments,
+        ...stats,
         start,
         init,
         dispose,

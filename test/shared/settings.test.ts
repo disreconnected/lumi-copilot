@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import {
     DEFAULT_SETTINGS,
+    SOUND_PRESET_KEYS,
+    isCompletionSound,
     applyProfile,
     effectiveSettings,
     isCharFieldIncluded,
@@ -263,5 +265,21 @@ describe('pruneOverrides', () => {
         const snapshot = structuredClone(overrides);
         pruneOverrides(globals, overrides);
         expect(overrides).toEqual(snapshot);
+    });
+});
+
+describe('completionSound (D48)', () => {
+    test("keeps 'none', a preset key or custom_<sound id>; anything else becomes 'none'", () => {
+        for (const kept of ['none', ...SOUND_PRESET_KEYS, 'custom_snd_1700000000000_ab12c']) {
+            expect(normalizeSettings({ completionSound: kept }).completionSound).toBe(kept);
+        }
+        for (const dropped of ['beep', 'custom_', 'custom_../x', 'snd_1_abc', 'custom_legacy', 3]) {
+            expect(normalizeSettings({ completionSound: dropped }).completionSound).toBe('none');
+        }
+    });
+
+    test('the presets are the original keys without none', () => {
+        expect([...SOUND_PRESET_KEYS]).toEqual(['chime', 'bell', 'soft', 'digital', 'pop']);
+        expect(isCompletionSound('pop')).toBe(true);
     });
 });

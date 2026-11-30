@@ -8,7 +8,8 @@ export interface Store<S> {
 
 const THROTTLE_MS = 40;
 
-export function createStore<S extends object>(initial: S): Store<S> {
+/** `throttleMs`: read at each throttled update (low performance mode renders a stream less often, D50). */
+export function createStore<S extends object>(initial: S, config: { throttleMs?: () => number } = {}): Store<S> {
     let state = initial;
     const listeners = new Set<() => void>();
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -26,7 +27,7 @@ export function createStore<S extends object>(initial: S): Store<S> {
         set(patch, options) {
             state = { ...state, ...patch };
             if (options?.throttle) {
-                if (!timer) timer = setTimeout(notify, THROTTLE_MS);
+                if (!timer) timer = setTimeout(notify, config.throttleMs?.() ?? THROTTLE_MS);
             } else {
                 notify();
             }

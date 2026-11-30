@@ -2,10 +2,12 @@ import type { CharField, CopilotSettings } from '../../../shared/settings';
 import { useAppState, useController } from '../context';
 import { Section, Toggle } from '../ui';
 import { CHAR_EDIT_FIELD, CHAR_EDIT_PROMPT_FIELD, CHAT_EDIT_FIELD, CHAT_EDIT_PROMPT_FIELD, CONTEXT_FIELDS, FieldControl, GENERATION_FIELDS, LOREBOOK_FIELDS, LOREBOOK_PROMPT_FIELD } from './fields';
+import { DebugSection } from './debug-section';
 import { MemorySection } from './memory-section';
 import { ProfilesSection } from './profiles-section';
 import { PromptSection } from './prompt-section';
 import { QuickPromptsSection } from './quick-prompts-section';
+import { SoundsSection } from './sounds-section';
 import { ToolsSection } from './tools-section';
 import { WindowSection } from './window-section';
 
@@ -94,6 +96,8 @@ export function GlobalTab() {
             <PromptSection />
             <QuickPromptsSection />
             <WindowSection />
+            <SoundsSection />
+            <DebugSection />
         </div>
     );
 }

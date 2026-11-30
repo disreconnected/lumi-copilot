@@ -6,7 +6,7 @@ import type { SessionExport } from './session-ops';
 import type { LbChange } from './lb-changes';
 import type { CharChange, CharCreation } from './char-changes';
 import type { ChatChange } from './chat-changes';
-import type { ActiveEntry, AppliedMemory, BookSource, Bucket, CharEditField, CharEntity, CopilotMessage, LbEntry, LlmMessage, Memory, MemoryScope, PersonaEntity, ToolCallRecord } from './types';
+import type { ActiveEntry, AppliedMemory, Attachment, AttachmentKind, BookSource, Bucket, CharEditField, CharEntity, CopilotMessage, CustomSound, DebugEntry, LbEntry, LlmMessage, Memory, MemoryScope, PersonaEntity, PickerMessage, StatsView, ToolCallRecord } from './types';
 
 export interface ChatInfo {
     chatId: string;
@@ -104,7 +104,8 @@ export interface Api {
     /** value undefined/null deletes the override. */
     'session.setOverride': { params: { chatId: string; sessionId: string; key: string; value: unknown }; result: Bucket };
     'session.clearOverrides': { params: { chatId: string; sessionId: string }; result: Bucket };
-    'session.setPicked': { params: { chatId: string; sessionId: string; indices: number[] }; result: Bucket };
+    /** Roleplay message ids to use as context instead of contextDepth (empty: none). D44. */
+    'session.setPicked': { params: { chatId: string; sessionId: string; ids: string[] }; result: Bucket };
     'session.export': { params: { chatId: string; sessionId: string }; result: SessionExport };
     /** Adds the imported session to the chat's bucket and makes it active. Rejects 'Invalid session file.' */
     'session.import': { params: { chatId: string; data: unknown }; result: Bucket };
@@ -117,8 +118,8 @@ export interface Api {
     'message.delete': { params: { chatId: string; sessionId: string; messageId: string }; result: Bucket };
     'message.selectSwipe': { params: { chatId: string; sessionId: string; messageId: string; index: number }; result: Bucket };
 
-    /** Add a user message with `text` and generate the reply. */
-    'generate.send': { params: { chatId: string; sessionId: string; text: string }; result: GenerationResult };
+    /** Add a user message with `text` (may be '' when `attachments` is non-empty) and generate the reply. */
+    'generate.send': { params: { chatId: string; sessionId: string; text: string; attachments?: Attachment[] }; result: GenerationResult };
     /**
      * Regenerate. On an assistant message: generate a new swipe for it (history = messages before it).
      * On a user message: drop everything after it and generate a new reply. With no messageId: the last assistant
@@ -131,7 +132,7 @@ export interface Api {
     'generate.answer': { params: { askId: string; answer: string }; result: { ok: boolean } };
     /** What would be sent for `draft` right now (payload inspector). */
     'generate.preview': {
-        params: { chatId: string; sessionId: string; draft: string };
+        params: { chatId: string; sessionId: string; draft: string; pendingAttachments?: { name: string; kind: AttachmentKind; text?: string }[] };
         result: { messages: LlmMessage[]; text: string; tokens: number };
     };
 
@@ -228,6 +229,33 @@ export interface Api {
     'memory.setDisabled': { params: { id: string; disabled: boolean }; result: Memory };
     'memory.delete': { params: { id: string }; result: { ok: true } };
     'memory.clear': { params: void; result: { ok: true } };
+
+    // ---- phase 5 (docs/phase5-design.md) ----
+
+    /** Every roleplay message of the chat as a picker row (hidden blocks stripped, preview cut to the settings). */
+    'chat.messages': { params: { chatId: string; sessionId: string }; result: { messages: PickerMessage[] } };
+
+    /** data: a data URL (image) or the text (text). Rejects 'File too large.' or 'Unsupported file.' */
+    'attachment.upload': { params: { chatId: string; name: string; mime: string; kind: AttachmentKind; data: string }; result: Attachment };
+    /** The stored body (data URL or text). Rejects 'File not available.' */
+    'attachment.get': { params: { chatId: string; id: string }; result: { data: string } };
+
+    /** The user's IANA timezone, for stats day keys (sent on every hello). */
+    'stats.setTimezone': { params: { timeZone: string }; result: { ok: true } };
+    'stats.get': { params: { chatId: string }; result: StatsView };
+    /** Only the quick-prompt count comes from the frontend. */
+    'stats.record': { params: { chatId: string; metric: 'qp' }; result: { ok: true } };
+    'stats.reset': { params: void; result: { ok: true } };
+
+    'sounds.list': { params: void; result: CustomSound[] };
+    'sounds.get': { params: { id: string }; result: { dataUrl: string } };
+    /** Rejects 'File too large.' */
+    'sounds.upload': { params: { name: string; dataUrl: string }; result: CustomSound };
+    /** A completionSound pointing at it falls back to 'none'. */
+    'sounds.delete': { params: { id: string }; result: { ok: true } };
+
+    /** The backend's debug ring buffer (D52). */
+    'debug.log': { params: void; result: { entries: DebugEntry[] } };
 }
 
 export type ApiMethod = keyof Api;

@@ -27,9 +27,43 @@ export const SETTINGS_PATH = 'settings.json';
 export const MEMORIES_PATH = 'memories.json';
 const INTERRUPTED = 'Interrupted (the backend restarted).';
 
+/** chatId when it is safe inside a storage path; throws 'Invalid chat id.' otherwise. */
+export function checkChatId(chatId: string): string {
+    if (typeof chatId !== 'string' || !/^[A-Za-z0-9_.-]+$/.test(chatId) || chatId.includes('..')) throw new Error('Invalid chat id.');
+    return chatId;
+}
+
 export function bucketPath(chatId: string): string {
-    if (!/^[A-Za-z0-9_.-]+$/.test(chatId) || chatId.includes('..')) throw new Error('Invalid chat id.');
-    return `sessions/${chatId}.json`;
+    return `sessions/${checkChatId(chatId)}.json`;
+}
+
+export type UserJson = { status: 'ok'; value: unknown } | { status: 'missing' } | { status: 'corrupt' };
+
+/**
+ * A user's JSON file as it is on disk. 'missing': there is no file (the read throws and the file does not exist, or it
+ * is empty). 'corrupt': the file exists but does not parse; callers must not overwrite it. A read that fails while the
+ * file exists is rethrown (it says nothing about the content).
+ */
+export async function readUserJson(storage: UserStorage, path: string, userId: string): Promise<UserJson> {
+    let text: unknown;
+    try {
+        text = await storage.read(path, userId);
+    } catch (error) {
+        let exists = false;
+        try {
+            exists = await storage.exists(path, userId);
+        } catch {
+            throw error;
+        }
+        if (exists) throw error;
+        return { status: 'missing' };
+    }
+    if (typeof text !== 'string' || !text.trim()) return { status: 'missing' };
+    try {
+        return { status: 'ok', value: JSON.parse(text) };
+    } catch {
+        return { status: 'corrupt' };
+    }
 }
 
 function stringOrNull(value: unknown): string | null {
@@ -125,6 +159,25 @@ export class Store {
     setSettings(userId: string, value: unknown): Promise<CopilotSettings> {
         return this.enqueue(`settings\u0000${userId}`, async () => {
             const settings = normalizeSettings(value);
+            await this.storage.setJson(SETTINGS_PATH, settings, { userId });
+            this.settings.set(userId, settings);
+            this.opts.onSettingsChanged?.(userId, settings);
+            return settings;
+        });
+    }
+
+    /** Change the stored settings under the settings queue (no lost update against settings.set); null: no change. */
+    updateSettings(userId: string, fn: (settings: CopilotSettings) => CopilotSettings | null): Promise<CopilotSettings> {
+        return this.enqueue(`settings\u0000${userId}`, async () => {
+            let current = this.settings.get(userId);
+            if (!current) {
+                const raw = await this.storage.getJson<unknown>(SETTINGS_PATH, { fallback: null, userId });
+                current = normalizeSettings(raw ?? {});
+                this.settings.set(userId, current);
+            }
+            const next = fn(current);
+            if (!next) return current;
+            const settings = normalizeSettings(next);
             await this.storage.setJson(SETTINGS_PATH, settings, { userId });
             this.settings.set(userId, settings);
             this.opts.onSettingsChanged?.(userId, settings);

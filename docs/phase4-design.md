@@ -17,7 +17,7 @@ truncation suffixes (feature-tools-engine.js:55-70, 222-235), and the tools-prom
 - Tools stay a text protocol (`tool_call` fences), as in the original. Native function calling is not used (the
   original's `buildAnthropicToolsPayload` is dead code).
 
-## Deviations (pending approval)
+## Deviations (approved on 2026-11-30)
 
 | # | Original | In the port |
 |---|---|---|

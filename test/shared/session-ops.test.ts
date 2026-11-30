@@ -557,3 +557,37 @@ describe('toolCalls', () => {
         expect(updated.messages[0].swipes?.[0].toolCalls).toEqual([tc('t1')]);
     });
 });
+
+describe('attachments and picks (phase 5)', () => {
+    const attachment = { id: 'att_1700000000000_ab12c', name: 'notes.txt', mime: 'text/plain', size: 12, kind: 'text' as const };
+
+    test('normalizeBucket keeps valid attachment metadata and drops the rest', () => {
+        const raw = bucketWith(
+            session('s', {
+                messages: [
+                    {
+                        ...msg('m1'),
+                        attachments: [attachment, { id: '../x', kind: 'text' }, { id: 'att_1_a', kind: 'video' }, 'junk'],
+                    } as unknown as CopilotMessage,
+                    { ...msg('m2'), attachments: [] } as CopilotMessage,
+                ],
+            }),
+        );
+        const [m1, m2] = normalizeBucket(raw, 'chat1').sessions[0].messages;
+        expect(m1.attachments).toEqual([attachment]);
+        expect(m2.attachments).toBeUndefined();
+    });
+
+    test('pickedMessageIds is kept; the old pickedChatIndices is dropped', () => {
+        const raw = bucketWith({ ...session('s'), pickedMessageIds: ['a', 3, '', 'b'], pickedChatIndices: [1, 2] } as unknown as Session);
+        const out = normalizeBucket(raw, 'chat1').sessions[0];
+        expect(out.pickedMessageIds).toEqual(['a', 'b']);
+        expect('pickedChatIndices' in out).toBe(false);
+    });
+
+    test('export and import keep attachments', () => {
+        const base = session('s', { messages: [{ ...msg('m1'), attachments: [attachment] }] });
+        const imported = importSession(JSON.parse(JSON.stringify(exportSession(base, 'A'))));
+        expect(imported.messages[0].attachments).toEqual([attachment]);
+    });
+});

@@ -1,15 +1,16 @@
-// The in-window settings overlay: "Global" and "This session" tabs.
+// The in-window settings overlay: "Global", "This session" and "Stats" tabs.
 import { useEffect, useState } from 'preact/hooks';
 import { overrideCount } from '../lib/overrides';
 import { useAppState, useController } from './context';
 import { IconButton } from './ui';
 import { GlobalTab } from './settings/global-tab';
 import { SessionTab } from './settings/session-tab';
+import { StatsTab } from './stats-tab';
 
 export function SettingsPanel() {
     const controller = useController();
     const state = useAppState();
-    const [tab, setTab] = useState<'global' | 'session'>('global');
+    const [tab, setTab] = useState<'global' | 'session' | 'stats'>('global');
     const session = controller.env.activeSession();
     const count = overrideCount(session?.overrides, state.settings as unknown as Record<string, unknown>);
 
@@ -32,11 +33,14 @@ export function SettingsPanel() {
                         This session
                         {count > 0 && <span class="lcp-badge lcp-badge-accent">{count}</span>}
                     </button>
+                    <button type="button" role="tab" class={`lcp-tab${tab === 'stats' ? ' lcp-active' : ''}`} onClick={() => setTab('stats')}>
+                        Stats
+                    </button>
                 </div>
                 <span class="lcp-spacer" />
                 <IconButton icon="x" title="Close settings" onClick={() => controller.setUi({ settingsOpen: false })} />
             </div>
-            <div class="lcp-settings-scroll">{tab === 'global' ? <GlobalTab /> : <SessionTab />}</div>
+            <div class="lcp-settings-scroll">{tab === 'global' ? <GlobalTab /> : tab === 'session' ? <SessionTab /> : <StatsTab />}</div>
         </div>
     );
 }

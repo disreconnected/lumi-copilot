@@ -1,6 +1,7 @@
 // Pure operations on a Bucket (all sessions of one roleplay chat). Port of ST-Copilot src/session.js:414-512
 // (MIT, Copyright (c) 2026 Quaren). Every function returns a NEW bucket/session; inputs are never mutated.
-import type { Bucket, CopilotMessage, CopilotRole, Session, Swipe, ToolCallRecord } from './types';
+import { ATTACHMENT_ID_RE } from './attachments';
+import type { Attachment, Bucket, CopilotMessage, CopilotRole, Session, Swipe, ToolCallRecord } from './types';
 
 export const MAX_SESSION_MESSAGES = 400;
 
@@ -44,6 +45,24 @@ function normalizeToolCalls(raw: unknown): ToolCallRecord[] | undefined {
     return calls.length ? calls : undefined;
 }
 
+/** Attachment metadata with a valid id and kind (bodies live in storage, D46); anything else is dropped. */
+export function normalizeAttachments(raw: unknown): Attachment[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const out: Attachment[] = [];
+    for (const item of raw) {
+        if (!isObject(item) || typeof item.id !== 'string' || !ATTACHMENT_ID_RE.test(item.id)) continue;
+        if (item.kind !== 'image' && item.kind !== 'text') continue;
+        out.push({
+            id: item.id,
+            name: typeof item.name === 'string' && item.name ? item.name : 'file',
+            mime: typeof item.mime === 'string' ? item.mime : '',
+            size: typeof item.size === 'number' && Number.isFinite(item.size) ? item.size : 0,
+            kind: item.kind,
+        });
+    }
+    return out.length ? out : undefined;
+}
+
 function normalizeSwipe(raw: unknown): Swipe | null {
     if (typeof raw === 'string') return { content: raw };
     if (!isObject(raw) || typeof raw.content !== 'string') return null;
@@ -76,6 +95,8 @@ function normalizeMessage(raw: unknown): CopilotMessage | null {
     if (typeof raw.error === 'string') message.error = raw.error;
     if (typeof raw.starred === 'boolean') message.starred = raw.starred;
     if (typeof raw.pending === 'boolean') message.pending = raw.pending;
+    const attachments = normalizeAttachments(raw.attachments);
+    if (attachments) message.attachments = attachments;
     if (isObject(raw.usage) && typeof raw.usage.input === 'number' && typeof raw.usage.output === 'number') {
         message.usage = { input: raw.usage.input, output: raw.usage.output, estimated: raw.usage.estimated === true };
     }
@@ -103,8 +124,9 @@ function normalizeSession(raw: unknown): Session | null {
         isTemporary: raw.isTemporary === true,
         overrides: isObject(raw.overrides) ? structuredClone(raw.overrides) : {},
     };
-    if (Array.isArray(raw.pickedChatIndices)) {
-        session.pickedChatIndices = raw.pickedChatIndices.filter((i): i is number => typeof i === 'number');
+    // The old pickedChatIndices is dropped: no UI ever wrote it (D44).
+    if (Array.isArray(raw.pickedMessageIds)) {
+        session.pickedMessageIds = raw.pickedMessageIds.filter((id): id is string => typeof id === 'string' && id.length > 0);
     }
     return session;
 }

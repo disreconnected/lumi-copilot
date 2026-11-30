@@ -25,31 +25,49 @@ export function downloadJson(fileName: string, data: unknown): void {
     }, 1000);
 }
 
-/** Open a file picker for one .json file and resolve with its parsed content (null when cancelled). */
-export function pickJsonFile(): Promise<unknown | null> {
-    return new Promise((resolve, reject) => {
+/** The picker still waiting for its dialog, if any (see pickFileList). */
+let openPicker: { cancel(): void } | null = null;
+
+/**
+ * Open a file picker and resolve with the choice (empty when cancelled). The input lives on document.body, outside the
+ * widget root. `change` and `cancel` settle it. A browser without the input `cancel` event gives no signal for a
+ * dismissed dialog, so opening the next picker settles the previous one; at most one hidden input is ever left over.
+ * (A focus-based timeout was tried and dropped: a `change` arriving late after focus lost the user's files.)
+ */
+export function pickFileList(accept: string, multiple: boolean): Promise<File[]> {
+    openPicker?.cancel();
+    return new Promise((resolve) => {
         const input = document.createElement('input');
         input.type = 'file';
-        input.accept = '.json,application/json';
+        input.multiple = multiple;
+        input.accept = accept;
         input.style.display = 'none';
         document.body.appendChild(input);
-        const done = () => input.remove();
-        input.addEventListener('change', async () => {
-            const file = input.files?.[0];
-            done();
-            if (!file) return resolve(null);
-            try {
-                resolve(JSON.parse(await file.text()));
-            } catch {
-                reject(new Error('Invalid session file.'));
-            }
-        });
-        input.addEventListener('cancel', () => {
-            done();
-            resolve(null);
-        });
+        const self = { cancel: () => finish([]) };
+        let done = false;
+        const finish = (files: File[]) => {
+            if (done) return;
+            done = true;
+            if (openPicker === self) openPicker = null;
+            input.remove();
+            resolve(files);
+        };
+        input.addEventListener('change', () => finish(Array.from(input.files ?? [])));
+        input.addEventListener('cancel', () => finish([]));
+        openPicker = self;
         input.click();
     });
+}
+
+/** Open a file picker for one .json file and resolve with its parsed content (null when cancelled). */
+export async function pickJsonFile(): Promise<unknown | null> {
+    const [file] = await pickFileList('.json,application/json', false);
+    if (!file) return null;
+    try {
+        return JSON.parse(await file.text());
+    } catch {
+        throw new Error('Invalid session file.');
+    }
 }
 
 export async function copyText(text: string): Promise<boolean> {

@@ -16,8 +16,8 @@ export function createSessionActions(env: Env, ask: (request: DialogRequest) => 
     };
 
     /** Run a call that returns a bucket for the current chat; failures show a toast. */
-    async function bucketCall(action: (target: { chatId: string }) => Promise<import('../../shared/types').Bucket>): Promise<boolean> {
-        const chatId = store.get().chatId;
+    async function bucketCall(action: (target: { chatId: string }) => Promise<import('../../shared/types').Bucket>, forChatId?: string): Promise<boolean> {
+        const chatId = forChatId ?? store.get().chatId;
         if (!chatId) return false;
         try {
             env.applyBucket(chatId, await action({ chatId }));
@@ -146,5 +146,23 @@ export function createSessionActions(env: Env, ask: (request: DialogRequest) => 
         });
     }
 
-    return { createSession, selectSession, renameSession, deleteSession, setTemporary, exportSession, importSession, setOverride, clearOverride, clearOverrides };
+    /**
+     * The chat's roleplay messages with previews, for the picker (D44). The picker passes the target it was opened
+     * for, so a chat switch while it is open cannot mix chats.
+     */
+    function pickerMessages(forTarget = env.target()) {
+        if (!forTarget) return Promise.reject(new Error('Open a chat to use Copilot.'));
+        return api.call('chat.messages', forTarget);
+    }
+
+    /**
+     * Hand-pick the roleplay messages used as context (D44); an empty list goes back to the depth slider. Saved to
+     * `forTarget` (the chat and session the picker was opened for), never to whatever is active at Save time.
+     */
+    async function setPicked(ids: string[], forTarget = env.target()): Promise<boolean> {
+        if (!forTarget) return false;
+        return bucketCall(({ chatId }) => api.call('session.setPicked', { chatId, sessionId: forTarget.sessionId, ids }), forTarget.chatId);
+    }
+
+    return { pickerMessages, setPicked, createSession, selectSession, renameSession, deleteSession, setTemporary, exportSession, importSession, setOverride, clearOverride, clearOverrides };
 }

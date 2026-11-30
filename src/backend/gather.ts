@@ -10,7 +10,9 @@ import { DEFAULT_HIDDEN_BLOCK_TAGS, parseBlockTags, stripHiddenBlocks } from '..
 import { buildMemoryContextBlock, buildMemoryInstructions, visibleMemories } from '../shared/memory';
 import type { EffectiveSettings } from '../shared/settings';
 import { buildToolsInstructions } from '../shared/tools';
-import type { ActiveEntry, CharacterInfo, CopilotMessage, LbBook, LlmMessage, Memory, RoleplayMessage, Session } from '../shared/types';
+import { pickerPreview } from '../shared/picker';
+import type { ActiveEntry, CharacterInfo, CopilotMessage, LbBook, LlmMessage, Memory, PickerMessage, RoleplayMessage, Session } from '../shared/types';
+import { loadAttachmentBodies } from './attachments';
 import type { Lorebooks } from './lorebooks';
 import { createRegexRunner, type RegexRunner } from './regex';
 import type { LogFn } from './store';
@@ -322,12 +324,13 @@ export function hiddenTagsOf(settings: Pick<EffectiveSettings, 'stripHiddenBlock
  */
 async function collectRoleplay(
     raw: RawMessage[],
-    picks: Set<number> | null,
+    picks: Set<string> | null,
     regex: RegexRunner | null,
     hiddenTags: string[],
 ): Promise<RoleplayMessage[]> {
     const lastIndex = raw.reduce((max, m) => Math.max(max, m.index_in_chat), -1);
-    const chosen = (picks ? raw.filter((m) => picks.has(m.index_in_chat)) : raw.slice()).sort((a, b) => a.index_in_chat - b.index_in_chat);
+    // Picks are message ids (D44): a picked message that was deleted simply is not among the rows.
+    const chosen = (picks ? raw.filter((m) => picks.has(m.id)) : raw.slice()).sort((a, b) => a.index_in_chat - b.index_in_chat);
     const out: RoleplayMessage[] = [];
     for (const m of chosen) {
         const original = typeof m.content === 'string' ? m.content : '';
@@ -337,6 +340,49 @@ async function collectRoleplay(
         out.push(message);
     }
     return out;
+}
+
+/**
+ * The picks that still exist in `raw` (the whole chat), or null when there are none left: a session whose picked
+ * messages are all gone reads the last `depth` messages instead of silently sending no roleplay context (D44).
+ */
+function livePicks(picks: Set<string> | null, raw: RawMessage[]): Set<string> | null {
+    return picks && raw.some((m) => picks.has(m.id)) ? picks : null;
+}
+
+/** The last `depth` rows by position in the chat, for a session whose picks are gone. */
+function lastRows(raw: RawMessage[], depth: number): RawMessage[] {
+    return depth > 0 ? raw.slice().sort((a, b) => a.index_in_chat - b.index_in_chat).slice(-depth) : [];
+}
+
+/** The session's picked message ids as a set, or null when nothing is picked (D44). */
+function pickedIds(session: Session | null): Set<string> | null {
+    return session?.pickedMessageIds?.length ? new Set(session.pickedMessageIds) : null;
+}
+
+/**
+ * Every roleplay message as a picker row (D44): the preset's author blocks removed with the effective settings, then
+ * cut to pickerPreviewLines / pickerPreviewLastLines, so full message text never crosses the RPC.
+ */
+export async function listPickerMessages(deps: Deps, chatId: string, settings: EffectiveSettings): Promise<PickerMessage[]> {
+    const rows = await fetchMessages(deps, chatId);
+    const tags = hiddenTagsOf(settings);
+    return rows
+        .slice()
+        .sort((a, b) => a.index_in_chat - b.index_in_chat)
+        .map((m) => {
+            const text = stripHiddenBlocks(typeof m.content === 'string' ? m.content : '', tags);
+            const { preview, truncated } = pickerPreview(text, settings.pickerPreviewLines, settings.pickerPreviewLastLines);
+            return {
+                index: m.index_in_chat,
+                id: m.id,
+                role: isSystemRow(m) ? 'system' : m.is_user ? 'user' : 'assistant',
+                name: m.name ?? '',
+                hidden: isHidden(m),
+                preview,
+                truncated,
+            };
+        });
 }
 
 // ---- lorebooks --------------------------------------------------------------------------------------------------
@@ -380,12 +426,14 @@ async function makeRegex(deps: Deps, userId: string, chatId: string, chat: ChatD
 /** The roleplay messages the keyword scan reads: the picked ones, else the last `depth` messages, regex-cleaned. */
 async function collectScanMessages(deps: Deps, input: LorebookStateInput, depth: number): Promise<RoleplayMessage[]> {
     const { userId, chatId, chat, settings, session, collected } = input;
-    const picks = session?.pickedChatIndices?.length ? new Set(session.pickedChatIndices) : null;
-    if (picks && collected?.picked) return collected.messages;
-    if (!picks && collected && !collected.picked && collected.depth >= depth) return collected.messages.slice(-depth);
+    const requested = pickedIds(session);
+    // `collected` was read with the same picks, so its `picked` already says whether they still exist.
+    if (collected?.picked) return collected.messages;
+    if (collected && collected.depth >= depth) return collected.messages.slice(-depth);
     const regex = input.regex !== undefined ? input.regex : await makeRegex(deps, userId, chatId, chat, settings);
-    const raw = await fetchMessages(deps, chatId, picks ? undefined : depth);
-    return collectRoleplay(raw, picks, regex, hiddenTagsOf(settings));
+    const raw = await fetchMessages(deps, chatId, requested ? undefined : depth);
+    const picks = livePicks(requested, raw);
+    return collectRoleplay(requested && !picks ? lastRows(raw, depth) : raw, picks, regex, hiddenTagsOf(settings));
 }
 
 /**
@@ -430,12 +478,13 @@ export async function buildMessages(deps: Deps, input: GatherInput): Promise<Llm
     const { userId, chatId, settings, session } = input;
     const chat = await readChat(deps, userId, chatId);
 
-    const picks = session.pickedChatIndices?.length ? new Set(session.pickedChatIndices) : null;
+    const requested = pickedIds(session);
     const depth = Math.min(1000, Math.max(0, Math.floor(Number(settings.contextDepth) || 0)));
-    const wantsMessages = picks !== null || depth > 0;
+    const wantsMessages = requested !== null || depth > 0;
 
-    const [raw, persona, scripts, systemPrompt] = await Promise.all([
-        wantsMessages ? fetchMessages(deps, chatId, picks ? undefined : depth) : Promise.resolve([] as RawMessage[]),
+    const historyLimit = Math.max(1, Math.floor(settings.localHistoryLimit) || 50);
+    const [raw, persona, scripts, systemPrompt, attachmentBodies] = await Promise.all([
+        wantsMessages ? fetchMessages(deps, chatId, requested ? undefined : depth) : Promise.resolve([] as RawMessage[]),
         resolvePersona(deps, userId, chat),
         settings.applyRegexToContext && wantsMessages
             ? safe(
@@ -446,6 +495,8 @@ export async function buildMessages(deps: Deps, input: GatherInput): Promise<Llm
               )
             : Promise.resolve([] as RegexScriptDTO[]),
         settings.includeSystemPrompt ? dryRunSystemPrompt(deps, userId, chatId) : Promise.resolve(''),
+        // Only the messages that will be sent need their bodies (assembleMessages sends the last localHistoryLimit).
+        loadAttachmentBodies(deps.spindle.userStorage, userId, chatId, input.history.slice(-historyLimit).filter((m) => !m.pending)),
     ]);
 
     const { isGroup, characterIds } = detectGroup(chat, raw);
@@ -454,7 +505,8 @@ export async function buildMessages(deps: Deps, input: GatherInput): Promise<Llm
     const regex = scripts.length
         ? createRegexRunner(scripts, (text) => resolveMacros(deps, userId, chatId, chat.character_id || undefined, text))
         : null;
-    const roleplayMessages = await collectRoleplay(raw, picks, regex, hiddenTagsOf(settings));
+    const picks = livePicks(requested, raw);
+    const roleplayMessages = await collectRoleplay(requested && !picks ? lastRows(raw, depth) : raw, picks, regex, hiddenTagsOf(settings));
 
     const lorebook = await safe(
         deps,
@@ -511,6 +563,7 @@ export async function buildMessages(deps: Deps, input: GatherInput): Promise<Llm
             buildToolsInstructions(settings),
         ],
         history: input.history,
+        attachmentBodies,
         pendingUserText: input.pendingUserText,
     });
     return lorebook?.books.length ? expandOutletsInMessages(messages, lorebook.books) : messages;

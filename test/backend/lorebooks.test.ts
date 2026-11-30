@@ -282,7 +282,7 @@ describe('context integration', () => {
     test('picked messages are what is scanned', async () => {
         const messages = [raw(0, 'assistant', 'the smith hammers'), raw(1, 'user', 'ok'), raw(2, 'assistant', 'the baker bakes'), raw(3, 'user', 'ok')];
         const { h, sessionId } = await setup({ messages });
-        await h.call('session.setPicked', { chatId: CHAT, sessionId, indices: [0] });
+        await h.call('session.setPicked', { chatId: CHAT, sessionId, ids: ['m0'] });
         const { system } = await preview(h, sessionId);
         expect(system).toContain('SMITH-CONTENT');
         expect(system).not.toContain('BAKER-CONTENT');

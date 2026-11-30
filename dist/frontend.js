@@ -1668,6 +1668,7 @@ var OVERRIDE_KEYS = [
   "forceStreaming",
   "altGreetingIndices"
 ];
+var SOUND_PRESET_KEYS = ["chime", "bell", "soft", "digital", "pop"];
 function isPlainObject(value) {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return false;
@@ -1785,6 +1786,363 @@ function chatIdFromEvent(payload) {
   if ("chatId" in record && record.chatId === null)
     return null;
   return;
+}
+
+// src/shared/attachments.ts
+var RPC_MAX_BYTES = 1500000;
+var IMAGE_MAX_SIDE = 2048;
+var IMAGE_MAX_BASE64 = 1200000;
+var TEXT_MAX_BYTES = 512 * 1024;
+function utf8Bytes(text) {
+  return new TextEncoder().encode(text).length;
+}
+var SOUND_MAX_BYTES = 1e6;
+var ATTACH_ACCEPT = "image/*,text/*,.json,.txt,.md,.csv,.log,.js,.ts,.py,.html,.css,.xml,.yaml,.yml";
+function attachmentId(now, rand = Math.random) {
+  return `att_${now}_${rand().toString(36).slice(2, 7)}`;
+}
+
+// src/frontend/lib/files.ts
+function safeFileName(name, fallback = "session") {
+  const cleaned = String(name ?? "").replace(/[\/:*?"<>|\u0000-\u001f]+/g, "_").replace(/\s+/g, " ").trim().slice(0, 80);
+  return cleaned || fallback;
+}
+function downloadJson(fileName, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.style.display = "none";
+  document.body.appendChild(anchor);
+  anchor.click();
+  setTimeout(() => {
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }, 1000);
+}
+var openPicker = null;
+function pickFileList(accept, multiple) {
+  openPicker?.cancel();
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = multiple;
+    input.accept = accept;
+    input.style.display = "none";
+    document.body.appendChild(input);
+    const self = { cancel: () => finish([]) };
+    let done = false;
+    const finish = (files) => {
+      if (done)
+        return;
+      done = true;
+      if (openPicker === self)
+        openPicker = null;
+      input.remove();
+      resolve(files);
+    };
+    input.addEventListener("change", () => finish(Array.from(input.files ?? [])));
+    input.addEventListener("cancel", () => finish([]));
+    openPicker = self;
+    input.click();
+  });
+}
+async function pickJsonFile() {
+  const [file] = await pickFileList(".json,application/json", false);
+  if (!file)
+    return null;
+  try {
+    return JSON.parse(await file.text());
+  } catch {
+    throw new Error("Invalid session file.");
+  }
+}
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.cssText = "position:fixed;opacity:0;top:0;left:0";
+    document.body.appendChild(area);
+    area.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    area.remove();
+    return ok;
+  }
+}
+
+// src/frontend/lib/attachments.ts
+var PASS_THROUGH = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+var MIN_SIDE = 256;
+var QUALITIES = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4];
+var SHRINK = 0.75;
+function base64Length(dataUrl) {
+  const comma = dataUrl.indexOf(",");
+  return comma < 0 ? dataUrl.length : dataUrl.length - comma - 1;
+}
+function dataUrlBytes(dataUrl) {
+  const chars = base64Length(dataUrl);
+  const pad = dataUrl.endsWith("==") ? 2 : dataUrl.endsWith("=") ? 1 : 0;
+  return Math.max(0, Math.floor(chars * 3 / 4) - pad);
+}
+function needsReencode(mime, width, height, base64Chars) {
+  return !PASS_THROUGH.has(mime) || Math.max(width, height) > IMAGE_MAX_SIDE || base64Chars > IMAGE_MAX_BASE64;
+}
+function fitSize(width, height, maxSide) {
+  const longest = Math.max(width, height);
+  if (longest <= maxSide)
+    return { width, height };
+  const scale = maxSide / longest;
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+function shrinkImage(width, height, encode) {
+  let side = Math.min(IMAGE_MAX_SIDE, Math.max(width, height));
+  for (;; ) {
+    const size = fitSize(width, height, side);
+    for (const quality of QUALITIES) {
+      const url = encode(size.width, size.height, quality);
+      if (base64Length(url) <= IMAGE_MAX_BASE64)
+        return url;
+    }
+    side = Math.floor(side * SHRINK);
+    if (side < MIN_SIDE)
+      return null;
+  }
+}
+var looksBinary = (text) => text.includes(String.fromCharCode(0));
+var textTooLarge = (name) => ({ error: `"${name}" is too large (text files are limited to ${Math.round(TEXT_MAX_BYTES / 1024)} KB).` });
+var READ_SIZE_FACTOR = 4;
+function textAttachment(name, mime, text, now = Date.now()) {
+  const bytes = text.length > TEXT_MAX_BYTES ? Infinity : utf8Bytes(text);
+  if (bytes > TEXT_MAX_BYTES)
+    return textTooLarge(name);
+  if (looksBinary(text))
+    return { error: `"${name}" is not a text file.` };
+  const type = mime.split(";")[0].trim().toLowerCase();
+  const textMime = type.startsWith("text/") ? type : "text/plain";
+  return { item: { id: attachmentId(now), name, mime: textMime, kind: "text", data: text, size: bytes } };
+}
+function readDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader;
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error("read failed"));
+    reader.readAsDataURL(file);
+  });
+}
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const image = new Image;
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error("decode failed"));
+    image.src = src;
+  });
+}
+function imageAttachment(file, dataUrl, mime) {
+  return { id: attachmentId(Date.now()), name: file.name, mime, kind: "image", data: dataUrl, size: dataUrlBytes(dataUrl) };
+}
+async function readImage(file) {
+  const fail = { error: `Could not read "${file.name}".` };
+  let dataUrl;
+  try {
+    dataUrl = await readDataUrl(file);
+  } catch {
+    return fail;
+  }
+  const mime = file.type || "image/png";
+  let image;
+  try {
+    image = await loadImage(dataUrl);
+  } catch {
+    return fail;
+  }
+  const width = image.naturalWidth;
+  const height = image.naturalHeight;
+  if (!width || !height)
+    return fail;
+  if (!needsReencode(mime, width, height, base64Length(dataUrl)))
+    return { item: imageAttachment(file, dataUrl, mime) };
+  const canvas = document.createElement("canvas");
+  const encode = (w, h, quality) => {
+    canvas.width = w;
+    canvas.height = h;
+    const context = canvas.getContext("2d");
+    if (!context)
+      throw new Error("no canvas");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, w, h);
+    context.drawImage(image, 0, 0, w, h);
+    return canvas.toDataURL("image/jpeg", quality);
+  };
+  let shrunk;
+  try {
+    shrunk = shrinkImage(width, height, encode);
+  } catch {
+    return fail;
+  }
+  if (!shrunk)
+    return { error: `"${file.name}" is too large to send, even when shrunk.` };
+  return { item: imageAttachment(file, shrunk, "image/jpeg") };
+}
+async function readPickedFile(file) {
+  if (file.type.startsWith("image/"))
+    return readImage(file);
+  if (file.size > READ_SIZE_FACTOR * TEXT_MAX_BYTES)
+    return textTooLarge(file.name);
+  let text;
+  try {
+    text = await file.text();
+  } catch {
+    return { error: `Could not read "${file.name}".` };
+  }
+  return textAttachment(file.name, file.type, text);
+}
+function pickFiles(accept) {
+  return pickFileList(accept, true);
+}
+var PREVIEW_TEXT_BUDGET = 900000;
+function clipPreviewText(text, maxBytes) {
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length <= maxBytes)
+    return text;
+  let cut = Math.max(0, maxBytes);
+  while (cut > 0 && (bytes[cut] & 192) === 128)
+    cut -= 1;
+  const kept = new TextDecoder().decode(bytes.subarray(0, cut));
+  return `${kept}
+[… ${text.length - kept.length} more characters not shown]`;
+}
+function previewAttachments(items, totalBudget = PREVIEW_TEXT_BUDGET) {
+  const share = Math.floor(totalBudget / Math.max(1, items.filter((item) => item.kind === "text").length));
+  return items.map((item) => ({ name: item.name, kind: item.kind, ...item.kind === "text" ? { text: clipPreviewText(item.data, share) } : {} }));
+}
+function formatBytes(bytes) {
+  if (bytes >= 1024 * 1024)
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  if (bytes >= 1024)
+    return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
+}
+
+// src/frontend/controller/attachment-actions.ts
+var CACHE_MAX_CHARS = 8000000;
+function createAttachmentActions(env) {
+  const { store, api } = env;
+  const cache = new Map;
+  let cacheChars = 0;
+  let lightboxSeq = 0;
+  async function addFiles(files) {
+    const errors = [];
+    for (const file of files) {
+      const result = await readPickedFile(file);
+      if ("error" in result)
+        errors.push(result.error);
+      else
+        store.set({ pendingAttachments: [...store.get().pendingAttachments, result.item] });
+    }
+    if (errors.length)
+      env.toast(errors.join(`
+`));
+  }
+  async function attachFiles() {
+    const files = await pickFiles(ATTACH_ACCEPT);
+    if (files.length)
+      await addFiles(files);
+  }
+  function removePending(id) {
+    store.set({ pendingAttachments: store.get().pendingAttachments.filter((item) => item.id !== id) });
+  }
+  async function uploadPending() {
+    const target = env.target();
+    const items = store.get().pendingAttachments;
+    if (!target || !items.length || store.get().uploading)
+      return null;
+    if (store.get().busy) {
+      env.toast("Please wait for the generation to finish.");
+      return null;
+    }
+    store.set({ uploading: true });
+    try {
+      const uploaded = [];
+      for (const item of items) {
+        try {
+          uploaded.push(await api.call("attachment.upload", { chatId: target.chatId, name: item.name, mime: item.mime, kind: item.kind, data: item.data }));
+        } catch (error) {
+          env.toast(`Could not upload "${item.name}": ${errorMessage(error)}`);
+          return null;
+        }
+      }
+      if (store.get().chatId !== target.chatId) {
+        env.toast("The chat changed while the files were uploading. Send again.");
+        return null;
+      }
+      if (store.get().busy) {
+        env.toast("A reply started while the files were uploading. Send again when it is done.");
+        return null;
+      }
+      store.set({ pendingAttachments: store.get().pendingAttachments.filter((p) => !items.includes(p)) });
+      return uploaded;
+    } finally {
+      store.set({ uploading: false });
+    }
+  }
+  function openPending(id) {
+    const item = store.get().pendingAttachments.find((p) => p.id === id);
+    if (!item)
+      return;
+    lightboxSeq += 1;
+    store.set({ lightbox: { kind: item.kind, name: item.name, data: item.data } });
+  }
+  function remember(key, data) {
+    if (data.length > CACHE_MAX_CHARS)
+      return;
+    cacheChars -= cache.get(key)?.length ?? 0;
+    cache.delete(key);
+    cache.set(key, data);
+    cacheChars += data.length;
+    for (const [oldest, body] of cache) {
+      if (cacheChars <= CACHE_MAX_CHARS)
+        break;
+      cache.delete(oldest);
+      cacheChars -= body.length;
+    }
+  }
+  async function openAttachment(attachment) {
+    const chatId = store.get().chatId;
+    if (!chatId)
+      return;
+    const key = `${chatId}:${attachment.id}`;
+    const seq = ++lightboxSeq;
+    const cached = cache.get(key);
+    if (cached !== undefined) {
+      store.set({ lightbox: { kind: attachment.kind, name: attachment.name, data: cached } });
+      return;
+    }
+    store.set({ lightbox: { kind: attachment.kind, name: attachment.name, data: null } });
+    try {
+      const { data } = await api.call("attachment.get", { chatId, id: attachment.id });
+      remember(key, data);
+      if (seq === lightboxSeq)
+        store.set({ lightbox: { kind: attachment.kind, name: attachment.name, data } });
+    } catch (error) {
+      if (seq === lightboxSeq)
+        store.set({ lightbox: { kind: attachment.kind, name: attachment.name, data: null, error: errorMessage(error) } });
+    }
+  }
+  function closeLightbox() {
+    lightboxSeq += 1;
+    if (store.get().lightbox)
+      store.set({ lightbox: null });
+  }
+  return { addFiles, attachFiles, removePending, uploadPending, openPending, openAttachment, closeLightbox };
 }
 
 // src/frontend/controller/character-actions.ts
@@ -2097,14 +2455,14 @@ function previewChangeContent(change, originalContent) {
 }
 
 // src/shared/context.ts
+var IMAGE_TOKENS = 1000;
 function estimateTokens(content) {
   if (!content)
     return 0;
-  const text = Array.isArray(content) ? content.map((part) => part.type === "text" ? part.text : "").join(`
+  const images = Array.isArray(content) ? content.filter((part) => part.type === "image_url").length * IMAGE_TOKENS : 0;
+  const text = Array.isArray(content) ? content.flatMap((part) => part.type === "text" ? [part.text] : []).join(`
 `) : content;
-  if (!text)
-    return 0;
-  return Math.ceil(text.length / 3.5);
+  return images + (text ? Math.ceil(text.length / 3.5) : 0);
 }
 
 // src/shared/memory.ts
@@ -2114,6 +2472,166 @@ function stripMemoryBlock(text) {
 function memoryToastLines(applied) {
   const icons = { add: "✦", update: "✎", delete: "✕" };
   return applied.slice(0, 3).map((a) => `${icons[a.action] || "·"} ${a.key}: ${(a.value || "(deleted)").slice(0, 60)}`);
+}
+
+// src/frontend/lib/sounds.ts
+var PRESET_LABELS = {
+  chime: "Chime",
+  bell: "Bell",
+  soft: "Soft Ping",
+  digital: "Digital Blip",
+  pop: "Pop"
+};
+var SOUND_PRESETS = [
+  { key: "none", label: "None" },
+  ...SOUND_PRESET_KEYS.map((key) => ({ key, label: PRESET_LABELS[key] }))
+];
+var CUSTOM_PREFIX = "custom_";
+var isCustomSound = (value) => value.startsWith(CUSTOM_PREFIX) && value.length > CUSTOM_PREFIX.length;
+var customSoundId = (value) => value.slice(CUSTOM_PREFIX.length);
+var customSoundValue = (id) => CUSTOM_PREFIX + id;
+var isPresetSound = (value) => value !== "none" && SOUND_PRESETS.some((preset) => preset.key === value);
+function shouldPlay(options) {
+  if (!options.sound || options.sound === "none")
+    return false;
+  return options.force || !(options.onlyWhenUnfocused && options.focused);
+}
+var sharedContext = null;
+function audioContext() {
+  if (sharedContext && sharedContext.state !== "closed")
+    return sharedContext;
+  const Context = window.AudioContext ?? window.webkitAudioContext;
+  if (!Context)
+    return null;
+  sharedContext = new Context;
+  return sharedContext;
+}
+function primeAudio() {
+  try {
+    const ctx = audioContext();
+    if (ctx?.state === "suspended")
+      ctx.resume().catch(() => {});
+  } catch {}
+}
+function synthSound(type, volume) {
+  try {
+    const ctx = audioContext();
+    if (!ctx)
+      return;
+    if (ctx.state === "suspended")
+      ctx.resume().then(() => playPreset(ctx, type, volume), () => {});
+    else
+      playPreset(ctx, type, volume);
+  } catch {}
+}
+function playPreset(ctx, type, volume) {
+  try {
+    const master = ctx.createGain();
+    master.gain.value = Math.max(0, Math.min(1, volume / 100));
+    master.connect(ctx.destination);
+    const now = ctx.currentTime;
+    const tone = (wave, freq, start, length, shape) => {
+      const osc = ctx.createOscillator();
+      osc.type = wave;
+      osc.frequency.value = freq;
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(master);
+      shape(gain.gain, now + start);
+      osc.start(now + start);
+      osc.stop(now + start + length);
+      return osc;
+    };
+    if (type === "chime") {
+      [523.25, 659.25, 783.99].forEach((freq, i) => tone("sine", freq, i * 0.12, 0.5, (gain, at) => {
+        gain.setValueAtTime(0, at);
+        gain.linearRampToValueAtTime(0.18, at + 0.02);
+        gain.exponentialRampToValueAtTime(0.001, at + 0.5);
+      }));
+    } else if (type === "bell") {
+      tone("sine", 880, 0, 1.2, (gain, at) => {
+        gain.setValueAtTime(0.25, at);
+        gain.exponentialRampToValueAtTime(0.001, at + 1.2);
+      });
+    } else if (type === "soft") {
+      tone("sine", 660, 0, 0.4, (gain, at) => {
+        gain.setValueAtTime(0, at);
+        gain.linearRampToValueAtTime(0.15, at + 0.05);
+        gain.exponentialRampToValueAtTime(0.001, at + 0.4);
+      });
+    } else if (type === "digital") {
+      [440, 880].forEach((freq, i) => tone("square", freq, i * 0.07, 0.12, (gain, at) => {
+        gain.setValueAtTime(0.08, at);
+        gain.exponentialRampToValueAtTime(0.001, at + 0.12);
+      }));
+    } else if (type === "pop") {
+      const osc = tone("sine", 600, 0, 0.15, (gain, at) => {
+        gain.setValueAtTime(0.22, at);
+        gain.exponentialRampToValueAtTime(0.001, at + 0.15);
+      });
+      osc.frequency.setValueAtTime(600, now);
+      osc.frequency.exponentialRampToValueAtTime(200, now + 0.1);
+    }
+    setTimeout(() => master.disconnect(), 2000);
+  } catch {}
+}
+function playDataUrl(dataUrl, volume) {
+  try {
+    const audio = new Audio(dataUrl);
+    audio.volume = Math.max(0, Math.min(1, volume / 100));
+    audio.play().catch(() => {});
+  } catch {}
+}
+function createSoundPlayer(load) {
+  const cache = new Map;
+  return {
+    async play(sound, volume) {
+      try {
+        if (isCustomSound(sound)) {
+          const id = customSoundId(sound);
+          let pending = cache.get(id);
+          if (!pending)
+            cache.set(id, pending = load(id));
+          try {
+            playDataUrl(await pending, volume);
+          } catch {
+            cache.delete(id);
+          }
+        } else if (isPresetSound(sound)) {
+          synthSound(sound, volume);
+        }
+      } catch {}
+    },
+    forget: (id) => void cache.delete(id)
+  };
+}
+
+// src/frontend/lib/completion.ts
+var installed = null;
+function installCompletion(options) {
+  const current = { settings: options.settings, player: createSoundPlayer(options.loadSound) };
+  installed = current;
+  return () => {
+    if (installed === current)
+      installed = null;
+  };
+}
+function onGenerationFinished(_kind, ok) {
+  if (!installed || !ok)
+    return;
+  const { completionSound, completionSoundVolume, completionSoundOnlyWhenUnfocused } = installed.settings();
+  if (!completionSound || completionSound === "none")
+    return;
+  const focused = typeof document !== "undefined" && document.hasFocus();
+  if (!shouldPlay({ sound: completionSound, onlyWhenUnfocused: completionSoundOnlyWhenUnfocused, focused, force: false }))
+    return;
+  installed.player.play(completionSound, completionSoundVolume);
+}
+function previewSound(sound, volume) {
+  installed?.player.play(sound, volume);
+}
+function forgetSound(id) {
+  installed?.player.forget(id);
 }
 
 // src/shared/tools.ts
@@ -2355,6 +2873,8 @@ function createGenerationActions(env) {
       });
       if (store.get().chatId === target.chatId)
         env.applyBucket(target.chatId, result.bucket);
+      const finished = result.bucket.sessions.flatMap((s) => s.messages).find((m) => m.id === result.messageId);
+      onGenerationFinished(kind, !finished?.error);
       if (result.memory?.length && store.get().settings.memoryNotify) {
         env.toast([`Memory Updated (${result.memory.length})`, ...memoryToastLines(result.memory)].join(`
 `), "success", MEMORY_TOAST_MS);
@@ -2362,6 +2882,7 @@ function createGenerationActions(env) {
     } catch (error) {
       if (!(isAbortError(error) || error?.aborted))
         env.toast(errorMessage(error));
+      onGenerationFinished(kind, false);
       await refetchBucket(target.chatId);
     } finally {
       if (abortController === controller)
@@ -2374,11 +2895,11 @@ function createGenerationActions(env) {
     clearAsk();
     abortController?.abort();
   };
-  function send(text) {
+  function send(text, attachments) {
     const trimmed = text.trim();
-    if (!trimmed)
+    if (!trimmed && !attachments?.length)
       return Promise.resolve();
-    return run("send", (t, options) => api.call("generate.send", { ...t, text: trimmed }, options));
+    return run("send", (t, options) => api.call("generate.send", { ...t, text: trimmed, ...attachments?.length ? { attachments } : {} }, options));
   }
   function regenerate(messageId) {
     return run("regenerate", (t, options) => api.call("generate.regenerate", { ...t, messageId }, options));
@@ -2452,7 +2973,8 @@ function createGenerationActions(env) {
     const target = env.target();
     if (!target)
       throw new Error("Open a chat to use Copilot.");
-    return api.call("generate.preview", { ...target, draft });
+    const pending = previewAttachments(store.get().pendingAttachments);
+    return api.call("generate.preview", { ...target, draft, ...pending.length ? { pendingAttachments: pending } : {} });
   }
   return { send, regenerate, continueReply, regenerateFrom, answerAsk, stop: abortGeneration, abortGeneration, editMessage, toggleStar, deleteMessage, saveAndRegenerate, stepSwipe, previewPayload };
 }
@@ -2558,72 +3080,6 @@ function isProfileDirty(stored, snapshot) {
   return Object.keys(snapshot).some((key) => stored[key] !== undefined && !deepEqual(stored[key], snapshot[key]));
 }
 
-// src/frontend/lib/files.ts
-function safeFileName(name, fallback = "session") {
-  const cleaned = String(name ?? "").replace(/[\/:*?"<>|\u0000-\u001f]+/g, "_").replace(/\s+/g, " ").trim().slice(0, 80);
-  return cleaned || fallback;
-}
-function downloadJson(fileName, data) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  anchor.style.display = "none";
-  document.body.appendChild(anchor);
-  anchor.click();
-  setTimeout(() => {
-    anchor.remove();
-    URL.revokeObjectURL(url);
-  }, 1000);
-}
-function pickJsonFile() {
-  return new Promise((resolve, reject) => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".json,application/json";
-    input.style.display = "none";
-    document.body.appendChild(input);
-    const done = () => input.remove();
-    input.addEventListener("change", async () => {
-      const file = input.files?.[0];
-      done();
-      if (!file)
-        return resolve(null);
-      try {
-        resolve(JSON.parse(await file.text()));
-      } catch {
-        reject(new Error("Invalid session file."));
-      }
-    });
-    input.addEventListener("cancel", () => {
-      done();
-      resolve(null);
-    });
-    input.click();
-  });
-}
-async function copyText(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.style.cssText = "position:fixed;opacity:0;top:0;left:0";
-    document.body.appendChild(area);
-    area.select();
-    let ok = false;
-    try {
-      ok = document.execCommand("copy");
-    } catch {
-      ok = false;
-    }
-    area.remove();
-    return ok;
-  }
-}
-
 // src/frontend/controller/session-actions.ts
 function createSessionActions(env, ask) {
   const { store, api } = env;
@@ -2635,8 +3091,8 @@ function createSessionActions(env, ask) {
     });
     return run;
   };
-  async function bucketCall(action) {
-    const chatId = store.get().chatId;
+  async function bucketCall(action, forChatId) {
+    const chatId = forChatId ?? store.get().chatId;
     if (!chatId)
       return false;
     try {
@@ -2770,7 +3226,17 @@ function createSessionActions(env, ask) {
       await bucketCall(() => api.call("session.clearOverrides", target));
     });
   }
-  return { createSession, selectSession, renameSession, deleteSession, setTemporary, exportSession, importSession, setOverride, clearOverride, clearOverrides };
+  function pickerMessages(forTarget = env.target()) {
+    if (!forTarget)
+      return Promise.reject(new Error("Open a chat to use Copilot."));
+    return api.call("chat.messages", forTarget);
+  }
+  async function setPicked(ids, forTarget = env.target()) {
+    if (!forTarget)
+      return false;
+    return bucketCall(({ chatId }) => api.call("session.setPicked", { chatId, sessionId: forTarget.sessionId, ids }), forTarget.chatId);
+  }
+  return { pickerMessages, setPicked, createSession, selectSession, renameSession, deleteSession, setTemporary, exportSession, importSession, setOverride, clearOverride, clearOverrides };
 }
 
 // src/frontend/controller/settings-actions.ts
@@ -2834,6 +3300,7 @@ function createSettingsActions(env, ask) {
       return;
     if (JSON.stringify(remote) === lastSentJson || deepEqual(remote, settings()))
       return;
+    lastSentJson = JSON.stringify(remote);
     store.set({ settings: remote });
   }
   function setLoadedSettings(loaded) {
@@ -2968,9 +3435,46 @@ function createSettingsActions(env, ask) {
   };
 }
 
+// src/frontend/controller/stats-actions.ts
+function createStatsActions(env) {
+  const { store, api } = env;
+  function sendTimezone() {
+    let timeZone = "";
+    try {
+      timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      return;
+    }
+    if (timeZone)
+      api.call("stats.setTimezone", { timeZone }).catch(() => {
+        return;
+      });
+  }
+  function recordQuickPrompt() {
+    const chatId = store.get().chatId;
+    if (chatId)
+      api.call("stats.record", { chatId, metric: "qp" }).catch(() => {
+        return;
+      });
+  }
+  function loadStats(chatId) {
+    return api.call("stats.get", { chatId });
+  }
+  async function resetStats() {
+    try {
+      await api.call("stats.reset");
+      return true;
+    } catch (error) {
+      env.toast(errorMessage(error));
+      return false;
+    }
+  }
+  return { sendTimezone, recordQuickPrompt, loadStats, resetStats };
+}
+
 // src/frontend/controller/store.ts
 var THROTTLE_MS = 40;
-function createStore(initial) {
+function createStore(initial, config = {}) {
   let state = initial;
   const listeners = new Set;
   let timer = null;
@@ -2988,7 +3492,7 @@ function createStore(initial) {
       state = { ...state, ...patch };
       if (options?.throttle) {
         if (!timer)
-          timer = setTimeout(notify, THROTTLE_MS);
+          timer = setTimeout(notify, config.throttleMs?.() ?? THROTTLE_MS);
       } else {
         notify();
       }
@@ -3001,6 +3505,7 @@ function createStore(initial) {
 }
 
 // src/frontend/controller/index.ts
+var LOW_PERF_THROTTLE_MS = 250;
 var INFO_REFRESH_EVENTS = ["MESSAGE_SENT", "MESSAGE_DELETED", "GENERATION_ENDED"];
 function createController(ctx, rpc) {
   const isMobile = (() => {
@@ -3028,8 +3533,11 @@ function createController(ctx, rpc) {
     dialog: null,
     connections: [],
     isMobile,
-    memories: []
-  });
+    memories: [],
+    pendingAttachments: [],
+    uploading: false,
+    lightbox: null
+  }, { throttleMs: () => store.get().settings.performanceMode ? LOW_PERF_THROTTLE_MS : 40 });
   const api = createApi(rpc);
   const cleanups = [];
   let toastId = 0;
@@ -3099,6 +3607,8 @@ ${message}`);
   const lorebook = createLorebookActions(env);
   const characters = createCharacterActions(env);
   const memory = createMemoryActions(env);
+  const attachments = createAttachmentActions(env);
+  const stats = createStatsActions(env);
   function currentChatFromHost() {
     try {
       return ctx.getActiveChat().chatId ?? null;
@@ -3109,6 +3619,7 @@ ${message}`);
   async function setChat(chatId) {
     const token = ++chatSeq;
     generation.abortGeneration();
+    attachments.closeLightbox();
     store.set({ chatId, characterId: null, chat: null, bucket: null, busy: null, stream: null, chatLoading: !!chatId });
     if (!chatId)
       return;
@@ -3175,6 +3686,7 @@ ${message}`);
     store.set({ phase: "loading", error: null });
     try {
       await rpc.waitForBackend();
+      stats.sendTimezone();
       const settings = await api.call("settings.get");
       if (disposed)
         return;
@@ -3205,6 +3717,7 @@ ${message}`);
         return;
       store.set({ bucket: event.bucket });
     }), rpc.onEvent("memory.changed", (data) => memory.applyMemories(data.memories)), rpc.onEvent("settings.changed", (data) => settingsActions.applyRemoteSettings(data.settings)), rpc.onHello(() => {
+      stats.sendTimezone();
       if (store.get().phase !== "loading")
         init();
     }));
@@ -3234,6 +3747,8 @@ ${message}`);
     ...lorebook,
     ...characters,
     ...memory,
+    ...attachments,
+    ...stats,
     start,
     init,
     dispose,
@@ -3256,6 +3771,134 @@ ${message}`);
       return { phase, busy, chatId, characterId, sessionId: bucket?.activeSessionId ?? null, bucket };
     }
   };
+}
+
+// src/frontend/lib/debug-log.ts
+var DEBUG_MAX = 500;
+var ERROR_TEXT_MAX = 300;
+var STACK_MAX = 1500;
+function createDebugLog(max = DEBUG_MAX) {
+  let buffer = [];
+  return {
+    add(type, data) {
+      buffer.push(data ? { ts: Date.now(), type, data } : { ts: Date.now(), type });
+      if (buffer.length > max)
+        buffer = buffer.slice(buffer.length - max);
+    },
+    entries: () => [...buffer],
+    clear() {
+      buffer = [];
+    }
+  };
+}
+var debugLog = createDebugLog();
+var truncate = (text, max) => text.length > max ? `${text.slice(0, max)}...` : text;
+function recordRpc(call, log = debugLog) {
+  if (call.method === "ping")
+    return;
+  const ms = Math.round(call.ms);
+  log.add("rpc", call.error === undefined ? { method: call.method, ms, ok: true } : { method: call.method, ms, ok: false, error: truncate(call.error, ERROR_TEXT_MAX) });
+}
+function changedKeys(previous, next) {
+  const before = previous;
+  const after = next;
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  return [...keys].filter((key) => before[key] !== after[key] && JSON.stringify(before[key]) !== JSON.stringify(after[key]));
+}
+function isOwnError(error, ownUrl) {
+  const text = `${error.filename ?? ""}
+${error.stack ?? ""}`;
+  const base = ownUrl?.split(/[?#]/)[0];
+  if (base && text.includes(base))
+    return true;
+  return /lumi[_-]copilot/i.test(text);
+}
+function installDebugListeners(host, log = debugLog) {
+  const ownUrl = typeof import.meta !== "undefined" ? import.meta.url : undefined;
+  const onError = (event) => {
+    const stack = event.error instanceof Error ? event.error.stack ?? "" : "";
+    if (!isOwnError({ filename: event.filename, stack }, ownUrl))
+      return;
+    log.add("error", { message: truncate(event.message ?? "", ERROR_TEXT_MAX), source: truncate(event.filename ?? "", ERROR_TEXT_MAX), stack: truncate(stack, STACK_MAX) });
+  };
+  const onRejection = (event) => {
+    const reason = event.reason;
+    const stack = reason instanceof Error ? reason.stack ?? "" : "";
+    if (!isOwnError({ stack }, ownUrl))
+      return;
+    log.add("rejection", { message: truncate(reason instanceof Error ? reason.message : String(reason), ERROR_TEXT_MAX), stack: truncate(stack, STACK_MAX) });
+  };
+  window.addEventListener("error", onError);
+  window.addEventListener("unhandledrejection", onRejection);
+  let last = host.readSettings().settings;
+  const unsubscribe = host.subscribe(() => {
+    const { ready, settings } = host.readSettings();
+    if (settings === last)
+      return;
+    const previous = last;
+    last = settings;
+    if (!ready)
+      return;
+    const keys = changedKeys(previous, settings);
+    if (keys.length)
+      log.add("settings", { keys });
+  });
+  return () => {
+    window.removeEventListener("error", onError);
+    window.removeEventListener("unhandledrejection", onRejection);
+    unsubscribe();
+  };
+}
+var lengthOf = (value) => ({ length: typeof value === "string" ? value.length : 0 });
+var TEXT_KEYS = new Set(["reasoningTrimStrings"]);
+function redactPromptList(value) {
+  if (!Array.isArray(value))
+    return value;
+  return value.map((item) => item && typeof item === "object" ? { ...item, text: lengthOf(item.text) } : item);
+}
+function redactMap(value, each) {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, each(item)]));
+}
+function redactRecord(record) {
+  const out = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (typeof value === "string" && (/Prompt$/.test(key) || TEXT_KEYS.has(key)))
+      out[key] = lengthOf(value);
+    else if (key === "connectionProfileId")
+      out[key] = value ? "[set]" : "";
+    else if (key === "promptPresets")
+      out[key] = redactMap(value, lengthOf);
+    else if (key === "quickPrompts")
+      out[key] = redactPromptList(value);
+    else if (key === "quickPromptSets")
+      out[key] = redactMap(value, redactPromptList);
+    else if (key === "profiles")
+      out[key] = redactMap(value, (profile) => profile && typeof profile === "object" ? redactRecord(profile) : profile);
+    else
+      out[key] = value;
+  }
+  return out;
+}
+function redactSettings(settings) {
+  return redactRecord(structuredClone(settings));
+}
+function buildDebugExport(input) {
+  return {
+    app: "lumi-copilot",
+    version: input.version,
+    exportedAt: input.now.toISOString(),
+    userAgent: input.userAgent,
+    viewport: input.viewport,
+    settings: redactSettings(input.settings),
+    frontend: input.frontend,
+    backend: input.backend
+  };
+}
+function debugFileName(date) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `lumi-copilot-debug-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}.json`;
 }
 
 // src/frontend/lib/hotkeys.ts
@@ -3334,6 +3977,262 @@ function hotkeyFromEvent(event) {
   return parts.join("+");
 }
 
+// src/frontend/lib/search.ts
+var HIGHLIGHT_ALL = "lumi-copilot-search";
+var HIGHLIGHT_CURRENT = "lumi-copilot-search-current";
+var WORD_CHAR = "[\\p{L}\\p{N}_]";
+var MAX_MATCHES = 2000;
+function compileSearch(query, wholeWord) {
+  if (!query.trim())
+    return null;
+  const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const source = wholeWord ? `(?<!${WORD_CHAR})${escaped}(?!${WORD_CHAR})` : escaped;
+  try {
+    return new RegExp(source, "giu");
+  } catch {
+    return null;
+  }
+}
+function spansIn(text, regex, limit) {
+  const spans = [];
+  regex.lastIndex = 0;
+  for (let match = regex.exec(text);match && spans.length < limit; match = regex.exec(text)) {
+    if (match[0])
+      spans.push({ start: match.index, end: match.index + match[0].length });
+    else
+      regex.lastIndex += 1;
+  }
+  return spans;
+}
+function collectMatches(items, textOf, query, wholeWord, limit = MAX_MATCHES) {
+  const matches = [];
+  const regex = compileSearch(query, wholeWord);
+  if (!regex)
+    return { matches, capped: false };
+  for (const item of items) {
+    const text = textOf(item);
+    if (!text)
+      continue;
+    for (const span of spansIn(text, regex, limit - matches.length + 1)) {
+      if (matches.length >= limit)
+        return { matches, capped: true };
+      matches.push({ item, span });
+    }
+  }
+  return { matches, capped: false };
+}
+function formatCount(query, current, total, capped = false) {
+  if (!query.trim())
+    return "";
+  return `${total ? current + 1 : 0} / ${total}${capped ? "+" : ""}`;
+}
+function nextIndex(previous, total, reset) {
+  if (total === 0)
+    return -1;
+  if (reset || previous < 0)
+    return 0;
+  return Math.min(previous, total - 1);
+}
+function searchHotkeyApplies(context) {
+  return context.enabled && context.hotkeyEnabled && context.visible && context.pointerInside && context.hasChat && !context.blocked;
+}
+var INITIAL = { open: false, query: "", wholeWord: false, current: -1, total: 0, capped: false, focusToken: 0 };
+var state = INITIAL;
+var listeners = new Set;
+var searchStore = {
+  get: () => state,
+  set(patch) {
+    const next = { ...state, ...patch };
+    if (Object.keys(next).every((key) => next[key] === state[key]))
+      return;
+    state = next;
+    for (const listener of [...listeners])
+      listener();
+  },
+  subscribe(listener) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+};
+function openSearch() {
+  searchStore.set({ open: true, focusToken: state.focusToken + 1 });
+}
+function closeSearch() {
+  searchStore.set({ ...INITIAL, focusToken: state.focusToken });
+}
+function toggleSearch() {
+  if (state.open)
+    closeSearch();
+  else
+    openSearch();
+}
+function useSearchState() {
+  const [, bump] = d2(0);
+  A2(() => searchStore.subscribe(() => bump((n) => n + 1)), []);
+  return state;
+}
+function highlightRegistry() {
+  const registry = typeof CSS !== "undefined" ? CSS.highlights : undefined;
+  const Highlight = globalThis.Highlight;
+  return registry && typeof Highlight === "function" ? registry : null;
+}
+function makeHighlight(ranges, priority) {
+  const Highlight = globalThis.Highlight;
+  const highlight = new Highlight;
+  for (const range of ranges)
+    highlight.add(range);
+  highlight.priority = priority;
+  return highlight;
+}
+function clearHighlights() {
+  const registry = highlightRegistry();
+  registry?.delete(HIGHLIGHT_ALL);
+  registry?.delete(HIGHLIGHT_CURRENT);
+}
+var SKIP_SELECTOR = "summary, button, textarea, .lcp-edit, .lcp-typing";
+var REBUILD_DELAY_MS = 150;
+function createSearchEngine(options) {
+  const { root, report } = options;
+  let query = "";
+  let wholeWord = false;
+  let ranges = [];
+  let capped = false;
+  let index = -1;
+  let timer = null;
+  function* textNodes() {
+    for (const bubble of root.querySelectorAll(".lcp-messages .lcp-bubble")) {
+      const walker = document.createTreeWalker(bubble, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          const parent = node.parentElement;
+          if (!parent || !node.nodeValue?.trim())
+            return NodeFilter.FILTER_REJECT;
+          if (parent.closest(SKIP_SELECTOR) || parent.closest("details:not([open])"))
+            return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+      for (let node = walker.nextNode();node; node = walker.nextNode())
+        yield node;
+    }
+  }
+  function collect() {
+    const result = collectMatches(textNodes(), (node) => node.nodeValue ?? "", query, wholeWord);
+    const found = result.matches.map(({ item, span }) => new StaticRange({ startContainer: item, startOffset: span.start, endContainer: item, endOffset: span.end }));
+    return { found, capped: result.capped };
+  }
+  function paint() {
+    const registry = highlightRegistry();
+    if (!registry)
+      return;
+    if (!ranges.length)
+      return clearHighlights();
+    registry.set(HIGHLIGHT_ALL, makeHighlight(ranges, 0));
+    const current = ranges[index];
+    if (current)
+      registry.set(HIGHLIGHT_CURRENT, makeHighlight([current], 1));
+    else
+      registry.delete(HIGHLIGHT_CURRENT);
+  }
+  function scrollToCurrent() {
+    const found = ranges[index];
+    const box = root.querySelector(".lcp-messages");
+    if (!found || !box)
+      return;
+    let target;
+    try {
+      const range = document.createRange();
+      range.setStart(found.startContainer, found.startOffset);
+      range.setEnd(found.endContainer, found.endOffset);
+      target = range.getBoundingClientRect();
+    } catch {
+      return;
+    }
+    if (!target.width && !target.height)
+      return;
+    const frame = box.getBoundingClientRect();
+    const top = box.scrollTop + (target.top - frame.top) - (frame.height - target.height) / 2;
+    box.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  }
+  function rebuild(reset) {
+    const result = query.trim() ? collect() : { found: [], capped: false };
+    ranges = result.found;
+    capped = result.capped;
+    index = nextIndex(index, ranges.length, reset);
+    paint();
+    report(ranges.length, index, capped);
+    if (reset)
+      scrollToCurrent();
+  }
+  const observer = typeof MutationObserver === "undefined" ? null : new MutationObserver((records) => {
+    if (!query.trim() || timer)
+      return;
+    if (records.every((record) => (record.target instanceof Element ? record.target : record.target.parentElement)?.closest(".lcp-searchbar")))
+      return;
+    timer = setTimeout(() => {
+      timer = null;
+      try {
+        rebuild(false);
+      } catch {}
+    }, REBUILD_DELAY_MS);
+  });
+  observer?.observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["open"] });
+  return {
+    search(nextQuery, nextWholeWord) {
+      query = nextQuery;
+      wholeWord = nextWholeWord;
+      rebuild(true);
+    },
+    step(direction) {
+      if (!ranges.length)
+        return;
+      index = (index + direction + ranges.length) % ranges.length;
+      paint();
+      report(ranges.length, index, capped);
+      scrollToCurrent();
+    },
+    dispose() {
+      observer?.disconnect();
+      if (timer)
+        clearTimeout(timer);
+      timer = null;
+      ranges = [];
+      clearHighlights();
+    }
+  };
+}
+function installSearchHotkey(host) {
+  let pointerInside = false;
+  const onPointer = (event) => {
+    const root = host.widgetRoot();
+    pointerInside = !!root && event.target instanceof Node && root.contains(event.target);
+  };
+  const onKey = (event) => {
+    const settings = host.settings();
+    if (!matchesHotkey(event, parseHotkey(settings.searchHotkey)))
+      return;
+    const applies = searchHotkeyApplies({
+      enabled: settings.enabled,
+      hotkeyEnabled: settings.searchHotkeyEnabled,
+      visible: host.isVisible(),
+      pointerInside,
+      hasChat: host.hasChat(),
+      blocked: host.isBlocked()
+    });
+    if (!applies)
+      return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    openSearch();
+  };
+  document.addEventListener("pointerdown", onPointer, true);
+  window.addEventListener("keydown", onKey, true);
+  return () => {
+    document.removeEventListener("pointerdown", onPointer, true);
+    window.removeEventListener("keydown", onKey, true);
+    clearHighlights();
+  };
+}
+
 // src/frontend/rpc-client.ts
 class RpcError extends Error {
   aborted;
@@ -3348,11 +4247,22 @@ function newId() {
   counter += 1;
   return globalThis.crypto?.randomUUID?.() ?? `cp-${Date.now().toString(36)}-${counter}`;
 }
-function createRpcClient(transport) {
+function jsonBytes(value) {
+  const json = JSON.stringify(value) ?? "";
+  if (json.length * 3 <= RPC_MAX_BYTES)
+    return json.length;
+  return new TextEncoder().encode(json).length;
+}
+function createRpcClient(transport, observe) {
   const pending = new Map;
   const eventHandlers = new Map;
   const helloHandlers = new Set;
   let backendReady = false;
+  function report(method, startedAt, error) {
+    try {
+      observe?.({ method, ms: Date.now() - startedAt, error });
+    } catch {}
+  }
   const unsubscribe = transport.onBackendMessage((payload) => {
     if (!isBackendToFrontend(payload))
       return;
@@ -3375,10 +4285,13 @@ function createRpcClient(transport) {
           return;
         pending.delete(payload.id);
         entry.cleanup();
-        if (payload.ok)
+        if (payload.ok) {
+          report(entry.method, entry.startedAt);
           entry.resolve(payload.result);
-        else
+        } else {
+          report(entry.method, entry.startedAt, payload.error);
           entry.reject(new RpcError(payload.error, payload.aborted));
+        }
       }
     }
   });
@@ -3387,8 +4300,15 @@ function createRpcClient(transport) {
   }
   function call(method, params, options = {}) {
     const { signal, onChunk, timeoutMs } = options;
-    if (signal?.aborted)
+    const startedAt = Date.now();
+    if (signal?.aborted) {
+      report(method, startedAt, "Aborted");
       return Promise.reject(new RpcError("Aborted", true));
+    }
+    if (params !== undefined && jsonBytes(params) > RPC_MAX_BYTES) {
+      report(method, startedAt, "Request too large to send.");
+      return Promise.reject(new RpcError("Request too large to send."));
+    }
     const id = newId();
     return new Promise((resolve, reject) => {
       let timer;
@@ -3398,9 +4318,12 @@ function createRpcClient(transport) {
         post({ kind: "cancel", id });
         pending.get(id)?.cleanup();
         pending.delete(id);
+        report(method, startedAt, "Aborted");
         reject(new RpcError("Aborted", true));
       };
       pending.set(id, {
+        method,
+        startedAt,
         resolve,
         reject,
         onChunk,
@@ -3417,7 +4340,9 @@ function createRpcClient(transport) {
             return;
           post({ kind: "cancel", id });
           signal?.removeEventListener("abort", onAbort);
-          reject(new RpcError(`Backend did not answer "${method}" within ${timeoutMs} ms`));
+          const message = `Backend did not answer "${method}" within ${timeoutMs} ms`;
+          report(method, startedAt, message);
+          reject(new RpcError(message));
         }, timeoutMs);
       }
       post({ kind: "req", id, method, params });
@@ -3762,6 +4687,110 @@ var CHAT_CSS = `
 .lcp-send.lcp-stop { background: var(--lcp-danger); }
 `;
 
+// src/frontend/css/extras.ts
+var EXTRAS_CSS = `
+/* ---- toolbar: picked messages ---- */
+fieldset.lcp-ctx { margin: 0; padding: 0; border: 0; }
+fieldset.lcp-ctx:disabled { opacity: 0.55; }
+.lcp-ctx.lcp-picked .lcp-ctx-label { color: var(--lcp-accent); font-size: 0.82em; letter-spacing: 0.02em; white-space: nowrap; }
+.lcp-pick { position: relative; display: inline-flex; flex: none; }
+.lcp-pick-count {
+    position: absolute; top: -1px; right: -2px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 99px; pointer-events: none;
+    font-size: 0.72em; font-weight: 700; line-height: 15px; text-align: center; color: #fff; background: var(--lcp-accent); font-variant-numeric: tabular-nums;
+}
+
+/* ---- message picker (host modal) ---- */
+.lcp-pk { display: flex; flex-direction: column; gap: 8px; min-height: 0; max-height: 640px; }
+.lcp-pk-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.lcp-pk-last { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.lcp-pk-n { width: 64px; padding: 3px 6px; }
+.lcp-pk-note { margin: 0; padding: 6px 9px; border-radius: 8px; font-size: 0.92em; background: color-mix(in srgb, #e5b94e 14%, transparent); border: 1px solid color-mix(in srgb, #e5b94e 40%, transparent); }
+.lcp-pk-list { flex: 1; min-height: 120px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 10px; background: var(--lcp-fill); border: 1px solid var(--lcp-border); }
+.lcp-pk-empty { margin: 16px; text-align: center; }
+.lcp-pk-row {
+    display: flex; align-items: flex-start; gap: 9px; padding: 6px 8px; border-radius: 8px; cursor: pointer; user-select: none;
+    border: 1px solid transparent; content-visibility: auto; contain-intrinsic-size: auto 48px;
+}
+.lcp-pk-row:hover { background: var(--lcp-fill-2); }
+.lcp-pk-row.lcp-selected { background: var(--lcp-accent-soft); border-color: color-mix(in srgb, var(--lcp-accent) 40%, transparent); }
+.lcp-pk-cb { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 5px; color: #fff; border: 1px solid var(--lcp-border); background: var(--lcp-fill); }
+.lcp-pk-row.lcp-selected .lcp-pk-cb { background: var(--lcp-accent); border-color: var(--lcp-accent); }
+.lcp-pk-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lcp-pk-meta { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lcp-pk-idx { font-variant-numeric: tabular-nums; font-size: 0.85em; color: var(--lcp-muted); }
+.lcp-pk-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.lcp-pk-row.lcp-user .lcp-pk-name { color: var(--lcp-accent); }
+.lcp-pk-text { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--lcp-muted); font-size: 0.94em; }
+.lcp-pk-row.lcp-selected .lcp-pk-text { color: var(--lcp-text); }
+.lcp-pk-foot { display: flex; align-items: center; gap: 8px; }
+
+/* ---- stats tab ---- */
+.lcp-st-controls { display: flex; flex-direction: column; gap: 8px; }
+.lcp-st-pills { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.lcp-st-pill-label { min-width: 48px; font-size: 0.85em; font-weight: 600; color: var(--lcp-muted); }
+.lcp-st-pill { padding: 3px 11px; border-radius: 99px; cursor: pointer; font: inherit; font-size: 0.92em; color: var(--lcp-muted); background: var(--lcp-fill); border: 1px solid var(--lcp-border); }
+.lcp-st-pill:hover { color: var(--lcp-text); }
+.lcp-st-pill.lcp-active { color: var(--lcp-accent); background: var(--lcp-accent-soft); border-color: color-mix(in srgb, var(--lcp-accent) 50%, transparent); }
+.lcp-st-none { padding: 18px 0; text-align: center; }
+.lcp-st-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+.lcp-st-card {
+    --lcp-stat: var(--lcp-accent);
+    display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; text-align: left; cursor: pointer; font: inherit; color: var(--lcp-text);
+    border-radius: 10px; background: var(--lcp-fill); border: 1px solid var(--lcp-border); border-left: 3px solid var(--lcp-stat);
+}
+.lcp-st-card:hover { background: var(--lcp-fill-2); }
+.lcp-st-card.lcp-active { background: color-mix(in srgb, var(--lcp-stat) 14%, transparent); border-color: var(--lcp-stat); }
+.lcp-st-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.lcp-st-card-val { font-size: 1.35em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lcp-st-card-icon { display: inline-flex; color: var(--lcp-stat); opacity: 0.5; }
+.lcp-st-card-label { font-size: 0.85em; color: var(--lcp-muted); }
+.lcp-st-chart { position: relative; padding: 6px 4px 2px; border-radius: 10px; background: var(--lcp-fill); border: 1px solid var(--lcp-border); }
+.lcp-st-chart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.lcp-st-grid { stroke: var(--lcp-border); stroke-width: 1; }
+.lcp-st-axis { fill: var(--lcp-muted); font-size: 10px; font-family: inherit; }
+.lcp-st-tip {
+    position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: center; padding: 3px 8px; border-radius: 7px; pointer-events: none;
+    transform: translate(-50%, calc(-100% - 6px)); white-space: nowrap; font-size: 0.85em; background: var(--lcp-bg); border: 1px solid var(--lcp-border); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.lcp-st-danger { border-color: color-mix(in srgb, var(--lcp-danger) 40%, var(--lcp-border)); }
+.lcp-st-danger-title { color: var(--lcp-danger) !important; }
+.lcp-st-confirm { display: flex; flex-direction: column; gap: 8px; }
+.lcp-st-confirm p { margin: 0; }
+
+/* ---- attachments ---- */
+.lcp-composer-wrap { flex: none; display: flex; flex-direction: column; }
+.lcp-attach { align-self: flex-end; width: 34px; height: 38px; }
+.lcp-att-bar { display: flex; gap: 8px; padding: 8px 10px 0; overflow-x: auto; scrollbar-width: thin; }
+.lcp-att-item { position: relative; flex: none; }
+.lcp-att-open { display: block; padding: 0; font: inherit; color: var(--lcp-text); cursor: pointer; border-radius: 9px; background: var(--lcp-fill); border: 1px solid var(--lcp-border); overflow: hidden; }
+.lcp-att-open:hover { border-color: var(--lcp-accent); }
+.lcp-att-thumb { display: block; width: 56px; height: 56px; object-fit: cover; }
+.lcp-att-file { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 72px; height: 56px; padding: 4px; }
+.lcp-att-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.78em; color: var(--lcp-muted); }
+.lcp-att-remove {
+    position: absolute; top: -5px; right: -5px; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; cursor: pointer; border-radius: 50%;
+    color: var(--lcp-text); background: var(--lcp-bg); border: 1px solid var(--lcp-border);
+}
+.lcp-att-remove:hover:not(:disabled) { color: #fff; background: var(--lcp-danger); border-color: var(--lcp-danger); }
+.lcp-att-remove:disabled { opacity: 0.4; cursor: default; }
+.lcp-att-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.lcp-att-badge {
+    display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 9px; font: inherit; font-size: 0.88em; cursor: pointer; border-radius: 99px;
+    color: var(--lcp-text); background: var(--lcp-fill-2); border: 1px solid var(--lcp-border);
+}
+.lcp-att-badge:hover { border-color: var(--lcp-accent); }
+.lcp-att-badge span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.lcp-lightbox { z-index: 28; display: flex; align-items: center; justify-content: center; padding: 16px; overflow: hidden; background: rgba(0, 0, 0, 0.82); }
+.lcp-lightbox-img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; transition: transform 0.18s ease; }
+.lcp-lightbox-text {
+    box-sizing: border-box; width: 100%; max-height: 100%; margin: 0; padding: 12px 14px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+    font-family: var(--lcp-mono); font-size: 0.9em; border-radius: 10px; background: var(--lcp-bg); border: 1px solid var(--lcp-border);
+}
+.lcp-lightbox-close { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; cursor: pointer; border-radius: 8px; color: #fff; background: rgba(255, 255, 255, 0.14); border: 0; }
+.lcp-lightbox-close:hover { background: rgba(255, 255, 255, 0.26); }
+`;
+
 // src/frontend/css/lorebook.ts
 var LOREBOOK_CSS = `
 .lcp-small-btn { padding: 3px 9px; font-size: 0.92em; }
@@ -3872,6 +4901,40 @@ var LOREBOOK_CSS = `
 .lcp-lbd-content { min-height: 160px; font-family: var(--lcp-mono); font-size: 0.92em; }
 .lcp-lbd-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
 .lcp-lbd-seg { display: inline-flex; gap: 4px; }
+`;
+
+// src/frontend/css/polish.ts
+var POLISH_CSS = `
+.lcp-searchbar {
+    flex: none; display: flex; align-items: center; gap: 4px; padding: 5px 8px;
+    border-bottom: 1px solid var(--lcp-border); background: var(--lcp-fill); color: var(--lcp-muted);
+}
+.lcp-searchbar .lcp-icon { margin: 0 2px; }
+.lcp-search-input { flex: 1; min-width: 0; width: auto; padding: 4px 8px; }
+.lcp-search-count { flex: none; min-width: 44px; text-align: center; font-size: 0.85em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lcp-search-word { font-weight: 700; font-size: 11px; line-height: 1; }
+
+/* Search matches (CSS Custom Highlight API). Literal colours: the pseudo may not see the widget's custom properties. */
+::highlight(lumi-copilot-search) { background-color: rgba(255, 213, 79, 0.4); }
+::highlight(lumi-copilot-search-current) { background-color: rgba(255, 145, 0, 0.85); color: #111; }
+/* Low performance mode (D50): no shadows or blur either (transitions and animations are off in base.ts). */
+.lcp-lowperf, .lcp-lowperf * { box-shadow: none !important; backdrop-filter: none !important; text-shadow: none !important; }
+
+/* Narrow window (D51): the layout keys on the window's own width, because the desktop window resizes. */
+.lcp-window { container-type: inline-size; container-name: lcp-window; }
+@container lcp-window (max-width: 400px) {
+    .lcp-toolbar { flex-wrap: wrap; row-gap: 4px; }
+    .lcp-ctx { flex: 1 1 100%; }
+    .lcp-ctx-slider { flex: 1; min-width: 60px; }
+    .lcp-sess-name { max-width: 110px; }
+    .lcp-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .lcp-tab { flex: none; padding: 4px 9px; }
+}
+/* Host modals (managers, picker) sit outside the window: stack their side list over the main pane on a narrow screen. */
+@media (max-width: 640px) {
+    .lcp-cm-list, .lcp-lbm-books { flex-basis: 100%; max-width: none; max-height: 34vh; }
+    .lcp-cm, .lcp-lbm { height: min(640px, 86vh); }
+}
 `;
 
 // src/frontend/css/settings.ts
@@ -3986,7 +5049,216 @@ var TOOLS_CSS = `
 `;
 
 // src/frontend/styles.ts
-var STYLES = BASE_CSS + CHAT_CSS + LOREBOOK_CSS + CHARACTERS_CSS + SETTINGS_CSS + TOOLS_CSS;
+var STYLES = BASE_CSS + CHAT_CSS + LOREBOOK_CSS + CHARACTERS_CSS + SETTINGS_CSS + TOOLS_CSS + EXTRAS_CSS + POLISH_CSS;
+
+// src/frontend/components/attachments.tsx
+function PaperclipIcon({ size = 16 }) {
+  return /* @__PURE__ */ a2("svg", {
+    class: "lcp-icon",
+    width: size,
+    height: size,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "2",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+    children: /* @__PURE__ */ a2("path", {
+      d: "m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+    }, undefined, false, undefined, this)
+  }, undefined, false, undefined, this);
+}
+function FileIcon({ size = 16, image = false }) {
+  return /* @__PURE__ */ a2("svg", {
+    class: "lcp-icon",
+    width: size,
+    height: size,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "2",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+    children: image ? /* @__PURE__ */ a2($, {
+      children: [
+        /* @__PURE__ */ a2("rect", {
+          x: "3",
+          y: "3",
+          width: "18",
+          height: "18",
+          rx: "2"
+        }, undefined, false, undefined, this),
+        /* @__PURE__ */ a2("circle", {
+          cx: "9",
+          cy: "9",
+          r: "2"
+        }, undefined, false, undefined, this),
+        /* @__PURE__ */ a2("path", {
+          d: "m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"
+        }, undefined, false, undefined, this)
+      ]
+    }, undefined, true, undefined, this) : /* @__PURE__ */ a2($, {
+      children: [
+        /* @__PURE__ */ a2("path", {
+          d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+        }, undefined, false, undefined, this),
+        /* @__PURE__ */ a2("path", {
+          d: "M14 2v6h6M8 13h8M8 17h8"
+        }, undefined, false, undefined, this)
+      ]
+    }, undefined, true, undefined, this)
+  }, undefined, false, undefined, this);
+}
+var shortName = (name) => name.length > 14 ? `${name.slice(0, 12)}…` : name;
+function AttachmentBar() {
+  const controller = useController();
+  const { pendingAttachments, uploading } = useAppState();
+  if (!pendingAttachments.length)
+    return null;
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-att-bar",
+    "aria-label": "Attached files",
+    children: pendingAttachments.map((item) => /* @__PURE__ */ a2("div", {
+      class: "lcp-att-item",
+      title: `${item.name} (${formatBytes(item.size)})`,
+      children: [
+        /* @__PURE__ */ a2("button", {
+          type: "button",
+          class: "lcp-att-open",
+          onClick: () => controller.openPending(item.id),
+          children: item.kind === "image" ? /* @__PURE__ */ a2("img", {
+            class: "lcp-att-thumb",
+            src: item.data,
+            alt: item.name
+          }, undefined, false, undefined, this) : /* @__PURE__ */ a2("span", {
+            class: "lcp-att-file",
+            children: [
+              /* @__PURE__ */ a2(FileIcon, {
+                size: 20
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-att-label",
+                children: shortName(item.name)
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this)
+        }, undefined, false, undefined, this),
+        /* @__PURE__ */ a2("button", {
+          type: "button",
+          class: "lcp-att-remove",
+          title: "Remove",
+          "aria-label": `Remove ${item.name}`,
+          disabled: uploading,
+          onClick: () => controller.removePending(item.id),
+          children: /* @__PURE__ */ a2(Icon, {
+            name: "x",
+            size: 11
+          }, undefined, false, undefined, this)
+        }, undefined, false, undefined, this)
+      ]
+    }, item.id, true, undefined, this))
+  }, undefined, false, undefined, this);
+}
+function AttachmentBadges({ items }) {
+  const controller = useController();
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-att-badges",
+    children: items.map((att) => /* @__PURE__ */ a2("button", {
+      type: "button",
+      class: "lcp-att-badge",
+      title: `${att.name} (${formatBytes(att.size)})`,
+      onClick: () => void controller.openAttachment(att),
+      children: [
+        /* @__PURE__ */ a2(FileIcon, {
+          size: 13,
+          image: att.kind === "image"
+        }, undefined, false, undefined, this),
+        /* @__PURE__ */ a2("span", {
+          children: shortName(att.name)
+        }, undefined, false, undefined, this)
+      ]
+    }, att.id, true, undefined, this))
+  }, undefined, false, undefined, this);
+}
+var ZOOMS = [1, 2, 3];
+function LightboxImage({ src, name }) {
+  const [zoom, setZoom] = d2(0);
+  const [origin, setOrigin] = d2("50% 50%");
+  return /* @__PURE__ */ a2("img", {
+    class: "lcp-lightbox-img",
+    src,
+    alt: name,
+    style: { transform: `scale(${ZOOMS[zoom]})`, transformOrigin: origin, cursor: zoom === ZOOMS.length - 1 ? "zoom-out" : "zoom-in" },
+    onClick: (event) => {
+      const rect = event.currentTarget.getBoundingClientRect();
+      setOrigin(`${((event.clientX - rect.left) / rect.width * 100).toFixed(1)}% ${((event.clientY - rect.top) / rect.height * 100).toFixed(1)}%`);
+      setZoom((zoom + 1) % ZOOMS.length);
+    }
+  }, undefined, false, undefined, this);
+}
+function LightboxHost() {
+  const controller = useController();
+  const { lightbox } = useAppState();
+  const open = !!lightbox;
+  A2(() => {
+    if (!open)
+      return;
+    const onKey = (event) => {
+      if (event.key !== "Escape")
+        return;
+      event.stopPropagation();
+      event.preventDefault();
+      controller.closeLightbox();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open, controller]);
+  if (!lightbox)
+    return null;
+  let body;
+  if (lightbox.error)
+    body = /* @__PURE__ */ a2("p", {
+      class: "lcp-error-text",
+      children: lightbox.error
+    }, undefined, false, undefined, this);
+  else if (lightbox.data === null)
+    body = /* @__PURE__ */ a2("p", {
+      class: "lcp-muted",
+      children: "Loading..."
+    }, undefined, false, undefined, this);
+  else if (lightbox.kind === "image")
+    body = /* @__PURE__ */ a2(LightboxImage, {
+      src: lightbox.data,
+      name: lightbox.name
+    }, lightbox.name, false, undefined, this);
+  else
+    body = /* @__PURE__ */ a2("pre", {
+      class: "lcp-lightbox-text",
+      children: lightbox.data
+    }, undefined, false, undefined, this);
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-overlay lcp-lightbox",
+    role: "dialog",
+    "aria-label": lightbox.name,
+    onMouseDown: (e) => e.target === e.currentTarget && controller.closeLightbox(),
+    children: [
+      /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: "lcp-lightbox-close",
+        title: "Close",
+        "aria-label": "Close",
+        onClick: () => controller.closeLightbox(),
+        children: /* @__PURE__ */ a2(Icon, {
+          name: "x",
+          size: 16
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      body
+    ]
+  }, undefined, true, undefined, this);
+}
 
 // src/frontend/components/composer.tsx
 var MAX_HEIGHT = 180;
@@ -4010,7 +5282,10 @@ function QuickPromptsBar() {
       class: "lcp-qp-chip",
       disabled: !!busy,
       title: prompt.text.length > 100 ? `${prompt.text.slice(0, 100)}...` : prompt.text,
-      onClick: () => void controller.send(prompt.text),
+      onClick: () => {
+        controller.recordQuickPrompt();
+        controller.send(prompt.text);
+      },
       children: [
         prompt.icon && /* @__PURE__ */ a2("span", {
           class: "lcp-qp-icon",
@@ -4031,6 +5306,8 @@ function Composer() {
   const textRef = T2(text);
   textRef.current = text;
   const busy = !!state.busy;
+  const uploading = state.uploading;
+  const hasPending = state.pendingAttachments.length > 0;
   const wasBusy = T2(false);
   A2(() => {
     controller.setDraftReader(() => textRef.current);
@@ -4048,12 +5325,18 @@ function Composer() {
       area.current?.focus();
     wasBusy.current = busy;
   }, [busy]);
-  const submit = () => {
+  const submit = async () => {
     const value = text.trim();
-    if (!value || busy)
+    if (!value && !hasPending || busy || uploading)
       return;
+    let attachments;
+    if (hasPending) {
+      attachments = await controller.uploadPending();
+      if (!attachments)
+        return;
+    }
     setText("");
-    controller.send(value);
+    controller.send(value, attachments);
   };
   const onKeyDown = (event) => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing)
@@ -4064,38 +5347,55 @@ function Composer() {
     submit();
   };
   return /* @__PURE__ */ a2("div", {
-    class: "lcp-composer",
+    class: "lcp-composer-wrap",
     children: [
-      /* @__PURE__ */ a2("textarea", {
-        ref: area,
-        class: "lcp-input lcp-composer-input",
-        rows: 1,
-        placeholder: state.isMobile ? "Ask Copilot..." : "Ask Copilot... (Enter to send, Shift+Enter for a new line)",
-        value: text,
-        disabled: busy,
-        onInput: (e) => setText(e.target.value),
-        onKeyDown
-      }, undefined, false, undefined, this),
-      busy ? /* @__PURE__ */ a2("button", {
-        type: "button",
-        class: "lcp-send lcp-stop",
-        title: "Stop generating",
-        onClick: () => controller.stop(),
-        children: /* @__PURE__ */ a2(Icon, {
-          name: "stop",
-          size: 16
-        }, undefined, false, undefined, this)
-      }, undefined, false, undefined, this) : /* @__PURE__ */ a2("button", {
-        type: "button",
-        class: "lcp-send",
-        title: "Send",
-        disabled: !text.trim(),
-        onClick: submit,
-        children: /* @__PURE__ */ a2(Icon, {
-          name: "send",
-          size: 16
-        }, undefined, false, undefined, this)
-      }, undefined, false, undefined, this)
+      /* @__PURE__ */ a2(AttachmentBar, {}, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-composer",
+        children: [
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-iconbtn lcp-attach",
+            title: "Attach files",
+            "aria-label": "Attach files",
+            disabled: uploading,
+            onClick: () => void controller.attachFiles(),
+            children: /* @__PURE__ */ a2(PaperclipIcon, {
+              size: 18
+            }, undefined, false, undefined, this)
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("textarea", {
+            ref: area,
+            class: "lcp-input lcp-composer-input",
+            rows: 1,
+            placeholder: state.isMobile ? "Ask Copilot..." : "Ask Copilot... (Enter to send, Shift+Enter for a new line)",
+            value: text,
+            disabled: busy || uploading,
+            onInput: (e) => setText(e.target.value),
+            onKeyDown
+          }, undefined, false, undefined, this),
+          busy ? /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-send lcp-stop",
+            title: "Stop generating",
+            onClick: () => controller.stop(),
+            children: /* @__PURE__ */ a2(Icon, {
+              name: "stop",
+              size: 16
+            }, undefined, false, undefined, this)
+          }, undefined, false, undefined, this) : /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-send",
+            title: uploading ? "Uploading files..." : "Send",
+            disabled: !text.trim() && !hasPending || uploading,
+            onClick: () => void submit(),
+            children: /* @__PURE__ */ a2(Icon, {
+              name: "send",
+              size: 16
+            }, undefined, false, undefined, this)
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
     ]
   }, undefined, true, undefined, this);
 }
@@ -4393,6 +5693,7 @@ function SessionRow(props) {
 function Header(props) {
   const controller = useController();
   const state = useAppState();
+  const search = useSearchState();
   const bucket = state.bucket;
   const session = bucket?.sessions.find((s) => s.id === bucket.activeSessionId) ?? null;
   const overrides = overrideCount(session?.overrides, state.settings);
@@ -4411,6 +5712,13 @@ function Header(props) {
       /* @__PURE__ */ a2(SessionDropdown, {}, undefined, false, undefined, this),
       /* @__PURE__ */ a2("span", {
         class: "lcp-spacer"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(IconButton, {
+        icon: "search",
+        title: "Search this chat",
+        active: search.open,
+        disabled: !state.bucket,
+        onClick: toggleSearch
       }, undefined, false, undefined, this),
       /* @__PURE__ */ a2(IconButton, {
         icon: "ghost",
@@ -6093,8 +7401,8 @@ function createDOMPurify() {
   let document2 = window2.document;
   const originalDocument = document2;
   const currentScript = originalDocument.currentScript;
-  const { HTMLTemplateElement, Node, Element, NodeFilter, DOMParser, trustedTypes } = window2;
-  const ElementPrototype = Element.prototype;
+  const { HTMLTemplateElement, Node: Node2, Element: Element2, NodeFilter: NodeFilter2, DOMParser, trustedTypes } = window2;
+  const ElementPrototype = Element2.prototype;
   const cloneNode = lookupGetter(ElementPrototype, "cloneNode");
   const remove = lookupGetter(ElementPrototype, "remove");
   const removeChild = lookupGetter(ElementPrototype, "removeChild");
@@ -6104,9 +7412,9 @@ function createDOMPurify() {
   const getParentNode = lookupGetter(ElementPrototype, "parentNode");
   const getShadowRoot = lookupGetter(ElementPrototype, "shadowRoot");
   const getAttributes = lookupGetter(ElementPrototype, "attributes");
-  const getNodeType = Node && Node.prototype ? lookupGetter(Node.prototype, "nodeType") : null;
-  const getNodeName = Node && Node.prototype ? lookupGetter(Node.prototype, "nodeName") : null;
-  const getOwnerDocument = Node && Node.prototype ? lookupGetter(Node.prototype, "ownerDocument") : null;
+  const getNodeType = Node2 && Node2.prototype ? lookupGetter(Node2.prototype, "nodeType") : null;
+  const getNodeName = Node2 && Node2.prototype ? lookupGetter(Node2.prototype, "nodeName") : null;
+  const getOwnerDocument = Node2 && Node2.prototype ? lookupGetter(Node2.prototype, "ownerDocument") : null;
   const _readNodeType = function _readNodeType(node) {
     return getNodeType ? getNodeType(node) : node.nodeType;
   };
@@ -6755,7 +8063,7 @@ function createDOMPurify() {
   const _createNodeIterator = function _createNodeIterator(root) {
     let characterDataOnly = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : false;
     const doc = getOwnerDocument ? getOwnerDocument(root) : root.ownerDocument;
-    return createNodeIterator.call(doc || root, root, (characterDataOnly ? 0 : NodeFilter.SHOW_ELEMENT) | NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_TEXT | NodeFilter.SHOW_PROCESSING_INSTRUCTION | NodeFilter.SHOW_CDATA_SECTION, null);
+    return createNodeIterator.call(doc || root, root, (characterDataOnly ? 0 : NodeFilter2.SHOW_ELEMENT) | NodeFilter2.SHOW_COMMENT | NodeFilter2.SHOW_TEXT | NodeFilter2.SHOW_PROCESSING_INSTRUCTION | NodeFilter2.SHOW_CDATA_SECTION, null);
   };
   const _stripTemplateExpressions = function _stripTemplateExpressions(value) {
     value = stringReplace(value, MUSTACHE_EXPR$1, " ");
@@ -11988,10 +13296,17 @@ function MessageView({ msg, live, isLastAssistant, busy }) {
                 ]
               }, undefined, true, undefined, this)
             ]
-          }, undefined, true, undefined, this) : isUser ? /* @__PURE__ */ a2("div", {
-            class: "lcp-text",
-            children: msg.content
-          }, undefined, false, undefined, this) : body.length ? body.map((part) => part.kind === "text" ? /* @__PURE__ */ a2(Markdown, {
+          }, undefined, true, undefined, this) : isUser ? /* @__PURE__ */ a2($, {
+            children: [
+              msg.attachments?.length ? /* @__PURE__ */ a2(AttachmentBadges, {
+                items: msg.attachments
+              }, undefined, false, undefined, this) : null,
+              msg.content && /* @__PURE__ */ a2("div", {
+                class: "lcp-text",
+                children: msg.content
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this) : body.length ? body.map((part) => part.kind === "text" ? /* @__PURE__ */ a2(Markdown, {
             text: part.text
           }, part.key, false, undefined, this) : /* @__PURE__ */ a2(ToolCard, {
             part
@@ -12271,6 +13586,133 @@ function MessageList() {
   }, undefined, true, undefined, this);
 }
 
+// src/frontend/components/search-bar.tsx
+var DEBOUNCE_MS = 220;
+function SearchBar() {
+  const search = useSearchState();
+  const bar = T2(null);
+  const input = T2(null);
+  const engine = T2(null);
+  const timer = T2(null);
+  const [text, setText] = d2(search.query);
+  A2(() => {
+    const root = bar.current?.parentElement;
+    if (!search.open || !root)
+      return;
+    const created = createSearchEngine({ root, report: (total, current, capped) => searchStore.set({ total, current, capped }) });
+    engine.current = created;
+    created.search(searchStore.get().query, searchStore.get().wholeWord);
+    return () => {
+      created.dispose();
+      if (engine.current === created)
+        engine.current = null;
+    };
+  }, [search.open]);
+  A2(() => engine.current?.search(search.query, search.wholeWord), [search.query, search.wholeWord]);
+  A2(() => {
+    if (!search.open)
+      return;
+    setText(searchStore.get().query);
+    input.current?.focus();
+    input.current?.select();
+  }, [search.open, search.focusToken]);
+  const cancelPending = () => {
+    if (timer.current)
+      clearTimeout(timer.current);
+    timer.current = null;
+  };
+  A2(() => {
+    if (!search.open)
+      cancelPending();
+  }, [search.open]);
+  A2(() => cancelPending, []);
+  if (!search.open)
+    return null;
+  const commit = (value) => {
+    cancelPending();
+    searchStore.set({ query: value });
+  };
+  const close = () => {
+    cancelPending();
+    closeSearch();
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-searchbar",
+    ref: bar,
+    role: "search",
+    children: [
+      /* @__PURE__ */ a2(Icon, {
+        name: "search",
+        size: 14
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("input", {
+        ref: input,
+        class: "lcp-input lcp-search-input",
+        type: "text",
+        value: text,
+        placeholder: "Search this chat...",
+        "aria-label": "Search this chat",
+        onInput: (event) => {
+          const value = event.target.value;
+          setText(value);
+          cancelPending();
+          timer.current = setTimeout(() => commit(value), DEBOUNCE_MS);
+        },
+        onKeyDown: (event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            if (timer.current)
+              commit(text);
+            else
+              engine.current?.step(event.shiftKey ? -1 : 1);
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+          }
+        }
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("span", {
+        class: "lcp-search-count",
+        "aria-live": "polite",
+        children: formatCount(search.query, search.current, search.total, search.capped)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: `lcp-iconbtn lcp-small lcp-search-word${search.wholeWord ? " lcp-active" : ""}`,
+        title: "Match whole words",
+        "aria-label": "Match whole words",
+        "aria-pressed": search.wholeWord,
+        onClick: () => searchStore.set({ wholeWord: !search.wholeWord }),
+        children: "W"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(IconButton, {
+        icon: "arrowUp",
+        size: 14,
+        class: "lcp-small",
+        title: "Previous match (Shift+Enter)",
+        disabled: search.total === 0,
+        onClick: () => engine.current?.step(-1)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(IconButton, {
+        icon: "arrowDown",
+        size: 14,
+        class: "lcp-small",
+        title: "Next match (Enter)",
+        disabled: search.total === 0,
+        onClick: () => engine.current?.step(1)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(IconButton, {
+        icon: "x",
+        size: 14,
+        class: "lcp-small",
+        title: "Close search (Escape)",
+        onClick: close
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
 // src/shared/hidden-blocks.ts
 var DEFAULT_HIDDEN_BLOCK_TAGS = "truths, hidden_truths, scene_plan, scene_reasoning, plotlines, meanwhile, undercurrents, momentum, momentum_engine, " + "scratchpad, phi_scratchpad, cyoa, threads, story_threads, psych, psychological_states, diary, diaries, conflict, ooc";
 
@@ -12456,6 +13898,54 @@ function FieldControl(props) {
     right: props.right,
     children: control
   }, undefined, false, undefined, this);
+}
+
+// src/frontend/components/settings/debug-section.tsx
+var CALL_TIMEOUT_MS = 5000;
+function DebugSection() {
+  const controller = useController();
+  const [busy, setBusy] = d2(false);
+  const download = async () => {
+    const { api, toast } = controller.env;
+    setBusy(true);
+    try {
+      const now = new Date;
+      const version = await api.call("ping", undefined, { timeoutMs: CALL_TIMEOUT_MS }).then((reply) => reply.version, () => "unknown");
+      const backend = await api.call("debug.log", undefined, { timeoutMs: CALL_TIMEOUT_MS }).then((reply) => ({ entries: reply.entries }), (error) => ({ error: errorMessage(error) }));
+      downloadJson(debugFileName(now), buildDebugExport({
+        version,
+        userAgent: navigator.userAgent,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+        settings: controller.store.get().settings,
+        frontend: debugLog.entries(),
+        backend,
+        now
+      }));
+    } catch (error) {
+      toast(`Could not write the debug log: ${errorMessage(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return /* @__PURE__ */ a2(Section, {
+    title: "Debug",
+    children: [
+      /* @__PURE__ */ a2("p", {
+        class: "lcp-muted lcp-note",
+        children: "Saves a file with Copilot's recent calls, errors and the names of settings that changed, plus your settings with every prompt text replaced by its length. It never contains message, memory or lorebook text."
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-btn-row",
+        children: /* @__PURE__ */ a2("button", {
+          type: "button",
+          class: "lcp-btn",
+          disabled: busy,
+          onClick: () => void download(),
+          children: "Download debug log"
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
 }
 
 // src/frontend/components/settings/memory-section.tsx
@@ -12895,6 +14385,150 @@ function QuickPromptsSection() {
   }, undefined, true, undefined, this);
 }
 
+// src/frontend/components/settings/sounds-section.tsx
+async function pickAudioFile() {
+  return (await pickFileList("audio/*", false))[0] ?? null;
+}
+function readDataUrl2(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader;
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("Could not read the file."));
+    reader.readAsDataURL(file);
+  });
+}
+function SoundsSection() {
+  const controller = useController();
+  const { settings } = useAppState();
+  const [sounds, setSounds] = d2([]);
+  const [loadError, setLoadError] = d2(false);
+  const [busy, setBusy] = d2(false);
+  const { api, toast } = controller.env;
+  const refresh = async () => {
+    try {
+      setSounds(await api.call("sounds.list"));
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
+  };
+  A2(() => void refresh(), []);
+  const selected = settings.completionSound;
+  const selectedId = isCustomSound(selected) ? customSoundId(selected) : null;
+  const options = [
+    ...SOUND_PRESETS.map((preset) => ({ value: preset.key, label: preset.label })),
+    ...sounds.map((sound) => ({ value: customSoundValue(sound.id), label: sound.name }))
+  ];
+  if (!options.some((option) => option.value === selected))
+    options.push({ value: selected, label: loadError ? "Uploaded sound" : "Missing sound" });
+  const upload = async () => {
+    const file = await pickAudioFile();
+    if (!file)
+      return;
+    if (file.size > SOUND_MAX_BYTES) {
+      toast(`That file is ${(file.size / 1e6).toFixed(1)} MB. Sounds can be up to ${SOUND_MAX_BYTES / 1e6} MB.`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const sound = await api.call("sounds.upload", { name: file.name.replace(/\.[^.]+$/, "").slice(0, 60) || "Sound", dataUrl: await readDataUrl2(file) });
+      await refresh();
+      controller.updateSettings({ completionSound: customSoundValue(sound.id) });
+    } catch (error) {
+      toast(`Could not upload the sound: ${errorMessage(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!selectedId)
+      return;
+    const name = sounds.find((sound) => sound.id === selectedId)?.name ?? "this sound";
+    if (!await controller.env.confirm({ title: "Delete sound", message: `Delete "${name}"?`, confirmLabel: "Delete", danger: true }))
+      return;
+    setBusy(true);
+    try {
+      await api.call("sounds.delete", { id: selectedId });
+      forgetSound(selectedId);
+      controller.updateSettings({ completionSound: "none" });
+      await refresh();
+    } catch (error) {
+      toast(`Could not delete the sound: ${errorMessage(error)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return /* @__PURE__ */ a2(Section, {
+    title: "Completion sound",
+    children: [
+      /* @__PURE__ */ a2(Field, {
+        stacked: true,
+        label: "Sound",
+        hint: "Played when Copilot finishes a reply.",
+        children: /* @__PURE__ */ a2(SelectField, {
+          value: selected,
+          options,
+          onChange: (completionSound) => controller.updateSettings({ completionSound })
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(Field, {
+        stacked: true,
+        label: "Volume",
+        children: /* @__PURE__ */ a2(Slider, {
+          value: settings.completionSoundVolume,
+          min: 0,
+          max: 100,
+          suffix: "%",
+          onCommit: (completionSoundVolume) => controller.updateSettings({ completionSoundVolume })
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(Field, {
+        label: "Only when unfocused",
+        hint: "Stay silent while this page has focus.",
+        children: /* @__PURE__ */ a2(Toggle, {
+          checked: settings.completionSoundOnlyWhenUnfocused,
+          onChange: (completionSoundOnlyWhenUnfocused) => controller.updateSettings({ completionSoundOnlyWhenUnfocused })
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-btn-row",
+        children: [
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            disabled: selected === "none",
+            onClick: () => previewSound(selected, settings.completionSoundVolume),
+            children: "Preview"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            disabled: busy,
+            onClick: () => void upload(),
+            children: "Upload sound"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-danger",
+            disabled: busy || !selectedId,
+            onClick: () => void remove(),
+            children: "Delete sound"
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("p", {
+        class: "lcp-muted lcp-note",
+        children: [
+          loadError ? "Uploaded sounds could not be loaded. " : "",
+          "Upload an audio file up to ",
+          SOUND_MAX_BYTES / 1e6,
+          " MB. Delete removes the selected upload."
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
 // src/frontend/components/settings/tools-section.tsx
 function ToolsSection() {
   const controller = useController();
@@ -13018,6 +14652,19 @@ function WindowSection() {
       }, undefined, false, undefined, this),
       /* @__PURE__ */ a2(Field, {
         stacked: true,
+        label: "Search hotkey",
+        hint: "Opens search in the window after you click inside it. Elsewhere the browser's own search runs.",
+        right: /* @__PURE__ */ a2(Toggle, {
+          checked: settings.searchHotkeyEnabled,
+          onChange: (searchHotkeyEnabled) => set({ searchHotkeyEnabled })
+        }, undefined, false, undefined, this),
+        children: /* @__PURE__ */ a2(HotkeyInput, {
+          value: settings.searchHotkey,
+          onChange: (searchHotkey) => set({ searchHotkey })
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(Field, {
+        stacked: true,
         label: "Ghost mode hotkey",
         right: /* @__PURE__ */ a2(Toggle, {
           checked: settings.ghostModeHotkeyEnabled,
@@ -13026,6 +14673,14 @@ function WindowSection() {
         children: /* @__PURE__ */ a2(HotkeyInput, {
           value: settings.ghostModeHotkey,
           onChange: (ghostModeHotkey) => set({ ghostModeHotkey })
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(Field, {
+        label: "Low performance mode",
+        hint: "Turns off blur, shadows and animations, and updates a streaming reply less often.",
+        children: /* @__PURE__ */ a2(Toggle, {
+          checked: settings.performanceMode,
+          onChange: (performanceMode) => set({ performanceMode })
         }, undefined, false, undefined, this)
       }, undefined, false, undefined, this)
     ]
@@ -13179,7 +14834,9 @@ function GlobalTab() {
       /* @__PURE__ */ a2(ToolsSection, {}, undefined, false, undefined, this),
       /* @__PURE__ */ a2(PromptSection, {}, undefined, false, undefined, this),
       /* @__PURE__ */ a2(QuickPromptsSection, {}, undefined, false, undefined, this),
-      /* @__PURE__ */ a2(WindowSection, {}, undefined, false, undefined, this)
+      /* @__PURE__ */ a2(WindowSection, {}, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(SoundsSection, {}, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(DebugSection, {}, undefined, false, undefined, this)
     ]
   }, undefined, true, undefined, this);
 }
@@ -13267,6 +14924,414 @@ function SessionTab() {
   }, undefined, true, undefined, this);
 }
 
+// src/shared/stats.ts
+var STAT_METRICS = ["msg", "regen", "sess", "tokIn", "tokOut", "qp", "lb", "edit"];
+var STAT_N = STAT_METRICS.length;
+var empty = () => new Array(STAT_N).fill(0);
+var pad2 = (n) => String(n).padStart(2, "0");
+function localKey(d) {
+  return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+}
+function addInto(agg, row) {
+  if (!Array.isArray(row))
+    return;
+  row.forEach((n, i) => {
+    if (i < STAT_N)
+      agg[i] += typeof n === "number" && Number.isFinite(n) ? n : 0;
+  });
+}
+function statBuckets(days, period, now) {
+  const results = [];
+  if (period === "day") {
+    for (let i = 29;i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const vals = empty();
+      addInto(vals, days[localKey(d)]);
+      results.push({ label: i === 0 ? "Today" : `${d.getMonth() + 1}/${d.getDate()}`, vals });
+    }
+  } else if (period === "week") {
+    for (let w = 11;w >= 0; w--) {
+      const wEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - w * 7);
+      const wStart = new Date(wEnd.getFullYear(), wEnd.getMonth(), wEnd.getDate() - 6);
+      const agg = empty();
+      for (let d = 0;d <= 6; d++) {
+        addInto(agg, days[localKey(new Date(wStart.getFullYear(), wStart.getMonth(), wStart.getDate() + d))]);
+      }
+      results.push({ label: w === 0 ? "This wk" : `${wStart.getMonth() + 1}/${wStart.getDate()}`, vals: agg });
+    }
+  } else if (period === "month") {
+    for (let m = 11;m >= 0; m--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - m, 1);
+      const y = d.getFullYear();
+      const mo = d.getMonth();
+      const agg = empty();
+      const count = new Date(y, mo + 1, 0).getDate();
+      for (let day = 1;day <= count; day++)
+        addInto(agg, days[`${y}${pad2(mo + 1)}${pad2(day)}`]);
+      results.push({ label: d.toLocaleString("default", { month: "short", year: m > 0 ? "2-digit" : undefined }), vals: agg });
+    }
+  } else {
+    const keys = Object.keys(days);
+    const years = new Set(keys.map((k) => k.slice(0, 4)));
+    years.add(String(now.getFullYear()));
+    for (const y of [...years].sort()) {
+      const agg = empty();
+      for (const k of keys)
+        if (k.startsWith(y))
+          addInto(agg, days[k]);
+      results.push({ label: y, vals: agg });
+    }
+  }
+  return results;
+}
+function statTotals(days) {
+  const totals = empty();
+  for (const row of Object.values(days))
+    addInto(totals, row);
+  return totals;
+}
+function formatStat(n) {
+  if (n >= 1e6)
+    return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+  if (n >= 1000)
+    return (n / 1000).toFixed(1).replace(/\.0$/, "") + "K";
+  return String(n);
+}
+
+// src/frontend/lib/stats-chart.ts
+var STAT_META = [
+  { key: "msg", label: "Messages", color: "#7c6dfa", icon: "message" },
+  { key: "regen", label: "Regens", color: "#4caf7d", icon: "regen" },
+  { key: "sess", label: "Sessions", color: "#ffb432", icon: "list" },
+  { key: "tokIn", label: "Tokens In", color: "#5bc0eb", icon: "arrowDown" },
+  { key: "tokOut", label: "Tokens Out", color: "#f06292", icon: "arrowUp" },
+  { key: "qp", label: "QPrompts", color: "#ff8a65", icon: "zap" },
+  { key: "lb", label: "LB Changes", color: "#ab47bc", icon: "book" },
+  { key: "edit", label: "Edits", color: "#78909c", icon: "pencil" }
+];
+var CHART = { W: 580, H: 170, PL: 38, PR: 12, PT: 14, PB: 30 };
+function chartModel(buckets, metricIdx, format) {
+  const { W, H, PL, PR, PT, PB } = CHART;
+  const cW = W - PL - PR;
+  const cH = H - PT - PB;
+  const values = buckets.map((b) => b.vals[metricIdx] || 0);
+  const max = Math.max(...values, 1);
+  const slot = buckets.length ? cW / buckets.length : cW;
+  const barWidth = Math.max(2, Math.min(28, slot * 0.64));
+  const bars = buckets.map((bucket, index) => {
+    const value = values[index];
+    const height = value > 0 ? Math.max(2, value / max * cH) : 0;
+    const cx = PL + slot * (index + 0.5);
+    return { index, label: bucket.label, value, cx, x: cx - barWidth / 2, y: PT + cH - height, width: barWidth, height };
+  });
+  const yTicks = [0, 0.5, 1].map((f) => ({ y: PT + cH - f * cH, label: format(Math.round(max * f)) })).filter((tick, i, all) => all.findIndex((t) => t.label === tick.label) === i);
+  const step = Math.max(1, Math.ceil(buckets.length / 9));
+  const last = bars.length - 1;
+  const xLabels = bars.filter((bar) => bar.index === last || bar.index % step === 0 && last - bar.index >= Math.max(1, Math.ceil(step / 2))).map((bar) => ({ x: bar.cx, label: bar.label }));
+  return { max, bars, yTicks, xLabels };
+}
+function slotAt(count, svgX) {
+  if (count <= 0)
+    return -1;
+  const { W, PL, PR } = CHART;
+  const slot = (W - PL - PR) / count;
+  return Math.max(0, Math.min(count - 1, Math.floor((svgX - PL) / slot)));
+}
+
+// src/frontend/components/stats-tab.tsx
+var SCOPES = [["g", "Global"], ["c", "Character"], ["ch", "Chat"]];
+var PERIODS = [["day", "30 Days"], ["week", "12 Weeks"], ["month", "12 Mo"], ["year", "All Years"]];
+var CONFIRM_DELAY_S = 3;
+var remembered = { scope: "g", period: "day", metric: 0 };
+function Pills(props) {
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-st-pills",
+    role: "group",
+    "aria-label": props.label,
+    children: [
+      /* @__PURE__ */ a2("span", {
+        class: "lcp-st-pill-label",
+        children: props.label
+      }, undefined, false, undefined, this),
+      props.items.map(([value, text]) => /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: `lcp-st-pill${props.value === value ? " lcp-active" : ""}`,
+        "aria-pressed": props.value === value,
+        onClick: () => props.onChange(value),
+        children: text
+      }, value, false, undefined, this))
+    ]
+  }, undefined, true, undefined, this);
+}
+function BarChart({ buckets, metric }) {
+  const meta = STAT_META[metric];
+  const { W, H, PL, PR } = CHART;
+  const model = chartModel(buckets, metric, formatStat);
+  const [hover, setHover] = d2(-1);
+  const bar = model.bars[hover];
+  const move = (event) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setHover(slotAt(buckets.length, (event.clientX - rect.left) / rect.width * W));
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-st-chart",
+    children: [
+      /* @__PURE__ */ a2("svg", {
+        viewBox: `0 0 ${W} ${H}`,
+        role: "img",
+        "aria-label": `${meta.label} over time`,
+        onPointerMove: move,
+        onPointerDown: move,
+        onPointerLeave: () => setHover(-1),
+        children: [
+          model.yTicks.map((tick) => /* @__PURE__ */ a2("g", {
+            children: [
+              /* @__PURE__ */ a2("line", {
+                class: "lcp-st-grid",
+                x1: PL,
+                x2: W - PR,
+                y1: tick.y,
+                y2: tick.y
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("text", {
+                class: "lcp-st-axis",
+                x: PL - 4,
+                y: tick.y + 3,
+                "text-anchor": "end",
+                children: tick.label
+              }, undefined, false, undefined, this)
+            ]
+          }, tick.y, true, undefined, this)),
+          model.bars.map((b) => /* @__PURE__ */ a2("rect", {
+            class: "lcp-st-bar",
+            x: b.x,
+            y: b.y,
+            width: b.width,
+            height: b.height,
+            rx: 2,
+            fill: meta.color,
+            opacity: hover === b.index ? 1 : 0.78
+          }, b.index, false, undefined, this)),
+          model.xLabels.map((label) => /* @__PURE__ */ a2("text", {
+            class: "lcp-st-axis",
+            x: label.x,
+            y: H - 8,
+            "text-anchor": "middle",
+            children: label.label
+          }, label.x, false, undefined, this))
+        ]
+      }, undefined, true, undefined, this),
+      bar && /* @__PURE__ */ a2("div", {
+        class: "lcp-st-tip",
+        style: { left: `${Math.min(86, Math.max(14, bar.cx / W * 100))}%`, top: `${bar.y / H * 100}%` },
+        children: [
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-muted",
+            children: bar.label
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("strong", {
+            style: { color: meta.color },
+            children: formatStat(bar.value)
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function ResetConfirm({ onConfirm, onCancel }) {
+  const [left, setLeft] = d2(CONFIRM_DELAY_S);
+  A2(() => {
+    if (left <= 0)
+      return;
+    const timer = setTimeout(() => setLeft(left - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [left]);
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-st-confirm",
+    role: "alertdialog",
+    "aria-label": "Reset statistics",
+    children: [
+      /* @__PURE__ */ a2("p", {
+        children: "Delete ALL collected statistics permanently? This cannot be undone."
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-btn-row",
+        children: [
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-ghostbtn",
+            onClick: onCancel,
+            children: "Cancel"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-danger",
+            disabled: left > 0,
+            onClick: onConfirm,
+            children: left > 0 ? `Delete (${left})` : "Delete"
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function StatsTab() {
+  const controller = useController();
+  const { chatId } = useAppState();
+  const [view, setViewState] = d2(remembered);
+  const [stats, setStats] = d2(null);
+  const [error, setError] = d2(null);
+  const [confirming, setConfirming] = d2(false);
+  const seq = T2(0);
+  const setView = (patch) => {
+    remembered = { ...remembered, ...patch };
+    setViewState(remembered);
+  };
+  const load = () => {
+    if (!chatId)
+      return;
+    const mine = ++seq.current;
+    controller.loadStats(chatId).then((result) => mine === seq.current && (setStats(result), setError(null)), (e) => mine === seq.current && setError(errorMessage(e)));
+  };
+  A2(() => {
+    setStats(null);
+    load();
+    return () => {
+      seq.current += 1;
+    };
+  }, [chatId]);
+  const reset = async () => {
+    setConfirming(false);
+    if (!await controller.resetStats())
+      return;
+    controller.env.toast("Statistics cleared.", "success");
+    load();
+  };
+  if (!chatId)
+    return /* @__PURE__ */ a2("div", {
+      class: "lcp-settings-body",
+      children: /* @__PURE__ */ a2("p", {
+        class: "lcp-muted",
+        children: "Open a chat to see its statistics."
+      }, undefined, false, undefined, this)
+    }, undefined, false, undefined, this);
+  const days = stats ? stats[view.scope] : undefined;
+  const noCharacter = !!stats && view.scope === "c" && stats.c === null;
+  let body;
+  if (error)
+    body = /* @__PURE__ */ a2("p", {
+      class: "lcp-error-text",
+      children: error
+    }, undefined, false, undefined, this);
+  else if (!stats)
+    body = /* @__PURE__ */ a2("p", {
+      class: "lcp-muted",
+      children: "Loading..."
+    }, undefined, false, undefined, this);
+  else if (noCharacter || !days)
+    body = /* @__PURE__ */ a2("p", {
+      class: "lcp-muted lcp-st-none",
+      children: "This chat has no single character"
+    }, undefined, false, undefined, this);
+  else {
+    const totals = statTotals(days);
+    const buckets = statBuckets(days, view.period, new Date);
+    body = /* @__PURE__ */ a2($, {
+      children: [
+        /* @__PURE__ */ a2("div", {
+          class: "lcp-st-cards",
+          children: STAT_META.map((meta, index) => /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: `lcp-st-card${view.metric === index ? " lcp-active" : ""}`,
+            style: { "--lcp-stat": meta.color },
+            "aria-pressed": view.metric === index,
+            onClick: () => setView({ metric: index }),
+            children: [
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-st-card-top",
+                children: [
+                  /* @__PURE__ */ a2("span", {
+                    class: "lcp-st-card-val",
+                    children: formatStat(totals[index] ?? 0)
+                  }, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2("span", {
+                    class: "lcp-st-card-icon",
+                    children: /* @__PURE__ */ a2(Icon, {
+                      name: meta.icon,
+                      size: 16
+                    }, undefined, false, undefined, this)
+                  }, undefined, false, undefined, this)
+                ]
+              }, undefined, true, undefined, this),
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-st-card-label",
+                children: meta.label
+              }, undefined, false, undefined, this)
+            ]
+          }, meta.key, true, undefined, this))
+        }, undefined, false, undefined, this),
+        /* @__PURE__ */ a2(BarChart, {
+          buckets,
+          metric: view.metric
+        }, undefined, false, undefined, this)
+      ]
+    }, undefined, true, undefined, this);
+  }
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-settings-body",
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-st-controls",
+        children: [
+          /* @__PURE__ */ a2(Pills, {
+            label: "Scope",
+            items: SCOPES,
+            value: view.scope,
+            onChange: (scope) => setView({ scope })
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(Pills, {
+            label: "Period",
+            items: PERIODS,
+            value: view.period,
+            onChange: (period) => setView({ period })
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      body,
+      /* @__PURE__ */ a2("section", {
+        class: "lcp-section lcp-st-danger",
+        children: [
+          /* @__PURE__ */ a2("header", {
+            class: "lcp-section-head",
+            children: /* @__PURE__ */ a2("h3", {
+              class: "lcp-st-danger-title",
+              children: "Danger zone"
+            }, undefined, false, undefined, this)
+          }, undefined, false, undefined, this),
+          confirming ? /* @__PURE__ */ a2(ResetConfirm, {
+            onConfirm: () => void reset(),
+            onCancel: () => setConfirming(false)
+          }, undefined, false, undefined, this) : /* @__PURE__ */ a2("div", {
+            class: "lcp-btn-row",
+            children: /* @__PURE__ */ a2("button", {
+              type: "button",
+              class: "lcp-btn lcp-danger",
+              onClick: () => setConfirming(true),
+              children: [
+                /* @__PURE__ */ a2(Icon, {
+                  name: "trash",
+                  size: 14
+                }, undefined, false, undefined, this),
+                " Reset statistics"
+              ]
+            }, undefined, true, undefined, this)
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
 // src/frontend/components/settings-panel.tsx
 function SettingsPanel() {
   const controller = useController();
@@ -13311,7 +15376,14 @@ function SettingsPanel() {
                     children: count
                   }, undefined, false, undefined, this)
                 ]
-              }, undefined, true, undefined, this)
+              }, undefined, true, undefined, this),
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                role: "tab",
+                class: `lcp-tab${tab === "stats" ? " lcp-active" : ""}`,
+                onClick: () => setTab("stats"),
+                children: "Stats"
+              }, undefined, false, undefined, this)
             ]
           }, undefined, true, undefined, this),
           /* @__PURE__ */ a2("span", {
@@ -13326,7 +15398,7 @@ function SettingsPanel() {
       }, undefined, true, undefined, this),
       /* @__PURE__ */ a2("div", {
         class: "lcp-settings-scroll",
-        children: tab === "global" ? /* @__PURE__ */ a2(GlobalTab, {}, undefined, false, undefined, this) : /* @__PURE__ */ a2(SessionTab, {}, undefined, false, undefined, this)
+        children: tab === "global" ? /* @__PURE__ */ a2(GlobalTab, {}, undefined, false, undefined, this) : tab === "session" ? /* @__PURE__ */ a2(SessionTab, {}, undefined, false, undefined, this) : /* @__PURE__ */ a2(StatsTab, {}, undefined, false, undefined, this)
       }, undefined, false, undefined, this)
     ]
   }, undefined, true, undefined, this);
@@ -14458,7 +16530,7 @@ function LorebookEntryDetail({ bookId, bookName, entry, override, onOverride, on
 var PAGE = 300;
 var SEARCH_DELAY_MS = 200;
 var EVENT_DELAY_MS3 = 300;
-var remembered = { bookId: null, query: "" };
+var remembered2 = { bookId: null, query: "" };
 var current2 = null;
 function openLorebookManager(controller) {
   if (current2)
@@ -14483,11 +16555,11 @@ function LorebookManager() {
   const { api } = controller.env;
   const [overview, setOverview] = d2(null);
   const [error, setError] = d2(null);
-  const [bookId, setBookId] = d2(remembered.bookId);
+  const [bookId, setBookId] = d2(remembered2.bookId);
   const [entries, setEntries] = d2(null);
   const [entriesError, setEntriesError] = d2(null);
   const [detailId, setDetailId] = d2(null);
-  const [query, setQuery] = d2(remembered.query);
+  const [query, setQuery] = d2(remembered2.query);
   const [limit, setLimit] = d2(PAGE);
   const [naming, setNaming] = d2(null);
   const [notice, setNotice] = d2(null);
@@ -14547,7 +16619,7 @@ function LorebookManager() {
       namingInput.current?.focus();
   }, [naming === null]);
   A2(() => {
-    remembered.bookId = bookId;
+    remembered2.bookId = bookId;
     setEntries(null);
     setEntriesError(null);
     setDetailId(null);
@@ -14556,7 +16628,7 @@ function LorebookManager() {
       loadEntries(bookId);
   }, [bookId, chatId]);
   A2(() => {
-    remembered.query = search;
+    remembered2.query = search;
     setLimit(PAGE);
   }, [search]);
   A2(() => {
@@ -15283,6 +17355,290 @@ function MemoryManager() {
   }, undefined, true, undefined, this);
 }
 
+// src/frontend/lib/picker.ts
+function orderedIds(messages, selected) {
+  return messages.filter((m) => selected.has(m.id)).map((m) => m.id);
+}
+function selectAll(messages) {
+  return new Set(messages.map((m) => m.id));
+}
+function selectLast(messages, count) {
+  const n = Math.max(0, Math.min(messages.length, Math.floor(count) || 0));
+  return new Set(n ? messages.slice(-n).map((m) => m.id) : []);
+}
+function invert(messages, selected) {
+  return new Set(messages.filter((m) => !selected.has(m.id)).map((m) => m.id));
+}
+function withState(selected, ids, on) {
+  const next = new Set(selected);
+  for (const id of ids) {
+    if (on)
+      next.add(id);
+    else
+      next.delete(id);
+  }
+  return next;
+}
+function toggleRange(messages, selected, fromId, toId) {
+  const from = messages.findIndex((m) => m.id === fromId);
+  const to = messages.findIndex((m) => m.id === toId);
+  if (from < 0 || to < 0)
+    return new Set(selected);
+  const [lo, hi] = from < to ? [from, to] : [to, from];
+  return withState(selected, messages.slice(lo, hi + 1).map((m) => m.id), !selected.has(toId));
+}
+var sameAuthor = (a, b) => a.role === b.role && a.name === b.name;
+function toggleSameAuthor(messages, selected, id) {
+  const target = messages.find((m) => m.id === id);
+  if (!target)
+    return new Set(selected);
+  return withState(selected, messages.filter((m) => sameAuthor(m, target)).map((m) => m.id), !selected.has(id));
+}
+function toggleOtherAuthors(messages, selected, id) {
+  const target = messages.find((m) => m.id === id);
+  if (!target)
+    return new Set(selected);
+  return withState(selected, messages.filter((m) => !sameAuthor(m, target)).map((m) => m.id), !selected.has(id));
+}
+function missingPickCount(stored, messages) {
+  if (!stored?.length)
+    return 0;
+  const present = new Set(messages.map((m) => m.id));
+  return stored.filter((id) => !present.has(id)).length;
+}
+
+// src/frontend/components/message-picker.tsx
+var current4 = null;
+function openMessagePicker(controller) {
+  if (current4)
+    return;
+  const target = controller.env.target();
+  if (!target)
+    return;
+  current4 = openHostModal(controller, { title: "Pick messages", width: 680, maxHeight: 760 }, (handle) => /* @__PURE__ */ a2(MessagePicker, {
+    target,
+    close: () => handle.dismiss()
+  }, undefined, false, undefined, this), () => {
+    current4 = null;
+  });
+}
+function MessagePicker({ target, close }) {
+  const controller = useController();
+  const { settings } = useAppState();
+  const stored = T2(controller.store.get().bucket?.sessions.find((s) => s.id === target.sessionId)?.pickedMessageIds).current;
+  const [messages, setMessages] = d2(null);
+  const [error, setError] = d2(null);
+  const [selected, setSelected] = d2(new Set(stored ?? []));
+  const [lastCount, setLastCount] = d2(Math.max(1, Math.min(settings.contextDepth || 10, 999)));
+  const [saving, setSaving] = d2(false);
+  const lastClicked = T2(null);
+  const list = T2(null);
+  A2(() => controller.store.subscribe(() => {
+    if (controller.store.get().chatId !== target.chatId)
+      close();
+  }), [controller, target, close]);
+  A2(() => {
+    controller.pickerMessages(target).then((result) => {
+      setMessages(result.messages);
+      const present = new Set(result.messages.map((m) => m.id));
+      setSelected((previous) => new Set([...previous].filter((id) => present.has(id))));
+    }, (e) => setError(errorMessage(e)));
+  }, [controller, target]);
+  A2(() => {
+    if (messages)
+      list.current?.querySelector(".lcp-selected")?.scrollIntoView({ block: "center" });
+  }, [messages]);
+  const missing = w2(() => messages ? missingPickCount(stored, messages) : 0, [messages, stored]);
+  if (error)
+    return /* @__PURE__ */ a2("div", {
+      class: "lcp-pk",
+      children: /* @__PURE__ */ a2("p", {
+        class: "lcp-error-text",
+        children: error
+      }, undefined, false, undefined, this)
+    }, undefined, false, undefined, this);
+  if (!messages)
+    return /* @__PURE__ */ a2("div", {
+      class: "lcp-pk",
+      children: /* @__PURE__ */ a2("p", {
+        class: "lcp-muted",
+        children: "Loading the chat..."
+      }, undefined, false, undefined, this)
+    }, undefined, false, undefined, this);
+  const onRowClick = (message, event) => {
+    const previous = lastClicked.current;
+    if (event.ctrlKey || event.metaKey)
+      setSelected(toggleSameAuthor(messages, selected, message.id));
+    else if (event.altKey)
+      setSelected(toggleOtherAuthors(messages, selected, message.id));
+    else if (event.shiftKey && previous)
+      setSelected(toggleRange(messages, selected, previous, message.id));
+    else {
+      const next = new Set(selected);
+      if (next.has(message.id))
+        next.delete(message.id);
+      else
+        next.add(message.id);
+      setSelected(next);
+    }
+    lastClicked.current = message.id;
+  };
+  const save = async () => {
+    setSaving(true);
+    const ok = await controller.setPicked(orderedIds(messages, selected), target);
+    setSaving(false);
+    if (ok)
+      close();
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-pk",
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-pk-bar",
+        children: [
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-small-btn",
+            onClick: () => setSelected(selectAll(messages)),
+            children: "Select all"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-small-btn",
+            onClick: () => setSelected(invert(messages, selected)),
+            children: "Invert"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-small-btn",
+            onClick: () => setSelected(new Set),
+            children: "Clear"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-pk-last",
+            children: [
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                class: "lcp-btn lcp-small-btn",
+                title: "Select only the last messages of the chat",
+                onClick: () => setSelected(selectLast(messages, lastCount)),
+                children: "Last"
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("input", {
+                class: "lcp-input lcp-number lcp-pk-n",
+                type: "number",
+                min: 1,
+                max: Math.max(1, messages.length),
+                value: lastCount,
+                "aria-label": "How many of the last messages",
+                onInput: (e) => setLastCount(Math.max(1, Math.floor(Number(e.target.value)) || 1))
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      missing > 0 && /* @__PURE__ */ a2("p", {
+        class: "lcp-pk-note",
+        children: [
+          missing,
+          " picked message",
+          missing === 1 ? " is" : "s are",
+          " no longer in the chat and will be dropped when you save."
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-pk-list",
+        ref: list,
+        children: messages.length === 0 ? /* @__PURE__ */ a2("p", {
+          class: "lcp-muted lcp-pk-empty",
+          children: "No messages in this chat."
+        }, undefined, false, undefined, this) : messages.map((message) => {
+          const on = selected.has(message.id);
+          return /* @__PURE__ */ a2("div", {
+            class: `lcp-pk-row${on ? " lcp-selected" : ""}${message.role === "user" ? " lcp-user" : ""}`,
+            role: "checkbox",
+            "aria-checked": on,
+            tabIndex: 0,
+            onClick: (e) => onRowClick(message, e),
+            onKeyDown: (e) => {
+              if (e.key === " " || e.key === "Enter") {
+                e.preventDefault();
+                onRowClick(message, e);
+              }
+            },
+            children: [
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-pk-cb",
+                children: on && /* @__PURE__ */ a2(Icon, {
+                  name: "check",
+                  size: 12
+                }, undefined, false, undefined, this)
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("div", {
+                class: "lcp-pk-info",
+                children: [
+                  /* @__PURE__ */ a2("div", {
+                    class: "lcp-pk-meta",
+                    children: [
+                      /* @__PURE__ */ a2("span", {
+                        class: "lcp-pk-idx",
+                        children: [
+                          "#",
+                          message.index
+                        ]
+                      }, undefined, true, undefined, this),
+                      /* @__PURE__ */ a2("span", {
+                        class: "lcp-pk-name",
+                        children: message.name
+                      }, undefined, false, undefined, this),
+                      message.hidden && /* @__PURE__ */ a2("span", {
+                        class: "lcp-badge",
+                        children: "hidden"
+                      }, undefined, false, undefined, this)
+                    ]
+                  }, undefined, true, undefined, this),
+                  /* @__PURE__ */ a2("div", {
+                    class: "lcp-pk-text",
+                    children: message.preview || "(empty)"
+                  }, undefined, false, undefined, this)
+                ]
+              }, undefined, true, undefined, this)
+            ]
+          }, message.id, true, undefined, this);
+        })
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-pk-foot",
+        children: [
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-muted",
+            children: [
+              selected.size,
+              " selected"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-spacer"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-ghostbtn",
+            onClick: close,
+            children: "Cancel"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-primary",
+            disabled: saving,
+            onClick: () => void save(),
+            children: "Save"
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
 // src/frontend/components/toolbar.tsx
 function Toolbar() {
   const controller = useController();
@@ -15295,6 +17651,7 @@ function Toolbar() {
   const lastAssistant = [...session?.messages ?? []].reverse().find((m) => m.role === "assistant");
   const canRegenerate = !busy && !!session && session.messages.length > 0;
   const canContinue = !busy && !!lastAssistant && session.messages[session.messages.length - 1] === lastAssistant;
+  const picked = session?.pickedMessageIds?.length ?? 0;
   const setDepth = (value) => {
     if (hasOverride(session?.overrides, "contextDepth"))
       controller.setOverride("contextDepth", value);
@@ -15304,13 +17661,14 @@ function Toolbar() {
   return /* @__PURE__ */ a2("div", {
     class: "lcp-toolbar",
     children: [
-      /* @__PURE__ */ a2("div", {
-        class: `lcp-ctx${depth.overridden ? " lcp-overridden" : ""}`,
+      /* @__PURE__ */ a2("fieldset", {
+        class: `lcp-ctx${depth.overridden ? " lcp-overridden" : ""}${picked ? " lcp-picked" : ""}`,
+        disabled: picked > 0,
         children: [
           /* @__PURE__ */ a2("span", {
             class: "lcp-ctx-label",
-            title: depth.overridden ? "Roleplay messages in context: overridden for this session" : "Roleplay messages sent as context (0 = none)",
-            children: "CTX"
+            title: picked ? "Hand-picked messages are sent instead of the depth. Open the picker to change them." : depth.overridden ? "Roleplay messages in context: overridden for this session" : "Roleplay messages sent as context (0 = none)",
+            children: picked ? `Picked: ${picked}` : "CTX"
           }, undefined, false, undefined, this),
           /* @__PURE__ */ a2(Slider, {
             value: Math.min(depth.value, max),
@@ -15344,6 +17702,22 @@ function Toolbar() {
         active: settings.quickPromptsVisible,
         onClick: () => controller.updateSettings({ quickPromptsVisible: !settings.quickPromptsVisible })
       }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("span", {
+        class: "lcp-pick",
+        children: [
+          /* @__PURE__ */ a2(IconButton, {
+            icon: "list",
+            title: picked ? `${picked} picked message${picked === 1 ? "" : "s"}: choose which roleplay messages Copilot sees` : "Pick the roleplay messages Copilot sees",
+            active: picked > 0,
+            disabled: !session,
+            onClick: () => openMessagePicker(controller)
+          }, undefined, false, undefined, this),
+          picked > 0 && /* @__PURE__ */ a2("span", {
+            class: "lcp-pick-count",
+            children: picked
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
       /* @__PURE__ */ a2(IconButton, {
         icon: "book",
         title: "Lorebooks",
@@ -15436,6 +17810,7 @@ function App(props) {
     body = /* @__PURE__ */ a2($, {
       children: [
         /* @__PURE__ */ a2(Toolbar, {}, undefined, false, undefined, this),
+        /* @__PURE__ */ a2(SearchBar, {}, undefined, false, undefined, this),
         /* @__PURE__ */ a2(MessageList, {}, undefined, false, undefined, this),
         /* @__PURE__ */ a2(QuickPromptsBar, {}, undefined, false, undefined, this),
         /* @__PURE__ */ a2(Composer, {}, undefined, false, undefined, this)
@@ -15456,6 +17831,7 @@ function App(props) {
       }, undefined, false, undefined, this),
       state.settingsOpen && /* @__PURE__ */ a2(SettingsPanel, {}, undefined, false, undefined, this),
       /* @__PURE__ */ a2(DialogHost, {}, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(LightboxHost, {}, undefined, false, undefined, this),
       /* @__PURE__ */ a2(Toast, {}, undefined, false, undefined, this),
       props.resizable && /* @__PURE__ */ a2("div", {
         class: "lcp-resize",
@@ -15548,6 +17924,7 @@ function createWindowManager(ctx, controller) {
           event.stopPropagation();
       });
     }
+    handle.root.addEventListener("pointerdown", primeAudio, { capture: true, once: true });
     cleanups.push(handle.onDragEnd(remember));
     Q(/* @__PURE__ */ a2(ControllerContext.Provider, {
       value: controller,
@@ -15631,7 +18008,7 @@ var LOG = "[lumi-copilot]";
 function setup(ctx) {
   const cleanups = [];
   const track = (cleanup) => cleanups.push(cleanup);
-  const rpc = createRpcClient(ctx);
+  const rpc = createRpcClient(ctx, recordRpc);
   track(() => rpc.dispose());
   track(ctx.dom.addStyle(STYLES));
   const controller = createController(ctx, rpc);
@@ -15640,6 +18017,21 @@ function setup(ctx) {
   track(() => manager.destroy());
   controller.start();
   const settings = () => controller.store.get().settings;
+  track(installDebugListeners({
+    readSettings: () => ({ ready: controller.store.get().phase === "ready", settings: settings() }),
+    subscribe: (listener) => controller.store.subscribe(listener)
+  }));
+  track(installCompletion({
+    settings,
+    loadSound: async (id) => (await rpc.call("sounds.get", { id })).dataUrl
+  }));
+  track(installSearchHotkey({
+    settings,
+    isVisible: () => manager.isVisible(),
+    widgetRoot: () => manager.getWidget()?.root ?? null,
+    hasChat: () => !!controller.store.get().bucket,
+    isBlocked: () => controller.store.get().settingsOpen || controller.store.get().dialog !== null || controller.store.get().lightbox !== null
+  }));
   try {
     const action = ctx.ui.registerInputBarAction({
       id: "lumi_copilot_open",

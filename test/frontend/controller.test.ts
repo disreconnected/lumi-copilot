@@ -234,6 +234,18 @@ test('settings echo from our own save does not overwrite edits typed since', asy
     controller.dispose();
 });
 
+test('a remote change back to the value this tab last saved is applied, not taken for our echo', async () => {
+    const { controller, emit } = setup(baseHandlers());
+    controller.start();
+    await wait(20);
+    const loaded = controller.store.get().settings;
+    emit('settings.changed', { settings: { ...loaded, completionSound: 'chime' } }); // another tab picks a sound
+    expect(controller.store.get().settings.completionSound).toBe('chime');
+    emit('settings.changed', { settings: loaded }); // and goes back (e.g. the sound was deleted)
+    expect(controller.store.get().settings.completionSound).toBe(loaded.completionSound);
+    controller.dispose();
+});
+
 test('a profile bound to the chat is applied when the chat opens; the chat binding wins over the character', async () => {
     const settings: CopilotSettings = {
         ...DEFAULT_SETTINGS,

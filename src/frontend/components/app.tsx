@@ -1,9 +1,11 @@
 // The window content: header, toolbar, messages, composer, with the settings overlay and dialogs on top.
 import { Composer, QuickPromptsBar } from './composer';
 import { useAppState, useController } from './context';
+import { LightboxHost } from './attachments';
 import { DialogHost, Toast } from './dialog';
 import { Header } from './header';
 import { MessageList } from './message-list';
+import { SearchBar } from './search-bar';
 import { SettingsPanel } from './settings-panel';
 import { Toolbar } from './toolbar';
 
@@ -48,6 +50,7 @@ export function App(props: AppProps) {
         body = (
             <>
                 <Toolbar />
+                <SearchBar />
                 <MessageList />
                 <QuickPromptsBar />
                 <Composer />
@@ -64,6 +67,7 @@ export function App(props: AppProps) {
             <div class="lcp-content">{body}</div>
             {state.settingsOpen && <SettingsPanel />}
             <DialogHost />
+            <LightboxHost />
             <Toast />
             {props.resizable && <div class="lcp-resize" onPointerDown={props.onResizeStart as never} title="Resize" />}
         </div>
