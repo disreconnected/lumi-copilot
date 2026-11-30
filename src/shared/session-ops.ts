@@ -17,11 +17,19 @@ function isObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function normalizeHistoryLines(raw: unknown): string[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const lines = raw.filter((line): line is string => typeof line === 'string');
+    return lines.length ? lines : undefined;
+}
+
 function normalizeSwipe(raw: unknown): Swipe | null {
     if (typeof raw === 'string') return { content: raw };
     if (!isObject(raw) || typeof raw.content !== 'string') return null;
     const swipe: Swipe = { content: raw.content };
     if (typeof raw.reasoning === 'string') swipe.reasoning = raw.reasoning;
+    const historyLines = normalizeHistoryLines(raw.historyLines);
+    if (historyLines) swipe.historyLines = historyLines;
     return swipe;
 }
 
@@ -38,6 +46,8 @@ function normalizeMessage(raw: unknown): CopilotMessage | null {
         timestamp: typeof raw.timestamp === 'number' ? raw.timestamp : Date.now(),
     };
     if (typeof raw.reasoning === 'string') message.reasoning = raw.reasoning;
+    const historyLines = normalizeHistoryLines(raw.historyLines);
+    if (historyLines) message.historyLines = historyLines;
     if (typeof raw.error === 'string') message.error = raw.error;
     if (typeof raw.starred === 'boolean') message.starred = raw.starred;
     if (typeof raw.pending === 'boolean') message.pending = raw.pending;
@@ -249,6 +259,10 @@ export function updateMessage(session: Session, messageId: string, patch: Partia
                 if (typeof patch.reasoning === 'string') swipe.reasoning = patch.reasoning;
                 else delete swipe.reasoning;
             }
+            if ('historyLines' in patch) {
+                if (Array.isArray(patch.historyLines) && patch.historyLines.length) swipe.historyLines = patch.historyLines.slice();
+                else delete swipe.historyLines;
+            }
             swipes[index] = swipe;
             next.swipes = swipes;
             next.swipeIndex = index;
@@ -282,14 +296,21 @@ export function truncateFrom(session: Session, messageId: string): Session {
 /** Add a swipe to an assistant message and select it (creates swipes[0] from the current content first). */
 export function addSwipe(session: Session, messageId: string, content: string, reasoning?: string): Session {
     return updateMessageAt(session, messageId, (message) => {
-        const swipes = message.swipes?.length
+        const swipes: Swipe[] = message.swipes?.length
             ? message.swipes.map((s) => ({ ...s }))
-            : [{ content: message.content, ...(typeof message.reasoning === 'string' ? { reasoning: message.reasoning } : {}) }];
+            : [
+                  {
+                      content: message.content,
+                      ...(typeof message.reasoning === 'string' ? { reasoning: message.reasoning } : {}),
+                      ...(message.historyLines?.length ? { historyLines: message.historyLines.slice() } : {}),
+                  },
+              ];
         swipes.push(reasoning === undefined ? { content } : { content, reasoning });
         const swipeIndex = swipes.length - 1;
         const next: CopilotMessage = { ...message, swipes, swipeIndex, content };
         if (reasoning === undefined) delete next.reasoning;
         else next.reasoning = reasoning;
+        delete next.historyLines; // they now live on the swipes
         return next;
     });
 }
@@ -303,6 +324,8 @@ export function selectSwipe(session: Session, messageId: string, index: number):
         const next: CopilotMessage = { ...message, swipes: message.swipes.slice(), swipeIndex, content: swipe.content };
         if (typeof swipe.reasoning === 'string') next.reasoning = swipe.reasoning;
         else delete next.reasoning;
+        if (swipe.historyLines?.length) next.historyLines = swipe.historyLines;
+        else delete next.historyLines;
         return next;
     });
 }

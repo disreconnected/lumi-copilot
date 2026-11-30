@@ -209,8 +209,9 @@ event (null = unknown book).
     group_name, disabled: false}` with the original's outlet and auto-constant rules; add on an existing name
     (case-insensitive `comment`) becomes edit.
   - edit/patch/prepend/append/delete as the spec, with D18. Patch uses `applySearchReplaceToField`.
-  - Book creation and binding as D20 (`characters.update` with `extensions` — confirm on a scratch character that
-    a partial `extensions` object merges rather than replaces; otherwise send the full object).
+  - Book creation and binding as D20. **`extensions` is replaced, not merged** (checked over REST on a scratch
+    character: a partial object dropped the other keys). Read the character, then send the full `extensions` object
+    with only `world_book_ids` changed (append the new id; keep the order; no duplicates).
 - History: lines go to `swipes[swipeIndex].historyLines`, or `message.historyLines` when there are no swipes.
 
 ## Frontend

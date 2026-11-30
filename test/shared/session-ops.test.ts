@@ -418,3 +418,83 @@ describe('export / import', () => {
         expect(imported.name).toBe('s (imported)');
     });
 });
+
+describe('historyLines', () => {
+    test('normalizeBucket keeps message and swipe history lines', () => {
+        const result = normalizeBucket(
+            {
+                sessions: [
+                    {
+                        id: 'a',
+                        messages: [
+                            { id: 'm1', role: 'assistant', content: 'x', historyLines: ['+ Entry A'] },
+                            { id: 'm2', role: 'assistant', content: 'y', swipes: [{ content: 'y', historyLines: ['+ Entry B'] }, { content: 'z' }], swipeIndex: 0 },
+                            { id: 'm3', role: 'user', content: 'q', historyLines: [1, 'ok'] },
+                        ],
+                    },
+                ],
+            },
+            'c',
+        );
+        const [m1, m2, m3] = result.sessions[0].messages;
+        expect(m1.historyLines).toEqual(['+ Entry A']);
+        expect(m2.swipes?.[0].historyLines).toEqual(['+ Entry B']);
+        expect(m2.swipes?.[1].historyLines).toBeUndefined();
+        expect(m3.historyLines).toEqual(['ok']);
+    });
+
+    test('empty or non-array history lines are dropped', () => {
+        const result = normalizeBucket(
+            { sessions: [{ id: 'a', messages: [{ id: 'm', role: 'user', content: 'x', historyLines: [] }] }] },
+            'c',
+        );
+        expect(result.sessions[0].messages[0].historyLines).toBeUndefined();
+    });
+
+    test('selecting a swipe carries that swipe history lines to the message', () => {
+        const base = session('s', {
+            messages: [
+                {
+                    id: 'm1',
+                    role: 'assistant',
+                    content: 'a',
+                    timestamp: 1,
+                    swipes: [{ content: 'a', historyLines: ['+ A'] }, { content: 'b', historyLines: ['+ B'] }],
+                    swipeIndex: 0,
+                },
+            ],
+        });
+        const second = selectSwipe(base, 'm1', 1);
+        expect(second.messages[0].content).toBe('b');
+        expect(second.messages[0].historyLines).toEqual(['+ B']);
+        const first = selectSwipe(second, 'm1', 0);
+        expect(first.messages[0].historyLines).toEqual(['+ A']);
+    });
+
+    test('updateMessage writes history lines to the active swipe', () => {
+        const base = session('s', {
+            messages: [{ id: 'm1', role: 'assistant', content: 'a', timestamp: 1, swipes: [{ content: 'a' }, { content: 'b' }], swipeIndex: 1 }],
+        });
+        const updated = updateMessage(base, 'm1', { historyLines: ['+ new'] });
+        expect(updated.messages[0].swipes?.[1].historyLines).toEqual(['+ new']);
+        expect(updated.messages[0].swipes?.[0].historyLines).toBeUndefined();
+        const cleared = updateMessage(updated, 'm1', { historyLines: [] });
+        expect(cleared.messages[0].swipes?.[1].historyLines).toBeUndefined();
+    });
+
+    test('addSwipe starts from the message history lines', () => {
+        const base = session('s', { messages: [{ id: 'm1', role: 'assistant', content: 'a', timestamp: 1, historyLines: ['+ A'] }] });
+        const swiped = addSwipe(base, 'm1', 'b');
+        expect(swiped.messages[0].swipes?.[0].historyLines).toEqual(['+ A']);
+        expect(swiped.messages[0].swipes?.[1].historyLines).toBeUndefined();
+        expect(swiped.messages[0].historyLines).toBeUndefined();
+    });
+
+    test('history lines survive export and import', () => {
+        const base = session('s', {
+            messages: [{ id: 'm1', role: 'assistant', content: 'a', timestamp: 1, swipes: [{ content: 'a', historyLines: ['+ A'] }], swipeIndex: 0 }],
+        });
+        const imported = importSession(JSON.parse(JSON.stringify(exportSession(base, 'A'))));
+        expect(imported.messages[0].swipes?.[0].historyLines).toEqual(['+ A']);
+    });
+});

@@ -7,6 +7,7 @@ import type { EffectiveSettings, CharField } from './settings';
 import { isCharFieldIncluded } from './settings';
 import { CONTEXT_ACK, DEFAULT_SYSTEM_PROMPT } from './prompts';
 import type { CharacterInfo, CopilotMessage, LlmMessage, RoleplayMessage } from './types';
+import { buildHistoryContext, guessHistoryCategory } from './lb-changes';
 
 export interface ContextInputs {
     settings: EffectiveSettings;
@@ -212,6 +213,15 @@ export function assembleMessages(input: ContextInputs): LlmMessage[] {
         if (message.pending === true) continue;
         if (message.error && !message.content) continue;
         messages.push({ role: message.role === 'system' ? 'user' : message.role, content: message.content });
+
+        // Spec A.8: proposal outcomes recorded on the active swipe (or the message, without swipes) are re-sent
+        // as an extra user turn, so the model knows the outcome without re-emitting the block.
+        const lines = message.swipes?.length
+            ? message.swipes[message.swipeIndex ?? 0]?.historyLines
+            : message.historyLines;
+        if (lines && lines.length > 0) {
+            messages.push({ role: 'user', content: buildHistoryContext(lines, guessHistoryCategory(lines[0])) });
+        }
     }
 
     if (input.pendingUserText) messages.push({ role: 'user', content: input.pendingUserText });

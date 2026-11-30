@@ -329,6 +329,51 @@ describe('assembleMessages', () => {
         expect(assembleMessages(inputs({ pendingUserText: '' }))).toHaveLength(3);
     });
 
+    test('history lines on the active swipe add an extra user message after it', () => {
+        const messages = assembleMessages(
+            inputs({
+                roleplayMessages: [],
+                history: [
+                    history('a', 'assistant', 'Reply', {
+                        swipes: [{ content: 'Reply', historyLines: ['✓ ACCEPTED: Entry "Dragon" added'] }],
+                        swipeIndex: 0,
+                    }),
+                ],
+            }),
+        );
+        expect(messages).toHaveLength(3);
+        expect(messages[2].role).toBe('user');
+        expect(messages[2].content).toContain('"type":"system_notification"');
+        expect(messages[2].content).toContain('Dragon');
+    });
+
+    test('history lines on a message without swipes add the extra message', () => {
+        const messages = assembleMessages(
+            inputs({
+                roleplayMessages: [],
+                history: [history('a', 'assistant', 'Reply', { historyLines: ['· DISMISSED: Entry "Elf"'] })],
+            }),
+        );
+        expect(messages).toHaveLength(3);
+        expect(messages[2].role).toBe('user');
+        expect(messages[2].content).toContain('"type":"system_notification"');
+    });
+
+    test('inactive swipe history lines do not add a message', () => {
+        const messages = assembleMessages(
+            inputs({
+                roleplayMessages: [],
+                history: [
+                    history('a', 'assistant', 'Reply', {
+                        swipes: [{ content: 'Reply', historyLines: ['+ A'] }, { content: 'Other' }],
+                        swipeIndex: 1,
+                    }),
+                ],
+            }),
+        );
+        expect(messages).toHaveLength(2);
+    });
+
     test('content is plain strings (no prose parts)', () => {
         const messages = assembleMessages(inputs());
         for (const message of messages) expect(typeof message.content).toBe('string');
