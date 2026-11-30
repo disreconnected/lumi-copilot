@@ -1,0 +1,68 @@
+import type { CharField, CopilotSettings } from '../../../shared/settings';
+import { useAppState, useController } from '../context';
+import { Section, Toggle } from '../ui';
+import { CONTEXT_FIELDS, FieldControl, GENERATION_FIELDS } from './fields';
+import { ProfilesSection } from './profiles-section';
+import { PromptSection } from './prompt-section';
+import { QuickPromptsSection } from './quick-prompts-section';
+import { WindowSection } from './window-section';
+
+const CHAR_FIELD_LABELS: Array<[CharField, string]> = [
+    ['name', 'Name'],
+    ['description', 'Description'],
+    ['personality', 'Personality'],
+    ['scenario', 'Scenario'],
+    ['first_mes', 'First message'],
+    ['mes_example', 'Example messages'],
+    ['alternate_greetings', 'Alternate greetings'],
+    ['system_prompt', 'Card system prompt'],
+    ['post_history_instructions', 'Post-history instructions'],
+    ['depth_prompt', 'Depth prompt'],
+    ['creator_notes', 'Creator notes'],
+    ['tags', 'Tags'],
+];
+
+export function GlobalTab() {
+    const controller = useController();
+    const { settings, connections } = useAppState();
+    const value = (key: keyof CopilotSettings) => settings[key];
+    const change = (key: keyof CopilotSettings) => (next: unknown) => controller.updateSettings({ [key]: next } as Partial<CopilotSettings>);
+
+    return (
+        <div class="lcp-settings-body">
+            <ProfilesSection />
+            <Section title="Connection and generation">
+                {GENERATION_FIELDS.map((def) => (
+                    <FieldControl key={def.key} def={def} value={value(def.key)} onChange={change(def.key)} connections={connections} />
+                ))}
+            </Section>
+            <Section title="Context">
+                {CONTEXT_FIELDS.map((def) => (
+                    <FieldControl key={def.key} def={def} value={value(def.key)} onChange={change(def.key)} connections={connections} />
+                ))}
+                <FieldControl
+                    def={{ key: 'autoExpandMacros', kind: 'toggle', label: 'Expand macros', hint: 'Expand {{char}}, {{user}} and other macros in what you type.' }}
+                    value={settings.autoExpandMacros}
+                    onChange={change('autoExpandMacros')}
+                    connections={connections}
+                />
+            </Section>
+            <Section title="Character fields">
+                <p class="lcp-muted lcp-note">Which parts of the character card Copilot can see.</p>
+                <div class="lcp-check-grid">
+                    {CHAR_FIELD_LABELS.map(([field, label]) => (
+                        <Toggle
+                            key={field}
+                            label={label}
+                            checked={settings.charEditFields[field] === true}
+                            onChange={(checked) => controller.updateSettings({ charEditFields: { ...settings.charEditFields, [field]: checked } })}
+                        />
+                    ))}
+                </div>
+            </Section>
+            <PromptSection />
+            <QuickPromptsSection />
+            <WindowSection />
+        </div>
+    );
+}

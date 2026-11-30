@@ -1,112 +1,119 @@
+// Frontend entry: wires the controller, the floating window, the input-bar action, hotkeys and the settings tab.
 import { render } from 'preact';
-import type { SpindleFloatWidgetHandle, SpindleFrontendContext } from 'lumiverse-spindle-types';
+import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
+import { BOT_SVG } from './components/icons';
+import { ControllerContext } from './components/context';
+import { HostSettingsTab } from './components/host-settings-tab';
+import { createController } from './controller';
+import { parseHotkey, matchesHotkey } from './lib/hotkeys';
 import { createRpcClient } from './rpc-client';
-import { SpikePanel } from './spike-panel';
 import { STYLES } from './styles';
+import { createWindowManager } from './window-manager';
 
-const DEFAULT_SIZE = { width: 420, height: 560 };
-const MIN_SIZE = { width: 300, height: 260 };
-const GEOMETRY_KEY = 'lumi_copilot.window';
-
-interface Geometry {
-    x: number;
-    y: number;
-    width: number;
-    height: number;
-}
-
-function loadGeometry(): Geometry | null {
-    try {
-        const raw = localStorage.getItem(GEOMETRY_KEY);
-        return raw ? (JSON.parse(raw) as Geometry) : null;
-    } catch {
-        return null;
-    }
-}
-
-function saveGeometry(geometry: Geometry): void {
-    try {
-        localStorage.setItem(GEOMETRY_KEY, JSON.stringify(geometry));
-    } catch {
-        /* storage full or blocked: geometry just isn't remembered */
-    }
-}
+const LOG = '[lumi-copilot]';
 
 export function setup(ctx: SpindleFrontendContext) {
     const cleanups: Array<() => void> = [];
+    const track = (cleanup: () => void) => cleanups.push(cleanup);
+
     const rpc = createRpcClient(ctx);
-    cleanups.push(() => rpc.dispose());
-    cleanups.push(ctx.dom.addStyle(STYLES));
+    track(() => rpc.dispose());
+    track(ctx.dom.addStyle(STYLES));
 
-    let widget: SpindleFloatWidgetHandle | null = null;
-    let size = { ...DEFAULT_SIZE };
+    const controller = createController(ctx, rpc);
+    track(() => controller.dispose());
+    const manager = createWindowManager(ctx, controller);
+    track(() => manager.destroy());
+    controller.start();
 
-    function ensureWidget(): SpindleFloatWidgetHandle {
-        if (widget) return widget;
-        const saved = loadGeometry();
-        size = saved ? { width: saved.width, height: saved.height } : { ...DEFAULT_SIZE };
-        const initialPosition = saved
-            ? { x: saved.x, y: saved.y }
-            : { x: Math.max(12, window.innerWidth - size.width - 24), y: 80 };
-        widget = ctx.ui.createFloatWidget({ ...size, initialPosition, chromeless: true, tooltip: 'Copilot' });
-        widget.root.classList.add('lcp-root');
-        // The host drags the widget from anywhere inside it; keep dragging to our header so text stays selectable.
-        for (const type of ['pointerdown', 'mousedown', 'touchstart']) {
-            widget.root.addEventListener(type, (event) => {
-                if (!(event.target as Element | null)?.closest?.('[data-drag-handle]')) event.stopPropagation();
-            });
-        }
-        const remember = () => {
-            if (!widget) return;
-            saveGeometry({ ...widget.getPosition(), ...size });
-        };
-        cleanups.push(widget.onDragEnd(remember));
-        render(
-            <SpikePanel
-                rpc={rpc}
-                ctx={ctx}
-                onClose={() => widget?.setVisible(false)}
-                onResize={(width, height) => {
-                    size = { width: Math.max(MIN_SIZE.width, width), height: Math.max(MIN_SIZE.height, height) };
-                    widget?.setSize(size.width, size.height);
-                }}
-                onResizeEnd={remember}
-                getSize={() => size}
-            />,
-            widget.root,
-        );
-        cleanups.push(() => {
-            if (widget) render(null, widget.root);
-            widget?.destroy();
-            widget = null;
+    const settings = () => controller.store.get().settings;
+
+    // Input bar action ("Copilot" in the composer's extras menu).
+    try {
+        const action = ctx.ui.registerInputBarAction({
+            id: 'lumi_copilot_open',
+            label: 'Copilot',
+            subtitle: settings().hotkeyEnabled ? settings().hotkey : undefined,
+            iconSvg: BOT_SVG,
+            enabled: settings().enabled,
         });
-        return widget;
+        track(action.onClick(() => manager.toggle()));
+        track(() => action.destroy());
+        let shown = '';
+        track(
+            controller.store.subscribe(() => {
+                const { enabled, hotkey, hotkeyEnabled } = settings();
+                const key = `${enabled}|${hotkey}|${hotkeyEnabled}`;
+                if (key === shown) return;
+                shown = key;
+                action.setEnabled(enabled);
+                action.setSubtitle(hotkeyEnabled ? hotkey : undefined);
+            }),
+        );
+    } catch (error) {
+        console.warn(`${LOG} could not register the input bar action:`, error);
     }
 
-    function toggle(): void {
-        if (!widget) {
-            ensureWidget(); // a new widget starts visible
-            return;
-        }
-        widget.setVisible(!widget.isVisible());
-    }
-
-    const action = ctx.ui.registerInputBarAction({ id: 'lumi_copilot_open', label: 'Copilot', subtitle: 'Alt+Shift+C' });
-    cleanups.push(action.onClick(toggle));
-    cleanups.push(() => action.destroy());
-
+    // Global hotkeys. Bubble phase, so inputs that handle their own keys (the hotkey recorder) win.
     const onKey = (event: KeyboardEvent) => {
-        if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.code === 'KeyC') {
+        const current = settings();
+        if (!current.enabled) return;
+        if (current.hotkeyEnabled && matchesHotkey(event, parseHotkey(current.hotkey))) {
             event.preventDefault();
-            toggle();
+            manager.toggle();
+        } else if (current.ghostModeHotkeyEnabled && manager.isVisible() && matchesHotkey(event, parseHotkey(current.ghostModeHotkey))) {
+            event.preventDefault();
+            manager.toggleGhost();
         }
     };
     document.addEventListener('keydown', onKey);
-    cleanups.push(() => document.removeEventListener('keydown', onKey));
+    track(() => document.removeEventListener('keydown', onKey));
 
-    // Debug handle for the phase 0 spike; removed afterwards.
-    (window as any).__lumiCopilot = { ctx, rpc, toggle, getWidget: () => widget };
-    cleanups.push(() => delete (window as any).__lumiCopilot);
+    // Copilot's tab in Lumiverse's settings (frontend-extensibility-v2): description, enable switch, open button.
+    if (typeof ctx.ui.registerSettingsTab === 'function') {
+        try {
+            const tab = ctx.ui.registerSettingsTab({
+                id: 'lumi_copilot',
+                title: 'Copilot',
+                shortName: 'Copilot',
+                iconSvg: BOT_SVG,
+                description: 'Out-of-character assistant window for brainstorming and questions about your story.',
+                keywords: ['copilot', 'assistant', 'ooc', 'brainstorm'],
+            });
+            render(
+                <ControllerContext.Provider value={controller}>
+                    <HostSettingsTab openWindow={() => manager.show()} />
+                </ControllerContext.Provider>,
+                tab.root,
+            );
+            track(() => {
+                render(null, tab.root);
+                tab.destroy();
+            });
+        } catch (error) {
+            console.warn(`${LOG} could not register the settings tab:`, error);
+        }
+    }
+
+    // Debug handle for browser tests.
+    const debug = {
+        ctx,
+        rpc,
+        controller,
+        toggle: () => manager.toggle(),
+        show: () => manager.show(),
+        getWidget: () => manager.getWidget(),
+        getState: () => controller.getSnapshot(),
+    };
+    (window as unknown as { __lumiCopilot?: unknown }).__lumiCopilot = debug;
+    track(() => {
+        if ((window as unknown as { __lumiCopilot?: unknown }).__lumiCopilot === debug) delete (window as unknown as { __lumiCopilot?: unknown }).__lumiCopilot;
+    });
+
+    // Persist unsaved settings if the page goes away.
+    const onHide = () => void controller.flushSettings();
+    window.addEventListener('pagehide', onHide);
+    track(() => window.removeEventListener('pagehide', onHide));
 
     return () => {
         for (const cleanup of cleanups.reverse()) {

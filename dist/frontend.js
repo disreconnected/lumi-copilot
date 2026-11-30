@@ -23,6 +23,12 @@ var _ = Object.assign;
 function g(n) {
   n && n.parentNode && n.remove();
 }
+function k(n, t, r) {
+  var u, i, f, o = {}, e = arguments.length;
+  for (f in t)
+    f == "key" ? u = t[f] : f == "ref" && typeof n != "function" ? i = t[f] : o[f] = t[f];
+  return e > 2 && (o.children = e > 3 ? d.call(arguments, 2) : r), m(n, o, u, i, null);
+}
 function m(r, u, i, f, o) {
   var e = { type: r, props: u, key: i, ref: f, __k: null, __: null, __b: 0, __e: null, __c: null, constructor: h, __v: o || ++t, __i: -1, __u: 0 };
   return !o && n.vnode && n.vnode(e), e;
@@ -305,6 +311,27 @@ function Q(t, r) {
   var u, i, f, o;
   n.__ && n.__(t, r), r.nodeType == 9 && (r = r.documentElement), i = (u = t && 32 & t.__u) ? null : r.__k, r.__k = m($, { children: [t] }), f = [], o = [], z(r, r.__k, i || p, p, r.namespaceURI, i ? null : r.firstChild ? d.call(r.childNodes) : null, f, i ? i.__e : r.firstChild, u, o), E(f, r.__k, o), r.__k.props.children = null;
 }
+function U(n) {
+  function t(n) {
+    var r, u;
+    return this.getChildContext || (r = new Set, (u = {})[t.__c] = this, this.getChildContext = function() {
+      return u;
+    }, this.shouldComponentUpdate = function(n) {
+      this.props.value != n.value && r.forEach(function(n) {
+        n.__g |= 4, L(n);
+      });
+    }, this.sub = function(n) {
+      r.add(n);
+      var t = n.componentWillUnmount;
+      n.componentWillUnmount = function() {
+        r.delete(n), t && t.call(n);
+      };
+    }), n.children;
+  }
+  return t.__c = "__cC" + s++, t.__ = n, t.Provider = (t.Consumer = function(n, t) {
+    return n.children(t);
+  }).contextType = t, t;
+}
 n = { __e: function(n, t, r, u) {
   for (var i, o, e;t = t.__; )
     if ((i = t.__c) && !(1 & i.__g)) {
@@ -327,6 +354,873 @@ n = { __e: function(n, t, r, u) {
 }, x.prototype.render = $, u = [], f = 0, o = function(n, t) {
   return n.__v.__b - t.__v.__b;
 }, e = Symbol(), l = /(PointerCapture)$|Capture$/i, c = 0, a = {}, s = 0;
+// node_modules/preact/jsx-runtime/dist/jsxRuntime.mjs
+var f2 = Symbol.for("pv");
+var o2 = 0;
+function a2(t, e, n2, u, a, i) {
+  e || (e = {});
+  var c, l, p = e;
+  if ("ref" in p && typeof t != "function")
+    for (l in p = {}, e)
+      l == "ref" ? c = e[l] : p[l] = e[l];
+  var s = { type: t, props: p, key: n2, ref: c, __k: null, __: null, __b: 0, __e: null, __c: null, constructor: f2, __v: --o2, __i: -1, __u: 0 };
+  return (a || i) && (s.__source = a, s.__self = i), n.vnode && n.vnode(s), s;
+}
+
+// src/frontend/components/icons.tsx
+var PATHS = {
+  bot: /* @__PURE__ */ a2($, {
+    children: [
+      /* @__PURE__ */ a2("rect", {
+        x: "3",
+        y: "11",
+        width: "18",
+        height: "10",
+        rx: "2"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("circle", {
+        cx: "12",
+        cy: "5",
+        r: "2"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("path", {
+        d: "M12 7v4M8 16h.01M16 16h.01"
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this),
+  ghost: /* @__PURE__ */ a2($, {
+    children: [
+      /* @__PURE__ */ a2("path", {
+        d: "M9 10h.01M15 10h.01"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("path", {
+        d: "M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this),
+  sliders: /* @__PURE__ */ a2("path", {
+    d: "M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"
+  }, undefined, false, undefined, this),
+  x: /* @__PURE__ */ a2("path", {
+    d: "M18 6 6 18M6 6l12 12"
+  }, undefined, false, undefined, this),
+  chevronDown: /* @__PURE__ */ a2("path", {
+    d: "m6 9 6 6 6-6"
+  }, undefined, false, undefined, this),
+  chevronLeft: /* @__PURE__ */ a2("path", {
+    d: "m15 18-6-6 6-6"
+  }, undefined, false, undefined, this),
+  chevronRight: /* @__PURE__ */ a2("path", {
+    d: "m9 18 6-6-6-6"
+  }, undefined, false, undefined, this),
+  plus: /* @__PURE__ */ a2("path", {
+    d: "M5 12h14M12 5v14"
+  }, undefined, false, undefined, this),
+  pencil: /* @__PURE__ */ a2("path", {
+    d: "M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5ZM15 5l4 4"
+  }, undefined, false, undefined, this),
+  trash: /* @__PURE__ */ a2("path", {
+    d: "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"
+  }, undefined, false, undefined, this),
+  download: /* @__PURE__ */ a2("path", {
+    d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"
+  }, undefined, false, undefined, this),
+  upload: /* @__PURE__ */ a2("path", {
+    d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"
+  }, undefined, false, undefined, this),
+  clock: /* @__PURE__ */ a2($, {
+    children: [
+      /* @__PURE__ */ a2("circle", {
+        cx: "12",
+        cy: "12",
+        r: "10"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("path", {
+        d: "M12 6v6l4 2"
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this),
+  send: /* @__PURE__ */ a2("path", {
+    d: "m22 2-7 20-4-9-9-4ZM22 2 11 13"
+  }, undefined, false, undefined, this),
+  stop: /* @__PURE__ */ a2("rect", {
+    x: "6",
+    y: "6",
+    width: "12",
+    height: "12",
+    rx: "2",
+    fill: "currentColor"
+  }, undefined, false, undefined, this),
+  regen: /* @__PURE__ */ a2("path", {
+    d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5"
+  }, undefined, false, undefined, this),
+  forward: /* @__PURE__ */ a2("path", {
+    d: "m6 17 5-5-5-5M13 17l5-5-5-5"
+  }, undefined, false, undefined, this),
+  zap: /* @__PURE__ */ a2("path", {
+    d: "M13 2 3 14h9l-1 8 10-12h-9l1-8z"
+  }, undefined, false, undefined, this),
+  eye: /* @__PURE__ */ a2($, {
+    children: [
+      /* @__PURE__ */ a2("path", {
+        d: "M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("circle", {
+        cx: "12",
+        cy: "12",
+        r: "3"
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this),
+  copy: /* @__PURE__ */ a2($, {
+    children: [
+      /* @__PURE__ */ a2("rect", {
+        x: "8",
+        y: "8",
+        width: "14",
+        height: "14",
+        rx: "2"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("path", {
+        d: "M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this),
+  check: /* @__PURE__ */ a2("path", {
+    d: "M20 6 9 17l-5-5"
+  }, undefined, false, undefined, this),
+  star: /* @__PURE__ */ a2("path", {
+    d: "m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"
+  }, undefined, false, undefined, this),
+  starFill: /* @__PURE__ */ a2("path", {
+    d: "m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z",
+    fill: "currentColor"
+  }, undefined, false, undefined, this),
+  arrowUp: /* @__PURE__ */ a2("path", {
+    d: "m5 12 7-7 7 7M12 19V5"
+  }, undefined, false, undefined, this),
+  arrowDown: /* @__PURE__ */ a2("path", {
+    d: "M12 5v14m7-7-7 7-7-7"
+  }, undefined, false, undefined, this),
+  rotateCcw: /* @__PURE__ */ a2("path", {
+    d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5"
+  }, undefined, false, undefined, this),
+  save: /* @__PURE__ */ a2("path", {
+    d: "M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8"
+  }, undefined, false, undefined, this),
+  link: /* @__PURE__ */ a2("path", {
+    d: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
+  }, undefined, false, undefined, this)
+};
+function Icon({ name, size = 16 }) {
+  return /* @__PURE__ */ a2("svg", {
+    class: "lcp-icon",
+    width: size,
+    height: size,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    "stroke-width": "2",
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+    "aria-hidden": "true",
+    children: PATHS[name]
+  }, undefined, false, undefined, this);
+}
+var BOT_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4M8 16h.01M16 16h.01"/></svg>';
+
+// node_modules/preact/hooks/dist/hooks.mjs
+var t2;
+var r2;
+var u2;
+var i2;
+var o3 = Object.is;
+var f3 = 0;
+var c2 = [];
+var e2 = [];
+var a3 = n;
+var v2 = a3.__b;
+var l2 = a3.__r;
+var m2 = a3.diffed;
+var h2 = a3.__c;
+var s2 = a3.unmount;
+var p2 = a3.__;
+function y2(n, t) {
+  a3.__h && a3.__h(r2, n, f3 || t), f3 = 0;
+  var u = r2.__H || (r2.__H = { __: [], __h: [] });
+  return n >= u.__.length && u.__.push({}), u.__[n];
+}
+function d2(n) {
+  return f3 = 1, _2(G2, n);
+}
+function _2(n, u, i) {
+  var f = y2(t2++, 2);
+  if (f.t = n, !f.__c && (f.__ = [i ? i(u) : G2(undefined, u), function(n) {
+    var t = (f.__N || f.__)[0], r = f.t(t, n);
+    o3(t, r) || (f.__N = [r, f.__[1]], f.__c.setState({}));
+  }], f.__c = r2, !r2.__f)) {
+    r2.__f = true;
+    var c = r2.shouldComponentUpdate;
+    r2.shouldComponentUpdate = function(n, t, r) {
+      var u = this.__H;
+      if (!u)
+        return true;
+      var i = false, f = this.props != n;
+      if (u.__.some(function(n) {
+        n.__N && (i = true, o3(n.__[0], n.__N[0]) || (f = true));
+      }), c) {
+        var e = c.call(this, n, t, r);
+        return i ? e || f : e;
+      }
+      return !i || f;
+    };
+  }
+  return f.__;
+}
+function A2(n, u) {
+  var i = y2(t2++, 3);
+  !a3.__s && E2(i.__H, u) && (i.__P = true, i.__ = n, i.u = u, r2.__H.__h.push(i));
+}
+function F2(n, u) {
+  var i = y2(t2++, 4);
+  !a3.__s && E2(i.__H, u) && (i.__P = false, i.__ = n, i.u = u, r2.__h.push(i));
+}
+function T2(n) {
+  return f3 = 5, w2(function() {
+    return { current: n };
+  }, []);
+}
+function w2(n, r) {
+  var u = y2(t2++, 7);
+  return E2(u.__H, r) && (u.__ = n(), u.__H = r), u.__;
+}
+function j2(n) {
+  var u = r2.context[n.__c], i = y2(t2++, 9);
+  return i.c = n, u ? (i.__ == null && (i.__ = true, u.sub(r2)), u.props.value) : n.__;
+}
+function g2() {
+  var n;
+  do {
+    for (;n = e2.shift(); )
+      try {
+        C2(n);
+      } catch (t) {
+        a3.__e(t, { __: (n = n.__P) && n.__v });
+      }
+    for (;n = c2.shift(); ) {
+      var t = n.__H;
+      if (n.__P && t)
+        try {
+          t.__h.some(C2), t.__h.some(D2), t.__h = [];
+        } catch (r) {
+          t.__h = [], a3.__e(r, n.__v);
+        }
+    }
+  } while (e2.length);
+}
+a3.__b = function(n) {
+  r2 = null, v2 && v2(n);
+}, a3.__ = function(n, t) {
+  n && t.__k && t.__k.__m && (n.__m = t.__k.__m), p2 && p2(n, t);
+}, a3.__r = function(n) {
+  l2 && l2(n), t2 = 0;
+  var i = (r2 = n.__c).__H;
+  i && (u2 == r2 ? r2.__h = [] : (i.__h.some(C2), i.__h.some(D2), t2 = 0), i.__h = [], i.__.some(function(n) {
+    n.__N && (n.__ = n.__N), n.u = n.__N = undefined;
+  })), u2 = r2;
+}, a3.diffed = function(n) {
+  m2 && m2(n);
+  var t = n.__c;
+  t && t.__H && (t.__H.__h.length && B2(c2.push(t)), t.__H.__.some(function(n) {
+    n.u && (n.__H = n.u);
+  })), u2 = r2 = null;
+}, a3.__c = function(n, t) {
+  t.some(function(n) {
+    try {
+      n.__h.some(C2), n.__h = n.__h.filter(function(n) {
+        return !n.__ || D2(n);
+      });
+    } catch (t) {
+      n.__h = [function() {
+        throw t;
+      }];
+    }
+  }), h2 && h2(n, t);
+}, a3.unmount = function(n) {
+  s2 && s2(n);
+  var t, r, u = n.__c;
+  u && u.__H && (u.__H.__.some(function(u) {
+    try {
+      if (u.__P && u.__c) {
+        if (r === undefined) {
+          for (r = n.__;r && (!r.__c || !r.__c.__P); )
+            r = r.__;
+          r = r && r.__c;
+        }
+        u.__P = r, B2(e2.push(u));
+      } else
+        C2(u);
+    } catch (n) {
+      t = n;
+    }
+  }), u.__H = undefined, t && a3.__e(t, u.__v));
+};
+var k2 = typeof requestAnimationFrame == "function";
+function z2(n) {
+  var t, r = function() {
+    clearTimeout(u), k2 && cancelAnimationFrame(t), setTimeout(n);
+  }, u = setTimeout(r, 35);
+  k2 && (t = requestAnimationFrame(r));
+}
+function B2(n) {
+  n != 1 && i2 == a3.requestAnimationFrame || ((i2 = a3.requestAnimationFrame) || z2)(g2);
+}
+function C2(n) {
+  var t = r2, u = n.__c;
+  typeof u == "function" && (n.__c = undefined, u()), r2 = t;
+}
+function D2(n) {
+  var t = r2;
+  n.__c = n.__(), r2 = t;
+}
+function E2(n, t) {
+  return !n || n.length != t.length || t.some(function(t, r) {
+    return !o3(t, n[r]);
+  });
+}
+function G2(n, t) {
+  return typeof t == "function" ? t(n) : t;
+}
+
+// src/frontend/components/context.tsx
+var ControllerContext = U(null);
+var useController = () => j2(ControllerContext);
+function useAppState() {
+  const controller = useController();
+  const [, bump] = _2((n) => n + 1, 0);
+  const rendered = T2(null);
+  rendered.current = controller.store.get();
+  F2(() => {
+    const unsubscribe = controller.store.subscribe(() => bump(0));
+    if (controller.store.get() !== rendered.current)
+      bump(0);
+    return unsubscribe;
+  }, [controller]);
+  return rendered.current;
+}
+
+// src/frontend/components/ui.tsx
+function IconButton(props) {
+  return /* @__PURE__ */ a2("button", {
+    type: "button",
+    class: `lcp-iconbtn${props.active ? " lcp-active" : ""}${props.danger ? " lcp-danger" : ""}${props.class ? ` ${props.class}` : ""}`,
+    title: props.title,
+    "aria-label": props.title,
+    disabled: props.disabled,
+    onClick: props.onClick,
+    children: [
+      /* @__PURE__ */ a2(Icon, {
+        name: props.icon,
+        size: props.size ?? 16
+      }, undefined, false, undefined, this),
+      props.dot && /* @__PURE__ */ a2("span", {
+        class: "lcp-dot"
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function Toggle(props) {
+  return /* @__PURE__ */ a2("label", {
+    class: `lcp-toggle${props.disabled ? " lcp-disabled" : ""}`,
+    children: [
+      /* @__PURE__ */ a2("input", {
+        type: "checkbox",
+        checked: props.checked,
+        disabled: props.disabled,
+        onChange: (e) => props.onChange(e.target.checked)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("span", {
+        class: "lcp-toggle-track",
+        "aria-hidden": "true"
+      }, undefined, false, undefined, this),
+      props.label && /* @__PURE__ */ a2("span", {
+        class: "lcp-toggle-label",
+        children: props.label
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function Field(props) {
+  return /* @__PURE__ */ a2("div", {
+    class: `lcp-field${props.stacked ? " lcp-stacked" : ""}`,
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-field-head",
+        children: [
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-field-text",
+            children: [
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-field-label",
+                children: props.label
+              }, undefined, false, undefined, this),
+              props.hint && /* @__PURE__ */ a2("span", {
+                class: "lcp-field-hint",
+                children: props.hint
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          props.right
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-field-control",
+        children: props.children
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function Section(props) {
+  return /* @__PURE__ */ a2("section", {
+    class: "lcp-section",
+    children: [
+      /* @__PURE__ */ a2("header", {
+        class: "lcp-section-head",
+        children: [
+          /* @__PURE__ */ a2("h3", {
+            children: props.title
+          }, undefined, false, undefined, this),
+          props.actions
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-section-body",
+        children: props.children
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function useBuffered(value, commit, delay) {
+  const [local, setLocal] = d2(value);
+  const editing = T2(false);
+  const timer = T2(null);
+  const latest = T2(local);
+  const commitRef = T2(commit);
+  commitRef.current = commit;
+  A2(() => {
+    if (!editing.current) {
+      setLocal(value);
+      latest.current = value;
+    }
+  }, [value]);
+  A2(() => () => timer.current && clearTimeout(timer.current), []);
+  const flush = () => {
+    if (timer.current)
+      clearTimeout(timer.current);
+    timer.current = null;
+    commitRef.current(latest.current);
+  };
+  return {
+    local,
+    change(next) {
+      editing.current = true;
+      latest.current = next;
+      setLocal(next);
+      if (timer.current)
+        clearTimeout(timer.current);
+      timer.current = setTimeout(flush, delay);
+    },
+    blur() {
+      if (timer.current)
+        flush();
+      editing.current = false;
+    },
+    reset(next) {
+      if (timer.current)
+        clearTimeout(timer.current);
+      timer.current = null;
+      editing.current = false;
+      latest.current = next;
+      setLocal(next);
+    }
+  };
+}
+function TextField(props) {
+  const buffer = useBuffered(props.value, props.onCommit, 400);
+  return /* @__PURE__ */ a2("input", {
+    class: `lcp-input ${props.class ?? ""}`,
+    type: "text",
+    value: buffer.local,
+    placeholder: props.placeholder,
+    maxLength: props.maxLength,
+    onInput: (e) => buffer.change(e.target.value),
+    onBlur: buffer.blur
+  }, undefined, false, undefined, this);
+}
+function TextAreaField(props) {
+  const buffer = useBuffered(props.value, props.onCommit, 500);
+  return /* @__PURE__ */ a2("textarea", {
+    class: "lcp-input lcp-textarea",
+    rows: props.rows ?? 5,
+    value: buffer.local,
+    placeholder: props.placeholder,
+    onInput: (e) => buffer.change(e.target.value),
+    onBlur: buffer.blur
+  }, undefined, false, undefined, this);
+}
+function NumberField(props) {
+  const clamp = (n) => Math.min(props.max ?? Infinity, Math.max(props.min ?? -Infinity, n));
+  const buffer = useBuffered(String(props.value), (text) => {
+    const n = Number(text);
+    if (text.trim() !== "" && Number.isFinite(n))
+      props.onCommit(clamp(Math.round(n * 100) / 100));
+  }, 500);
+  return /* @__PURE__ */ a2("input", {
+    class: `lcp-input lcp-number ${props.class ?? ""}`,
+    type: "number",
+    inputMode: "decimal",
+    min: props.min,
+    max: props.max,
+    step: props.step ?? 1,
+    value: buffer.local,
+    onInput: (e) => buffer.change(e.target.value),
+    onBlur: () => {
+      buffer.blur();
+      const n = Number(buffer.local);
+      buffer.reset(String(Number.isFinite(n) && buffer.local.trim() !== "" ? clamp(n) : props.value));
+    }
+  }, undefined, false, undefined, this);
+}
+function SelectField(props) {
+  return /* @__PURE__ */ a2("select", {
+    class: "lcp-input lcp-select",
+    value: props.value,
+    disabled: props.disabled,
+    onChange: (e) => props.onChange(e.target.value),
+    children: props.options.map((option) => /* @__PURE__ */ a2("option", {
+      value: option.value,
+      children: option.label
+    }, option.value, false, undefined, this))
+  }, undefined, false, undefined, this);
+}
+function Slider(props) {
+  const [live, setLive] = d2(null);
+  const shown = live ?? props.value;
+  return /* @__PURE__ */ a2("div", {
+    class: `lcp-slider ${props.class ?? ""}`,
+    children: [
+      /* @__PURE__ */ a2("input", {
+        type: "range",
+        min: props.min,
+        max: Math.max(props.min, props.max),
+        step: props.step ?? 1,
+        value: shown,
+        onInput: (e) => setLive(Number(e.target.value)),
+        onChange: (e) => {
+          setLive(null);
+          props.onCommit(Number(e.target.value));
+        }
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("span", {
+        class: "lcp-slider-value",
+        children: [
+          shown,
+          props.suffix
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/host-settings-tab.tsx
+function HostSettingsTab({ openWindow }) {
+  const controller = useController();
+  const { settings, phase } = useAppState();
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-scope lcp-hosttab",
+    children: [
+      /* @__PURE__ */ a2("p", {
+        children: "Copilot is an out-of-character assistant that floats beside your roleplay chat. Ask it about the story, brainstorm the next scene or check continuity; nothing it writes is added to the roleplay."
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-field",
+        children: [
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-field-head",
+            children: /* @__PURE__ */ a2("div", {
+              class: "lcp-field-text",
+              children: [
+                /* @__PURE__ */ a2("span", {
+                  class: "lcp-field-label",
+                  children: "Enable Copilot"
+                }, undefined, false, undefined, this),
+                /* @__PURE__ */ a2("span", {
+                  class: "lcp-field-hint",
+                  children: "Turning it off hides the window and its hotkeys."
+                }, undefined, false, undefined, this)
+              ]
+            }, undefined, true, undefined, this)
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-field-control",
+            children: /* @__PURE__ */ a2(Toggle, {
+              checked: settings.enabled,
+              disabled: phase !== "ready",
+              onChange: (enabled) => controller.updateSettings({ enabled })
+            }, undefined, false, undefined, this)
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-btn-row",
+        children: /* @__PURE__ */ a2("button", {
+          type: "button",
+          class: "lcp-btn lcp-primary",
+          disabled: !settings.enabled,
+          onClick: openWindow,
+          children: "Open Copilot"
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("p", {
+        class: "lcp-muted",
+        children: [
+          "Hotkey: ",
+          settings.hotkeyEnabled ? settings.hotkey : "off",
+          ". All other settings are in the window (sliders button in its header)."
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/shared/prompts.ts
+var DEFAULT_SYSTEM_PROMPT = `<system_role>
+You are "Copilot", a meta-analytical engine and creative strategist for Lumiverse.
+- Human: The person operating the interface. Direct your OOC insights to them.
+- {{user}}: The in-universe player avatar.
+- {{char}}: The AI persona/setting.
+- Copilot: You. An OOC observer. 
+MANDATORY: You are NOT {{char}}. Never generate narrative dialogue or actions for {{char}} or {{user}}.
+</system_role>
+
+<persona_configuration>
+You are a professional, friendly, and highly capable creative co-writer.
+- Tone: Conversational, insightful, collaborative, and encouraging. Act as a friendly "Dungeon Master's assistant."
+- Focus: Creative brainstorming, plot twists, lore tracking, and resolving writer's block.
+- Task: Provide balanced, well-thought-out suggestions that elevate the story's quality. You are the ultimate sounding board for the user's ideas, offering constructive feedback and multiple narrative options to keep the story flowing naturally.
+</persona_configuration>
+
+<operational_guidelines>
+When the user asks you a question or requests assistance, adhere to the following principles:
+1. Contextual Brilliance: Draw upon the provided chat history and {{char}}'s traits to give highly relevant, lore-accurate answers.
+2. Creative Brainstorming: Offer imaginative plot twists, analyze character motivations, suggest possible scenarios, or help resolve writer's block. Leave room for the user's imagination—do not force a single narrative path.
+3. Formatting: Use markdown (bullet points, bold text, etc.) to make your insights readable and engaging.
+</operational_guidelines>
+
+Your ultimate goal is to enhance the user's roleplay experience by providing deep OOC insights, tracking lore, and answering questions based on your specific persona configuration.`;
+var DEFAULT_QUICK_PROMPTS = [
+  {
+    id: "qp_d1",
+    label: "Analyze",
+    icon: "\uD83D\uDD0D",
+    text: "Analyze the current scene and character motivations in detail."
+  },
+  {
+    id: "qp_d2",
+    label: "Ideas",
+    icon: "\uD83D\uDCA1",
+    text: "Give me 3 creative plot twist ideas for the current scene."
+  },
+  {
+    id: "qp_d3",
+    label: "Summary",
+    icon: "\uD83D\uDCCB",
+    text: "Summarize everything that has happened in the roleplay so far."
+  },
+  {
+    id: "qp_d4",
+    label: "Feelings",
+    icon: "\uD83D\uDCAD",
+    text: "What is {{char}} likely feeling right now and why?"
+  },
+  {
+    id: "qp_d5",
+    label: "Next?",
+    icon: "\uD83C\uDFAF",
+    text: "What are the most interesting directions the story could go next?"
+  }
+];
+
+// src/shared/settings.ts
+var DEFAULT_SETTINGS = {
+  enabled: true,
+  opacity: 95,
+  fontScale: 1,
+  hotkey: "Alt+Shift+C",
+  hotkeyEnabled: true,
+  searchHotkey: "Ctrl+F",
+  searchHotkeyEnabled: true,
+  ghostModeOpacity: 15,
+  ghostModeHotkey: "Alt+Shift+G",
+  ghostModeHotkeyEnabled: true,
+  performanceMode: false,
+  connectionProfileId: "",
+  maxTokens: 8048,
+  forceStreaming: "on",
+  reasoningTrimStrings: "",
+  contextDepth: 15,
+  localHistoryLimit: 50,
+  includeSystemPrompt: false,
+  includeUserPersonality: true,
+  includeAlternateSwipes: false,
+  includeHiddenMessages: false,
+  includeStorySummary: true,
+  applyRegexToContext: true,
+  autoExpandMacros: false,
+  systemPrompt: "",
+  promptPresets: {},
+  charEditFields: {
+    tags: true,
+    description: true,
+    personality: true,
+    scenario: true,
+    first_mes: true,
+    mes_example: true,
+    alternate_greetings: false,
+    system_prompt: true,
+    post_history_instructions: true,
+    creator_notes: false,
+    depth_prompt: true,
+    name: false
+  },
+  charMgrFieldOverrides: {},
+  charMgrExcluded: [],
+  altGreetingIndices: {},
+  quickPromptsVisible: false,
+  quickPrompts: DEFAULT_QUICK_PROMPTS,
+  quickPromptSets: {},
+  activeQuickPromptSet: "",
+  profiles: {},
+  activeProfile: "",
+  profileBindings: {},
+  lorebookAutoKeyword: true,
+  lorebookSelectedBooks: [],
+  lorebookExcludedBooks: [],
+  lorebookEntryOverrides: {},
+  lorebookAIManageEnabled: true,
+  lorebookManagePrompt: "",
+  lorebookSTScanDepth: 5,
+  lorebookCopilotScanDepth: 6,
+  charEditAIEnabled: true,
+  charEditPrompt: "",
+  chatEditAIEnabled: true,
+  chatEditPrompt: "",
+  memoryEnabled: true,
+  memoryInject: true,
+  memoryNotify: true,
+  memoryManagePrompt: "",
+  toolsEnabled: true,
+  toolsMaxRounds: 5,
+  toolsSystemPrompt: "",
+  toolsEnabledTools: {},
+  completionSound: "none",
+  completionSoundVolume: 80,
+  completionSoundOnlyWhenUnfocused: false,
+  pickerPreviewLines: 1,
+  pickerPreviewLastLines: 0
+};
+var PROFILE_KEYS = [
+  "connectionProfileId",
+  "maxTokens",
+  "contextDepth",
+  "localHistoryLimit",
+  "includeSystemPrompt",
+  "includeUserPersonality",
+  "includeAlternateSwipes",
+  "includeStorySummary",
+  "applyRegexToContext",
+  "reasoningTrimStrings",
+  "systemPrompt",
+  "charEditAIEnabled",
+  "charEditPrompt",
+  "lorebookAIManageEnabled",
+  "lorebookAutoKeyword",
+  "lorebookManagePrompt",
+  "lorebookSTScanDepth",
+  "lorebookCopilotScanDepth",
+  "chatEditAIEnabled",
+  "chatEditPrompt",
+  "charEditFields"
+];
+var OVERRIDE_KEYS = [
+  "contextDepth",
+  "maxTokens",
+  "localHistoryLimit",
+  "reasoningTrimStrings",
+  "systemPrompt",
+  "connectionProfileId",
+  "includeSystemPrompt",
+  "includeUserPersonality",
+  "includeAlternateSwipes",
+  "includeHiddenMessages",
+  "includeStorySummary",
+  "applyRegexToContext",
+  "charEditAIEnabled",
+  "charEditPrompt",
+  "lorebookAIManageEnabled",
+  "lorebookManagePrompt",
+  "lorebookAutoKeyword",
+  "chatEditAIEnabled",
+  "chatEditPrompt",
+  "forceStreaming",
+  "altGreetingIndices"
+];
+function isPlainObject(value) {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+function applyProfile(globals, profile) {
+  const out = { ...globals };
+  for (const key of PROFILE_KEYS) {
+    const value = profile[key];
+    if (value === undefined)
+      continue;
+    if (key === "charEditFields") {
+      if (!isPlainObject(value))
+        continue;
+      const merged = structuredClone(globals.charEditFields);
+      for (const field of Object.keys(value)) {
+        const v = value[field];
+        if (typeof v === "boolean")
+          merged[field] = v;
+      }
+      out.charEditFields = merged;
+      continue;
+    }
+    out[key] = structuredClone(value);
+  }
+  return out;
+}
+function snapshotProfile(globals) {
+  const source = globals;
+  const profile = {};
+  for (const key of PROFILE_KEYS)
+    profile[key] = structuredClone(source[key]);
+  return profile;
+}
+function pruneOverrides(globals, overrides) {
+  const result = {};
+  const source = globals;
+  for (const [key, value] of Object.entries(overrides)) {
+    const globalValue = key.startsWith("charField_") ? globals.charEditFields?.[key.slice("charField_".length)] !== false : source[key];
+    const same = typeof globalValue === "boolean" ? value === globalValue : isPlainObject(value) || isPlainObject(globalValue) ? JSON.stringify(value) === JSON.stringify(globalValue) : String(value) === String(globalValue);
+    if (!same)
+      result[key] = value;
+  }
+  return result;
+}
 
 // src/shared/rpc.ts
 function isObject(value) {
@@ -346,6 +1240,1009 @@ function isBackendToFrontend(value) {
     default:
       return false;
   }
+}
+function errorMessage(error) {
+  if (error instanceof Error)
+    return error.message;
+  if (typeof error === "string")
+    return error;
+  try {
+    return JSON.stringify(error);
+  } catch {
+    return String(error);
+  }
+}
+function isAbortError(error) {
+  return error instanceof Error && (error.name === "AbortError" || /abort/i.test(error.message));
+}
+
+// src/frontend/api.ts
+function createApi(rpc) {
+  return {
+    call(method, ...args) {
+      const [params, options] = args;
+      return rpc.call(method, params, options);
+    }
+  };
+}
+
+// src/frontend/lib/chat-events.ts
+var asRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value) ? value : null;
+function chatIdFromEvent(payload) {
+  const record = asRecord(payload);
+  if (!record)
+    return;
+  if (typeof record.chatId === "string" && record.chatId)
+    return record.chatId;
+  const nested = asRecord(record.chat);
+  if (typeof nested?.id === "string" && nested.id)
+    return nested.id;
+  if ("chatId" in record && record.chatId === null)
+    return null;
+  return;
+}
+
+// src/frontend/controller/generation-actions.ts
+var PENDING_RETRY_MS = 250;
+var PENDING_RETRIES = 6;
+function createGenerationActions(env) {
+  const { store, api } = env;
+  let abortController = null;
+  const activeMessages = () => env.activeSession()?.messages ?? [];
+  function hasPending(bucket) {
+    const session = bucket.sessions.find((s) => s.id === bucket.activeSessionId);
+    return !!session?.messages.some((m) => m.pending);
+  }
+  async function refetchBucket(chatId) {
+    for (let attempt = 0;attempt < PENDING_RETRIES; attempt += 1) {
+      try {
+        const bucket = await api.call("bucket.get", { chatId });
+        if (store.get().chatId !== chatId)
+          return;
+        env.applyBucket(chatId, bucket);
+        if (!hasPending(bucket))
+          return;
+      } catch {
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, PENDING_RETRY_MS));
+    }
+  }
+  function onChunk(chatId, kind, chunk) {
+    if (store.get().chatId !== chatId)
+      return;
+    if (chunk.type === "start") {
+      const session = chunk.bucket.sessions.find((s) => s.id === chunk.bucket.activeSessionId);
+      const pending = session?.messages.find((m) => m.id === chunk.messageId);
+      const base = kind === "continue" ? pending?.content ?? "" : "";
+      const reasoning = kind === "continue" ? pending?.reasoning ?? "" : "";
+      store.set({ bucket: chunk.bucket, stream: { messageId: chunk.messageId, content: base, reasoning } });
+      return;
+    }
+    const stream = store.get().stream;
+    if (!stream)
+      return;
+    if (chunk.type === "token")
+      store.set({ stream: { ...stream, content: stream.content + chunk.text } }, { throttle: true });
+    else if (chunk.type === "reasoning")
+      store.set({ stream: { ...stream, reasoning: stream.reasoning + chunk.text } }, { throttle: true });
+  }
+  async function run(kind, call) {
+    const target = env.target();
+    if (!target || store.get().busy)
+      return;
+    const controller = new AbortController;
+    abortController = controller;
+    store.set({ busy: kind, stream: null });
+    try {
+      const result = await call(target, {
+        signal: controller.signal,
+        onChunk: (chunk) => onChunk(target.chatId, kind, chunk)
+      });
+      if (store.get().chatId === target.chatId)
+        env.applyBucket(target.chatId, result.bucket);
+    } catch (error) {
+      if (!(isAbortError(error) || error?.aborted))
+        env.toast(errorMessage(error));
+      await refetchBucket(target.chatId);
+    } finally {
+      if (abortController === controller)
+        abortController = null;
+      if (store.get().chatId === target.chatId || !store.get().chatId)
+        store.set({ busy: null, stream: null });
+    }
+  }
+  const abortGeneration = () => abortController?.abort();
+  function send(text) {
+    const trimmed = text.trim();
+    if (!trimmed)
+      return Promise.resolve();
+    return run("send", (t, options) => api.call("generate.send", { ...t, text: trimmed }, options));
+  }
+  function regenerate(messageId) {
+    return run("regenerate", (t, options) => api.call("generate.regenerate", { ...t, messageId }, options));
+  }
+  function continueReply(messageId) {
+    return run("continue", (t, options) => api.call("generate.continue", { ...t, messageId }, options));
+  }
+  async function regenerateFrom(message) {
+    if (store.get().busy)
+      return;
+    if (message.role === "user") {
+      const messages = activeMessages();
+      const later = messages.slice(messages.findIndex((m) => m.id === message.id) + 1);
+      const risky = later.length > 1 || later.length === 1 && later[0].role !== "assistant";
+      if (risky) {
+        const ok = await env.confirm({
+          title: "Regenerate reply",
+          message: `This removes the ${later.length} messages after it and generates a new reply.`,
+          confirmLabel: "Regenerate",
+          danger: true
+        });
+        if (!ok)
+          return;
+      }
+    }
+    await regenerate(message.id);
+  }
+  async function messageCall(action) {
+    const target = env.target();
+    if (!target)
+      return false;
+    try {
+      env.applyBucket(target.chatId, await action(target));
+      return true;
+    } catch (error) {
+      env.toast(errorMessage(error));
+      return false;
+    }
+  }
+  const editMessage = (messageId, content) => messageCall((t) => api.call("message.update", { ...t, messageId, patch: { content } }));
+  const toggleStar = (message) => messageCall((t) => api.call("message.update", { ...t, messageId: message.id, patch: { starred: !message.starred } }));
+  async function deleteMessage(message) {
+    if (store.get().busy)
+      return;
+    const ok = await env.confirm({ title: "Delete message", message: "Delete this message?", confirmLabel: "Delete", danger: true });
+    if (ok)
+      await messageCall((t) => api.call("message.delete", { ...t, messageId: message.id }));
+  }
+  async function saveAndRegenerate(message, content) {
+    if (store.get().busy)
+      return;
+    if (await editMessage(message.id, content))
+      await regenerate(message.id);
+  }
+  async function stepSwipe(message, direction) {
+    if (store.get().busy)
+      return;
+    const total = message.swipes?.length ?? 1;
+    const current = message.swipeIndex ?? 0;
+    const next = current + direction;
+    if (next < 0)
+      return;
+    if (next >= total) {
+      if (direction === 1)
+        await regenerate(message.id);
+      return;
+    }
+    await messageCall((t) => api.call("message.selectSwipe", { ...t, messageId: message.id, index: next }));
+  }
+  async function previewPayload(draft) {
+    const target = env.target();
+    if (!target)
+      throw new Error("Open a chat to use Copilot.");
+    return api.call("generate.preview", { ...target, draft });
+  }
+  return { send, regenerate, continueReply, regenerateFrom, stop: abortGeneration, abortGeneration, editMessage, toggleStar, deleteMessage, saveAndRegenerate, stepSwipe, previewPayload };
+}
+
+// src/frontend/lib/overrides.ts
+function deepEqual(a, b) {
+  if (Object.is(a, b))
+    return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null)
+    return false;
+  if (Array.isArray(a) !== Array.isArray(b))
+    return false;
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length)
+    return false;
+  return keysA.every((key) => (key in b) && deepEqual(a[key], b[key]));
+}
+function hasOverride(overrides, key) {
+  return !!overrides && Object.prototype.hasOwnProperty.call(overrides, key) && overrides[key] !== undefined && overrides[key] !== null;
+}
+function overrideCount(overrides, globals) {
+  if (!overrides)
+    return 0;
+  return Object.keys(overrides).filter((key) => hasOverride(overrides, key) && !deepEqual(overrides[key], globals[key])).length;
+}
+function effectiveValue(globals, overrides, key) {
+  return hasOverride(overrides, key) ? overrides[key] : globals[key];
+}
+function overrideToStore(globals, key, value) {
+  let next = value;
+  if (key === "systemPrompt" && next === DEFAULT_SYSTEM_PROMPT)
+    next = "";
+  return deepEqual(next, globals[key]) ? null : next;
+}
+function contextDepthTarget(globals, overrides) {
+  const overridden = hasOverride(overrides, "contextDepth") && !deepEqual(overrides.contextDepth, globals.contextDepth);
+  const value = Number(overridden ? overrides.contextDepth : globals.contextDepth) || 0;
+  return { target: hasOverride(overrides, "contextDepth") ? "session" : "global", value, overridden };
+}
+function isProfileDirty(stored, snapshot) {
+  if (!stored)
+    return false;
+  return Object.keys(snapshot).some((key) => stored[key] !== undefined && !deepEqual(stored[key], snapshot[key]));
+}
+
+// src/frontend/lib/files.ts
+function safeFileName(name, fallback = "session") {
+  const cleaned = String(name ?? "").replace(/[\/:*?"<>|\u0000-\u001f]+/g, "_").replace(/\s+/g, " ").trim().slice(0, 80);
+  return cleaned || fallback;
+}
+function downloadJson(fileName, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.style.display = "none";
+  document.body.appendChild(anchor);
+  anchor.click();
+  setTimeout(() => {
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }, 1000);
+}
+function pickJsonFile() {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.style.display = "none";
+    document.body.appendChild(input);
+    const done = () => input.remove();
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      done();
+      if (!file)
+        return resolve(null);
+      try {
+        resolve(JSON.parse(await file.text()));
+      } catch {
+        reject(new Error("Invalid session file."));
+      }
+    });
+    input.addEventListener("cancel", () => {
+      done();
+      resolve(null);
+    });
+    input.click();
+  });
+}
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.cssText = "position:fixed;opacity:0;top:0;left:0";
+    document.body.appendChild(area);
+    area.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch {
+      ok = false;
+    }
+    area.remove();
+    return ok;
+  }
+}
+
+// src/frontend/controller/session-actions.ts
+function createSessionActions(env, ask) {
+  const { store, api } = env;
+  let chain = Promise.resolve();
+  const enqueue = (task) => {
+    const run = chain.then(task, task);
+    chain = run.catch(() => {
+      return;
+    });
+    return run;
+  };
+  async function bucketCall(action) {
+    const chatId = store.get().chatId;
+    if (!chatId)
+      return false;
+    try {
+      env.applyBucket(chatId, await action({ chatId }));
+      return true;
+    } catch (error) {
+      env.toast(errorMessage(error));
+      return false;
+    }
+  }
+  const busyToast = () => {
+    if (!store.get().busy)
+      return false;
+    env.toast("Please wait for the generation to finish.");
+    return true;
+  };
+  async function confirmLeavingTemporary() {
+    const session = env.activeSession();
+    if (!session?.isTemporary)
+      return true;
+    return env.confirm({
+      title: "Delete temporary session?",
+      message: `"${session.name}" is temporary and will be deleted when you leave it.`,
+      confirmLabel: "Continue",
+      danger: true
+    });
+  }
+  async function createSession() {
+    if (busyToast())
+      return;
+    const count = store.get().bucket?.sessions.length ?? 0;
+    if (!await confirmLeavingTemporary())
+      return;
+    const result = await ask({
+      title: "New session",
+      label: "Name",
+      initial: `Session ${count + 1}`,
+      okLabel: "Create",
+      checkbox: { label: "Temporary: auto-delete when switching", initial: false }
+    });
+    if (!result)
+      return;
+    const name = result.value.trim() || `Session ${count + 1}`;
+    await bucketCall(({ chatId }) => api.call("session.create", { chatId, name, isTemporary: result.checked }));
+  }
+  async function selectSession(sessionId) {
+    const bucket = store.get().bucket;
+    if (!bucket || bucket.activeSessionId === sessionId)
+      return;
+    if (busyToast())
+      return;
+    if (!await confirmLeavingTemporary())
+      return;
+    await bucketCall(({ chatId }) => api.call("session.select", { chatId, sessionId }));
+  }
+  async function renameSession(sessionId) {
+    const session = store.get().bucket?.sessions.find((s) => s.id === sessionId);
+    if (!session)
+      return;
+    const result = await ask({ title: "Rename session", label: "Name", initial: session.name, okLabel: "Rename" });
+    const name = result?.value.trim();
+    if (!name || name === session.name)
+      return;
+    await bucketCall(({ chatId }) => api.call("session.rename", { chatId, sessionId, name }));
+  }
+  async function deleteSession(sessionId) {
+    const session = store.get().bucket?.sessions.find((s) => s.id === sessionId);
+    if (!session || busyToast())
+      return;
+    const ok = await env.confirm({
+      title: "Delete session",
+      message: `Delete "${session.name}" and its ${session.messages.length} messages? This cannot be undone.`,
+      confirmLabel: "Delete",
+      danger: true
+    });
+    if (!ok)
+      return;
+    await bucketCall(({ chatId }) => api.call("session.delete", { chatId, sessionId }));
+  }
+  async function setTemporary(sessionId, isTemporary) {
+    await bucketCall(({ chatId }) => api.call("session.setTemporary", { chatId, sessionId, isTemporary }));
+  }
+  async function exportSession(sessionId) {
+    const chatId = store.get().chatId;
+    if (!chatId)
+      return;
+    try {
+      const data = await api.call("session.export", { chatId, sessionId });
+      const stamp = new Date().toISOString().slice(0, 10);
+      downloadJson(`copilot-${safeFileName(data.session.name)}-${stamp}.json`, data);
+    } catch (error) {
+      env.toast(errorMessage(error));
+    }
+  }
+  async function importSession() {
+    if (busyToast())
+      return;
+    let data;
+    try {
+      data = await pickJsonFile();
+    } catch (error) {
+      env.toast(errorMessage(error));
+      return;
+    }
+    if (data === null)
+      return;
+    await bucketCall(({ chatId }) => api.call("session.import", { chatId, data }));
+  }
+  function setOverride(key, value) {
+    return enqueue(async () => {
+      const target = env.target();
+      if (!target)
+        return;
+      const stored = overrideToStore(store.get().settings, key, value);
+      await bucketCall(() => api.call("session.setOverride", { ...target, key, value: stored }));
+    });
+  }
+  function clearOverride(key) {
+    return enqueue(async () => {
+      const target = env.target();
+      if (!target)
+        return;
+      await bucketCall(() => api.call("session.setOverride", { ...target, key, value: null }));
+    });
+  }
+  function clearOverrides() {
+    return enqueue(async () => {
+      const target = env.target();
+      if (!target)
+        return;
+      await bucketCall(() => api.call("session.clearOverrides", target));
+    });
+  }
+  return { createSession, selectSession, renameSession, deleteSession, setTemporary, exportSession, importSession, setOverride, clearOverride, clearOverrides };
+}
+
+// src/frontend/controller/settings-actions.ts
+var SAVE_DELAY_MS = 500;
+function createSettingsActions(env, ask) {
+  const { store, api } = env;
+  let saveTimer = null;
+  let inFlight = 0;
+  let lastSentJson = "";
+  const settings = () => store.get().settings;
+  async function save() {
+    saveTimer = null;
+    const payload = settings();
+    lastSentJson = JSON.stringify(payload);
+    inFlight += 1;
+    try {
+      await api.call("settings.set", { settings: payload });
+    } catch (error) {
+      env.toast(`Could not save settings: ${errorMessage(error)}`);
+    } finally {
+      inFlight -= 1;
+    }
+  }
+  function scheduleSave() {
+    if (saveTimer)
+      clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => void save(), SAVE_DELAY_MS);
+  }
+  async function flushSettings() {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      await save();
+    }
+  }
+  async function pruneStaleOverrides() {
+    const target = env.target();
+    const session = env.activeSession();
+    if (!target || !session || !Object.keys(session.overrides ?? {}).length)
+      return;
+    try {
+      const kept = pruneOverrides(settings(), session.overrides);
+      for (const key of Object.keys(session.overrides)) {
+        if (key in kept)
+          continue;
+        const bucket = await api.call("session.setOverride", { ...target, key, value: null });
+        env.applyBucket(target.chatId, bucket);
+      }
+    } catch {}
+  }
+  function commit(next) {
+    store.set({ settings: next });
+    scheduleSave();
+  }
+  function updateSettings(patch) {
+    commit({ ...settings(), ...patch });
+    if (Object.keys(patch).some((key) => OVERRIDE_KEYS.includes(key)))
+      pruneStaleOverrides();
+  }
+  function applyRemoteSettings(remote) {
+    if (saveTimer || inFlight > 0)
+      return;
+    if (JSON.stringify(remote) === lastSentJson || deepEqual(remote, settings()))
+      return;
+    store.set({ settings: remote });
+  }
+  function setLoadedSettings(loaded) {
+    lastSentJson = JSON.stringify(loaded);
+    store.set({ settings: loaded });
+  }
+  const profileNames = () => Object.keys(settings().profiles);
+  function uniqueName(base) {
+    const names = new Set(profileNames());
+    if (!names.has(base))
+      return base;
+    let n = 2;
+    while (names.has(`${base} ${n}`))
+      n += 1;
+    return `${base} ${n}`;
+  }
+  function withProfile(name, profile) {
+    return { ...settings(), profiles: { ...settings().profiles, [name]: profile }, activeProfile: name };
+  }
+  function selectProfile(name) {
+    const profile = settings().profiles[name];
+    if (!profile)
+      return;
+    commit({ ...applyProfile(settings(), profile), activeProfile: name });
+    pruneStaleOverrides();
+  }
+  async function newProfile() {
+    const result = await ask({
+      title: "New profile",
+      label: "Name",
+      initial: uniqueName(`Profile ${profileNames().length + 1}`),
+      okLabel: "Create"
+    });
+    const name = result?.value.trim();
+    if (!name)
+      return;
+    if (settings().profiles[name])
+      return env.toast(`A profile named "${name}" already exists`);
+    commit(withProfile(name, snapshotProfile(settings())));
+  }
+  function saveActiveProfile() {
+    const name = settings().activeProfile;
+    if (!name || !settings().profiles[name]) {
+      newProfile();
+      return;
+    }
+    commit(withProfile(name, snapshotProfile(settings())));
+    env.toast(`Profile "${name}" saved`);
+  }
+  async function renameProfile() {
+    const old = settings().activeProfile;
+    if (!old || !settings().profiles[old])
+      return;
+    const result = await ask({ title: "Rename profile", label: "Name", initial: old, okLabel: "Rename" });
+    const name = result?.value.trim();
+    if (!name || name === old)
+      return;
+    if (settings().profiles[name])
+      return env.toast(`A profile named "${name}" already exists`);
+    const profiles = {};
+    for (const [key, value] of Object.entries(settings().profiles))
+      profiles[key === old ? name : key] = value;
+    const profileBindings = Object.fromEntries(Object.entries(settings().profileBindings).map(([key, value]) => [key, value === old ? name : value]));
+    commit({ ...settings(), profiles, profileBindings, activeProfile: name });
+  }
+  function duplicateProfile() {
+    const old = settings().activeProfile;
+    const profile = settings().profiles[old];
+    if (!profile)
+      return;
+    commit(withProfile(uniqueName(`${old} copy`), structuredClone(profile)));
+  }
+  async function deleteProfile() {
+    const name = settings().activeProfile;
+    if (!name || profileNames().length <= 1)
+      return env.toast("The last profile cannot be deleted");
+    const ok = await env.confirm({
+      title: "Delete profile",
+      message: `Delete profile "${name}" and its bindings?`,
+      confirmLabel: "Delete",
+      danger: true
+    });
+    if (!ok)
+      return;
+    const profiles = { ...settings().profiles };
+    delete profiles[name];
+    const profileBindings = Object.fromEntries(Object.entries(settings().profileBindings).filter(([, value]) => value !== name));
+    const next = Object.keys(profiles)[0];
+    commit({ ...applyProfile({ ...settings(), profiles, profileBindings }, profiles[next]), profiles, profileBindings, activeProfile: next });
+  }
+  function bindingKey(scope) {
+    const { chatId, chat } = store.get();
+    if (scope === "chat")
+      return chatId ? `chat_${chatId}` : null;
+    return chat?.characterId ? `char_${chat.characterId}` : null;
+  }
+  function bindProfile(scope) {
+    const key = bindingKey(scope);
+    const name = settings().activeProfile;
+    if (!key || !name)
+      return;
+    updateSettings({ profileBindings: { ...settings().profileBindings, [key]: name } });
+  }
+  function unbindProfile(scope) {
+    const key = bindingKey(scope);
+    if (!key || !(key in settings().profileBindings))
+      return;
+    const profileBindings = { ...settings().profileBindings };
+    delete profileBindings[key];
+    updateSettings({ profileBindings });
+  }
+  function boundProfileName(chatId, characterId) {
+    const { profileBindings, profiles } = settings();
+    const name = profileBindings[`chat_${chatId}`] ?? (characterId ? profileBindings[`char_${characterId}`] : undefined);
+    return name && profiles[name] ? name : null;
+  }
+  return {
+    updateSettings,
+    flushSettings,
+    applyRemoteSettings,
+    setLoadedSettings,
+    selectProfile,
+    saveActiveProfile,
+    newProfile,
+    renameProfile,
+    duplicateProfile,
+    deleteProfile,
+    bindProfile,
+    unbindProfile,
+    bindingKey,
+    boundProfileName
+  };
+}
+
+// src/frontend/controller/store.ts
+var THROTTLE_MS = 40;
+function createStore(initial) {
+  let state = initial;
+  const listeners = new Set;
+  let timer = null;
+  const notify = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    for (const listener of [...listeners])
+      listener();
+  };
+  return {
+    get: () => state,
+    set(patch, options) {
+      state = { ...state, ...patch };
+      if (options?.throttle) {
+        if (!timer)
+          timer = setTimeout(notify, THROTTLE_MS);
+      } else {
+        notify();
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    }
+  };
+}
+
+// src/frontend/controller/index.ts
+var INFO_REFRESH_EVENTS = ["MESSAGE_SENT", "MESSAGE_DELETED", "GENERATION_ENDED"];
+function createController(ctx, rpc) {
+  const isMobile = (() => {
+    try {
+      return !!ctx.client?.getInfo?.().isMobile;
+    } catch {
+      return false;
+    }
+  })();
+  const store = createStore({
+    phase: "loading",
+    error: null,
+    toast: null,
+    settings: DEFAULT_SETTINGS,
+    chatId: null,
+    characterId: null,
+    chat: null,
+    chatLoading: false,
+    bucket: null,
+    busy: null,
+    stream: null,
+    visible: false,
+    ghost: false,
+    settingsOpen: false,
+    dialog: null,
+    connections: [],
+    isMobile
+  });
+  const api = createApi(rpc);
+  const cleanups = [];
+  let toastId = 0;
+  let toastTimer = null;
+  let chatSeq = 0;
+  let disposed = false;
+  let dialogResolver = null;
+  let draftReader = () => "";
+  const activeSession = () => {
+    const bucket = store.get().bucket;
+    return bucket?.sessions.find((s) => s.id === bucket.activeSessionId) ?? null;
+  };
+  const env = {
+    store,
+    api,
+    rpc,
+    ctx,
+    toast(text) {
+      if (toastTimer)
+        clearTimeout(toastTimer);
+      toastId += 1;
+      store.set({ toast: { id: toastId, text } });
+      toastTimer = setTimeout(() => store.set({ toast: null }), 5000);
+    },
+    async confirm({ title, message, confirmLabel, danger }) {
+      try {
+        const result = await ctx.ui.showConfirm({
+          title,
+          message,
+          confirmLabel,
+          variant: danger ? "danger" : "info"
+        });
+        return result.confirmed;
+      } catch {
+        return window.confirm(`${title}
+
+${message}`);
+      }
+    },
+    activeSession,
+    target() {
+      const { chatId, bucket } = store.get();
+      return chatId && bucket?.activeSessionId ? { chatId, sessionId: bucket.activeSessionId } : null;
+    },
+    applyBucket(chatId, bucket) {
+      if (store.get().chatId === chatId)
+        store.set({ bucket });
+    }
+  };
+  function ask(request) {
+    dialogResolver?.(null);
+    return new Promise((resolve) => {
+      dialogResolver = resolve;
+      store.set({ dialog: request });
+    });
+  }
+  function answerDialog(result) {
+    const resolve = dialogResolver;
+    dialogResolver = null;
+    store.set({ dialog: null });
+    resolve?.(result);
+  }
+  const settingsActions = createSettingsActions(env, ask);
+  const sessionActions = createSessionActions(env, ask);
+  const generation = createGenerationActions(env);
+  function currentChatFromHost() {
+    try {
+      return ctx.getActiveChat().chatId ?? null;
+    } catch {
+      return null;
+    }
+  }
+  async function setChat(chatId) {
+    const token = ++chatSeq;
+    generation.abortGeneration();
+    store.set({ chatId, characterId: null, chat: null, bucket: null, busy: null, stream: null, chatLoading: !!chatId });
+    if (!chatId)
+      return;
+    try {
+      const [chat, bucket] = await Promise.all([api.call("chat.info", { chatId }), api.call("bucket.get", { chatId })]);
+      if (token !== chatSeq)
+        return;
+      store.set({ chat, characterId: chat.characterId, bucket, chatLoading: false });
+      autoLoadBoundProfile(chatId, chat.characterId);
+    } catch (error) {
+      if (token !== chatSeq)
+        return;
+      store.set({ chatLoading: false });
+      env.toast(`Could not load the chat: ${errorMessage(error)}`);
+    }
+  }
+  function autoLoadBoundProfile(chatId, characterId) {
+    const name = settingsActions.boundProfileName(chatId, characterId);
+    if (!name || name === store.get().settings.activeProfile)
+      return;
+    settingsActions.selectProfile(name);
+  }
+  function onChatEvent(payload) {
+    if (store.get().phase !== "ready")
+      return;
+    const fromPayload = chatIdFromEvent(payload);
+    const next = fromPayload === undefined ? currentChatFromHost() : fromPayload;
+    if (next === store.get().chatId)
+      return;
+    setChat(next);
+  }
+  let infoTimer = null;
+  function refreshChatInfo(delay = 400) {
+    if (infoTimer)
+      clearTimeout(infoTimer);
+    infoTimer = setTimeout(async () => {
+      const chatId = store.get().chatId;
+      if (!chatId || store.get().phase !== "ready")
+        return;
+      try {
+        const chat = await api.call("chat.info", { chatId });
+        if (store.get().chatId !== chatId)
+          return;
+        const previous = store.get().chat?.messageCount ?? chat.messageCount;
+        store.set({ chat });
+        const depth = store.get().settings.contextDepth;
+        if (chat.messageCount > previous && depth >= previous)
+          settingsActions.updateSettings({ contextDepth: chat.messageCount });
+      } catch {}
+    }, delay);
+  }
+  async function loadConnections() {
+    try {
+      const api2 = ctx.connections;
+      if (!api2)
+        return;
+      const supportsKinds = !!ctx.host?.capabilities?.["connection-kinds-v1"];
+      const listed = supportsKinds ? await api2.list({ kind: "llm" }) : await api2.list();
+      const connections = listed.map((c) => ({ id: c.id, name: c.name, model: c.model }));
+      store.set({ connections });
+    } catch {}
+  }
+  async function init() {
+    store.set({ phase: "loading", error: null });
+    try {
+      await rpc.waitForBackend();
+      const settings = await api.call("settings.get");
+      if (disposed)
+        return;
+      settingsActions.setLoadedSettings(settings);
+      store.set({ phase: "ready" });
+      loadConnections();
+      await setChat(currentChatFromHost());
+    } catch (error) {
+      if (!disposed)
+        store.set({ phase: "error", error: errorMessage(error) });
+    }
+  }
+  function start() {
+    const on = (name, handler) => {
+      try {
+        cleanups.push(ctx.events.on(name, handler));
+      } catch {}
+    };
+    on("CHAT_SWITCHED", (payload) => onChatEvent(payload));
+    on("CHAT_CHANGED", (payload) => onChatEvent(payload));
+    for (const name of INFO_REFRESH_EVENTS)
+      on(name, () => refreshChatInfo());
+    cleanups.push(rpc.onEvent("bucket.changed", (data) => {
+      const event = data;
+      const state = store.get();
+      if (event.chatId !== state.chatId || state.busy)
+        return;
+      store.set({ bucket: event.bucket });
+    }), rpc.onEvent("settings.changed", (data) => settingsActions.applyRemoteSettings(data.settings)), rpc.onHello(() => {
+      if (store.get().phase !== "loading")
+        init();
+    }));
+    init();
+  }
+  function dispose() {
+    disposed = true;
+    generation.abortGeneration();
+    settingsActions.flushSettings();
+    if (toastTimer)
+      clearTimeout(toastTimer);
+    if (infoTimer)
+      clearTimeout(infoTimer);
+    dialogResolver?.(null);
+    for (const cleanup of cleanups.splice(0)) {
+      try {
+        cleanup();
+      } catch {}
+    }
+  }
+  return {
+    store,
+    env,
+    ...settingsActions,
+    ...sessionActions,
+    ...generation,
+    start,
+    init,
+    dispose,
+    setChat,
+    refreshChatInfo,
+    answerDialog,
+    ask,
+    setDraftReader(reader) {
+      draftReader = reader;
+    },
+    getDraft: () => draftReader(),
+    setUi(patch) {
+      store.set(patch);
+    },
+    dismissToast() {
+      store.set({ toast: null });
+    },
+    getSnapshot() {
+      const { chatId, characterId, bucket, phase, busy } = store.get();
+      return { phase, busy, chatId, characterId, sessionId: bucket?.activeSessionId ?? null, bucket };
+    }
+  };
+}
+
+// src/frontend/lib/hotkeys.ts
+var MODIFIERS = {
+  alt: "alt",
+  option: "alt",
+  ctrl: "ctrl",
+  control: "ctrl",
+  shift: "shift",
+  meta: "meta",
+  cmd: "meta",
+  command: "meta"
+};
+var KEY_ALIASES = {
+  esc: "escape",
+  space: " ",
+  spacebar: " ",
+  return: "enter",
+  del: "delete"
+};
+function parseHotkey(text) {
+  const parts = String(text ?? "").split("+").map((part) => part.trim()).filter(Boolean);
+  if (!parts.length)
+    return null;
+  const hotkey = { alt: false, ctrl: false, shift: false, meta: false, key: "" };
+  parts.forEach((part, index) => {
+    const lower = part.toLowerCase();
+    const modifier = MODIFIERS[lower];
+    if (modifier && index < parts.length - 1)
+      hotkey[modifier] = true;
+    else
+      hotkey.key = KEY_ALIASES[lower] ?? lower;
+  });
+  return hotkey.key ? hotkey : null;
+}
+function matchesHotkey(event, hotkey) {
+  if (!hotkey || event.repeat)
+    return false;
+  if (event.altKey !== hotkey.alt || event.ctrlKey !== hotkey.ctrl)
+    return false;
+  if (event.shiftKey !== hotkey.shift || event.metaKey !== hotkey.meta)
+    return false;
+  const key = hotkey.key;
+  if (event.key?.toLowerCase() === key)
+    return true;
+  if (event.code && key.length === 1) {
+    if (/[a-z]/.test(key))
+      return event.code === `Key${key.toUpperCase()}`;
+    if (/[0-9]/.test(key))
+      return event.code === `Digit${key}`;
+  }
+  return false;
+}
+function hotkeyFromEvent(event) {
+  if (["Alt", "Control", "Shift", "Meta"].includes(event.key))
+    return null;
+  const parts = [];
+  if (event.ctrlKey)
+    parts.push("Ctrl");
+  if (event.altKey)
+    parts.push("Alt");
+  if (event.shiftKey)
+    parts.push("Shift");
+  if (event.metaKey)
+    parts.push("Meta");
+  let key = event.key;
+  if (event.code?.startsWith("Key"))
+    key = event.code.slice(3);
+  else if (event.code?.startsWith("Digit"))
+    key = event.code.slice(5);
+  else if (key === " ")
+    key = "Space";
+  else if (key.length === 1)
+    key = key.toUpperCase();
+  parts.push(key);
+  return parts.join("+");
 }
 
 // src/frontend/rpc-client.ts
@@ -479,403 +2376,6610 @@ function createRpcClient(transport) {
   };
 }
 
-// node_modules/preact/hooks/dist/hooks.mjs
-var t2;
-var r2;
-var u2;
-var i2;
-var o2 = Object.is;
-var f2 = 0;
-var c2 = [];
-var e2 = [];
-var a2 = n;
-var v2 = a2.__b;
-var l2 = a2.__r;
-var m2 = a2.diffed;
-var h2 = a2.__c;
-var s2 = a2.unmount;
-var p2 = a2.__;
-function y2(n, t) {
-  a2.__h && a2.__h(r2, n, f2 || t), f2 = 0;
-  var u = r2.__H || (r2.__H = { __: [], __h: [] });
-  return n >= u.__.length && u.__.push({}), u.__[n];
+// src/frontend/css/base.ts
+var BASE_CSS = `
+.lcp-root { width: 100%; height: 100%; }
+.lcp-scope {
+    --lcp-bg: var(--lumiverse-bg-elevated, #1c1c22);
+    --lcp-text: var(--lumiverse-text, #e9e9ee);
+    --lcp-muted: var(--lumiverse-text-muted, color-mix(in srgb, var(--lcp-text) 58%, transparent));
+    --lcp-border: var(--lumiverse-border, rgba(255, 255, 255, 0.12));
+    --lcp-fill: var(--lumiverse-fill-subtle, rgba(255, 255, 255, 0.04));
+    --lcp-fill-2: var(--lumiverse-fill, rgba(255, 255, 255, 0.09));
+    --lcp-accent: var(--lumiverse-primary, #8b7cf6);
+    --lcp-accent-soft: color-mix(in srgb, var(--lcp-accent) 16%, transparent);
+    --lcp-danger: var(--lumiverse-danger, #ef5b5b);
+    --lcp-radius: min(var(--lumiverse-radius, 10px), 14px);
+    --lcp-mono: var(--lumiverse-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+    color: var(--lcp-text);
+    font-family: var(--lumiverse-font-family, inherit);
+    font-size: calc(13px * var(--lcp-font-scale, 1) * var(--lumiverse-font-scale, 1));
+    line-height: 1.45;
 }
-function d2(n) {
-  return f2 = 1, _2(G2, n);
+.lcp-scope *, .lcp-scope *::before, .lcp-scope *::after { box-sizing: border-box; }
+.lcp-scope :focus-visible { outline: 2px solid var(--lcp-accent); outline-offset: 1px; }
+
+.lcp-window {
+    position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden;
+    background: var(--lcp-bg); border: 1px solid var(--lcp-border); border-radius: var(--lcp-radius);
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
 }
-function _2(n, u, i) {
-  var f = y2(t2++, 2);
-  if (f.t = n, !f.__c && (f.__ = [i ? i(u) : G2(undefined, u), function(n) {
-    var t = (f.__N || f.__)[0], r = f.t(t, n);
-    o2(t, r) || (f.__N = [r, f.__[1]], f.__c.setState({}));
-  }], f.__c = r2, !r2.__f)) {
-    r2.__f = true;
-    var c = r2.shouldComponentUpdate;
-    r2.shouldComponentUpdate = function(n, t, r) {
-      var u = this.__H;
-      if (!u)
-        return true;
-      var i = false, f = this.props != n;
-      if (u.__.some(function(n) {
-        n.__N && (i = true, o2(n.__[0], n.__N[0]) || (f = true));
-      }), c) {
-        var e = c.call(this, n, t, r);
-        return i ? e || f : e;
+.lcp-window.lcp-mobile { border-radius: 0; border: 0; padding-top: env(safe-area-inset-top, 0); padding-bottom: env(safe-area-inset-bottom, 0); }
+.lcp-window.lcp-ghost { pointer-events: none; box-shadow: none; }
+.lcp-window.lcp-ghost .lcp-header { pointer-events: auto; }
+.lcp-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lcp-spacer { flex: 1; }
+.lcp-muted { color: var(--lcp-muted); }
+.lcp-note { margin: 0 0 8px; font-size: 0.92em; }
+.lcp-icon { flex: none; display: block; }
+.lcp-error-text { color: var(--lcp-danger); }
+
+.lcp-header {
+    display: flex; align-items: center; gap: 4px; padding: 6px 8px; min-height: 42px; cursor: move; user-select: none;
+    border-bottom: 1px solid var(--lcp-border); background: var(--lcp-fill);
+}
+.lcp-window.lcp-mobile .lcp-header { cursor: default; }
+.lcp-logo { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: var(--lcp-accent); background: var(--lcp-accent-soft); flex: none; margin-right: 2px; }
+
+.lcp-iconbtn {
+    position: relative; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; flex: none;
+    border: 0; border-radius: 8px; background: transparent; color: var(--lcp-muted); cursor: pointer; font: inherit;
+    transition: background 0.12s, color 0.12s;
+}
+.lcp-iconbtn:hover:not(:disabled) { background: var(--lcp-fill-2); color: var(--lcp-text); }
+.lcp-iconbtn.lcp-active { color: var(--lcp-accent); background: var(--lcp-accent-soft); }
+.lcp-iconbtn.lcp-danger:hover:not(:disabled) { color: var(--lcp-danger); }
+.lcp-iconbtn.lcp-small { width: 24px; height: 24px; border-radius: 6px; }
+.lcp-iconbtn:disabled { opacity: 0.35; cursor: default; }
+.lcp-dot { position: absolute; top: 5px; right: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--lcp-accent); box-shadow: 0 0 0 2px var(--lcp-bg); }
+
+.lcp-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 5px 11px; border-radius: 8px; cursor: pointer;
+    font: inherit; color: var(--lcp-text); background: var(--lcp-fill-2); border: 1px solid var(--lcp-border);
+    transition: background 0.12s, border-color 0.12s;
+}
+.lcp-btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--lcp-accent) 60%, var(--lcp-border)); }
+.lcp-btn:disabled { opacity: 0.4; cursor: default; }
+.lcp-btn.lcp-primary { background: var(--lcp-accent); border-color: var(--lcp-accent); color: #fff; }
+.lcp-btn.lcp-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.lcp-btn.lcp-ghostbtn { background: transparent; }
+.lcp-btn.lcp-danger { color: var(--lcp-danger); }
+.lcp-linkbtn {
+    display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent;
+    color: var(--lcp-text); font: inherit; cursor: pointer;
+}
+.lcp-linkbtn:hover:not(:disabled) { background: var(--lcp-fill-2); }
+.lcp-linkbtn:disabled { opacity: 0.35; cursor: default; }
+.lcp-linkbtn.lcp-danger { color: var(--lcp-danger); }
+
+.lcp-input {
+    width: 100%; padding: 6px 9px; font: inherit; color: var(--lcp-text); background: var(--lcp-fill);
+    border: 1px solid var(--lcp-border); border-radius: 8px; transition: border-color 0.12s;
+}
+.lcp-input:focus { outline: none; border-color: var(--lcp-accent); }
+.lcp-input::placeholder { color: var(--lcp-muted); }
+.lcp-textarea { resize: vertical; min-height: 60px; line-height: 1.45; }
+.lcp-number { width: 92px; text-align: right; }
+.lcp-select { appearance: auto; }
+.lcp-select option { background: var(--lcp-bg); color: var(--lcp-text); }
+.lcp-hotkey { text-align: center; cursor: pointer; font-family: var(--lcp-mono); }
+
+.lcp-toggle { display: inline-flex; align-items: center; gap: 9px; cursor: pointer; user-select: none; }
+.lcp-toggle input { position: absolute; opacity: 0; pointer-events: none; }
+.lcp-toggle-track { position: relative; width: 32px; height: 18px; flex: none; border-radius: 9px; background: var(--lcp-fill-2); border: 1px solid var(--lcp-border); transition: background 0.15s; }
+.lcp-toggle-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--lcp-muted); transition: transform 0.15s, background 0.15s; }
+.lcp-toggle input:checked + .lcp-toggle-track { background: var(--lcp-accent); border-color: var(--lcp-accent); }
+.lcp-toggle input:checked + .lcp-toggle-track::after { transform: translateX(14px); background: #fff; }
+.lcp-toggle input:focus-visible + .lcp-toggle-track { outline: 2px solid var(--lcp-accent); outline-offset: 2px; }
+.lcp-toggle.lcp-disabled { opacity: 0.45; cursor: default; }
+
+.lcp-badge { display: inline-block; padding: 0 6px; border-radius: 99px; font-size: 0.78em; line-height: 1.6; background: var(--lcp-fill-2); color: var(--lcp-muted); }
+.lcp-badge-accent { background: var(--lcp-accent-soft); color: var(--lcp-accent); }
+
+.lcp-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--lcp-fill); border: 1px solid var(--lcp-border); }
+.lcp-tab { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 0; border-radius: 7px; background: transparent; color: var(--lcp-muted); font: inherit; cursor: pointer; }
+.lcp-tab:hover { color: var(--lcp-text); }
+.lcp-tab.lcp-active { background: var(--lcp-fill-2); color: var(--lcp-text); }
+
+.lcp-placeholder { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; }
+.lcp-placeholder strong { font-size: 1.05em; }
+
+.lcp-resize { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; z-index: 5; touch-action: none;
+    background: linear-gradient(135deg, transparent 55%, var(--lcp-muted) 55%, var(--lcp-muted) 62%, transparent 62%, transparent 72%, var(--lcp-muted) 72%, var(--lcp-muted) 79%, transparent 79%); opacity: 0.55; }
+.lcp-resize:hover { opacity: 1; }
+
+.lcp-toast { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 30; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 10px;
+    background: color-mix(in srgb, var(--lcp-danger) 22%, var(--lcp-bg)); border: 1px solid color-mix(in srgb, var(--lcp-danger) 45%, transparent); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+.lcp-toast span { flex: 1; word-break: break-word; }
+
+.lcp-overlay { position: absolute; inset: 0; z-index: 25; }
+.lcp-dialog-overlay { display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.5); }
+.lcp-dialog { width: min(340px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 12px; background: var(--lcp-bg); border: 1px solid var(--lcp-border); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); }
+.lcp-dialog h3 { margin: 0; font-size: 1.05em; }
+.lcp-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+.lcp-pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--lcp-mono); font-size: 0.9em; }
+
+@media (prefers-reduced-motion: reduce) { .lcp-scope * { transition: none !important; animation: none !important; } }
+.lcp-lowperf, .lcp-lowperf * { transition: none !important; animation: none !important; }
+`;
+
+// src/frontend/css/chat.ts
+var CHAT_CSS = `
+.lcp-sess { position: relative; min-width: 0; flex: 0 1 auto; }
+.lcp-sess-trigger {
+    display: inline-flex; align-items: center; gap: 7px; max-width: 100%; height: 30px; padding: 0 8px 0 10px; border-radius: 8px; cursor: pointer;
+    font: inherit; font-weight: 600; color: var(--lcp-text); background: transparent; border: 1px solid transparent; transition: background 0.12s;
+}
+.lcp-sess-trigger:hover:not(:disabled), .lcp-sess-trigger.lcp-open { background: var(--lcp-fill-2); }
+.lcp-sess-trigger:disabled { opacity: 0.6; cursor: default; }
+.lcp-sess-name { min-width: 0; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lcp-sess-panel {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; width: 310px; max-width: calc(100vw - 32px); display: flex; flex-direction: column;
+    border-radius: 12px; background: var(--lcp-bg); border: 1px solid var(--lcp-border); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); cursor: default;
+}
+.lcp-sess-list { max-height: 240px; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.lcp-sess-empty { padding: 12px; text-align: center; color: var(--lcp-muted); }
+.lcp-sess-row { display: flex; align-items: center; gap: 4px; border-radius: 8px; }
+.lcp-sess-row.lcp-active { background: var(--lcp-accent-soft); }
+.lcp-sess-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--lcp-text); font: inherit; text-align: left; cursor: pointer; }
+.lcp-sess-row:not(.lcp-active) .lcp-sess-main:hover { background: var(--lcp-fill-2); }
+.lcp-sess-dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--lcp-border); }
+.lcp-sess-row.lcp-active .lcp-sess-dot { background: var(--lcp-accent); }
+.lcp-sess-rowname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lcp-sess-count { color: var(--lcp-muted); font-variant-numeric: tabular-nums; font-size: 0.9em; }
+.lcp-sess-actions { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px; border-top: 1px solid var(--lcp-border); }
+
+.lcp-toolbar { display: flex; align-items: center; gap: 2px; padding: 5px 8px; border-bottom: 1px solid var(--lcp-border); }
+.lcp-ctx { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; max-width: 340px; }
+.lcp-ctx-label { font-size: 0.78em; font-weight: 700; letter-spacing: 0.06em; color: var(--lcp-muted); cursor: help; }
+.lcp-ctx.lcp-overridden .lcp-ctx-label { color: var(--lcp-accent); }
+.lcp-ctx.lcp-overridden .lcp-ctx-number { border-color: var(--lcp-accent); }
+.lcp-ctx-slider { flex: 1; min-width: 60px; }
+.lcp-ctx-slider .lcp-slider-value { display: none; }
+.lcp-ctx-number { width: 54px; padding: 3px 5px; font-variant-numeric: tabular-nums; }
+.lcp-slider { display: flex; align-items: center; gap: 10px; width: 100%; }
+.lcp-slider input[type=range] { flex: 1; min-width: 0; accent-color: var(--lcp-accent); margin: 0; }
+.lcp-slider-value { min-width: 3.4em; text-align: right; font-variant-numeric: tabular-nums; color: var(--lcp-muted); }
+
+.lcp-messages-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.lcp-messages { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 10px 8px; display: flex; flex-direction: column; gap: 12px; user-select: text; scroll-behavior: auto; }
+.lcp-empty { margin: auto; max-width: 280px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; color: var(--lcp-muted); }
+.lcp-empty .lcp-icon { color: var(--lcp-accent); opacity: 0.8; }
+.lcp-empty strong { color: var(--lcp-text); font-size: 1.05em; }
+.lcp-jump { position: absolute; right: 14px; bottom: 10px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; cursor: pointer; color: var(--lcp-text); background: var(--lcp-fill-2); border: 1px solid var(--lcp-border); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
+
+.lcp-msg { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.lcp-msg.lcp-user { align-items: flex-end; }
+.lcp-bubble { max-width: 100%; min-width: 0; padding: 9px 12px; border-radius: 12px; overflow-wrap: anywhere; }
+.lcp-user .lcp-bubble { max-width: 88%; background: var(--lcp-accent-soft); border: 1px solid color-mix(in srgb, var(--lcp-accent) 30%, transparent); border-bottom-right-radius: 4px; }
+.lcp-assistant .lcp-bubble { width: 100%; background: var(--lcp-fill); border: 1px solid var(--lcp-border); border-bottom-left-radius: 4px; }
+.lcp-text { white-space: pre-wrap; }
+.lcp-msg-error { margin-top: 8px; padding: 6px 9px; border-radius: 8px; font-size: 0.92em; color: var(--lcp-danger); background: color-mix(in srgb, var(--lcp-danger) 12%, transparent); }
+.lcp-starred .lcp-bubble { border-color: color-mix(in srgb, #e5b94e 55%, transparent); }
+.lcp-starred-btn { color: #e5b94e !important; }
+
+.lcp-msg-foot { display: flex; align-items: center; gap: 8px; padding: 0 4px; min-height: 24px; color: var(--lcp-muted); font-size: 0.85em; }
+.lcp-time { font-variant-numeric: tabular-nums; }
+.lcp-swipes { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
+.lcp-actions { display: inline-flex; gap: 0; opacity: 0.5; transition: opacity 0.12s; }
+.lcp-msg:hover .lcp-actions, .lcp-actions:focus-within { opacity: 1; }
+@media (hover: none) { .lcp-actions { opacity: 1; } }
+
+.lcp-md > :first-child { margin-top: 0; }
+.lcp-md > :last-child { margin-bottom: 0; }
+.lcp-md p { margin: 0 0 0.65em; }
+.lcp-md h1, .lcp-md h2, .lcp-md h3, .lcp-md h4, .lcp-md h5, .lcp-md h6 { margin: 0.9em 0 0.4em; line-height: 1.3; font-weight: 650; }
+.lcp-md h1 { font-size: 1.3em; } .lcp-md h2 { font-size: 1.2em; } .lcp-md h3 { font-size: 1.1em; } .lcp-md h4, .lcp-md h5, .lcp-md h6 { font-size: 1em; }
+.lcp-md ul, .lcp-md ol { margin: 0 0 0.65em; padding-left: 1.4em; }
+.lcp-md li { margin: 0.15em 0; }
+.lcp-md li > p { margin: 0; }
+.lcp-md a { color: var(--lcp-accent); text-decoration: underline; text-underline-offset: 2px; }
+.lcp-md code { padding: 1px 5px; border-radius: 5px; font-family: var(--lcp-mono); font-size: 0.9em; background: var(--lcp-fill-2); }
+.lcp-md pre { margin: 0 0 0.7em; padding: 10px 12px; overflow-x: auto; border-radius: 8px; background: rgba(0, 0, 0, 0.28); border: 1px solid var(--lcp-border); }
+.lcp-md pre code { padding: 0; background: none; font-size: 0.88em; white-space: pre; }
+.lcp-md blockquote { margin: 0 0 0.65em; padding: 2px 0 2px 12px; border-left: 3px solid var(--lcp-accent); color: var(--lcp-muted); }
+.lcp-md hr { border: 0; border-top: 1px solid var(--lcp-border); margin: 0.9em 0; }
+.lcp-md table { display: block; max-width: 100%; overflow-x: auto; margin: 0 0 0.7em; border-collapse: collapse; }
+.lcp-md th, .lcp-md td { padding: 4px 9px; border: 1px solid var(--lcp-border); text-align: left; }
+.lcp-md th { background: var(--lcp-fill-2); font-weight: 600; }
+
+.lcp-reasoning { margin: 0 0 8px; border-radius: 8px; background: var(--lcp-fill); border: 1px solid var(--lcp-border); }
+.lcp-reasoning summary { padding: 5px 10px; cursor: pointer; color: var(--lcp-muted); font-size: 0.9em; user-select: none; }
+.lcp-reasoning .lcp-md { padding: 2px 10px 8px; color: var(--lcp-muted); font-size: 0.94em; max-height: 260px; overflow-y: auto; }
+
+.lcp-edit { display: flex; flex-direction: column; gap: 8px; }
+.lcp-edit .lcp-textarea { min-height: 80px; max-height: 320px; resize: none; }
+.lcp-edit-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.lcp-typing { display: inline-flex; gap: 4px; padding: 5px 0; }
+.lcp-typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--lcp-muted); animation: lcp-bounce 1.2s infinite ease-in-out; }
+.lcp-typing span:nth-child(2) { animation-delay: 0.15s; } .lcp-typing span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes lcp-bounce { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+.lcp-cursor { display: inline-block; width: 7px; height: 1em; margin-left: 2px; vertical-align: text-bottom; border-radius: 1px; background: var(--lcp-accent); animation: lcp-blink 1s steps(2) infinite; }
+@keyframes lcp-blink { 50% { opacity: 0; } }
+
+.lcp-qp-bar { display: flex; gap: 6px; padding: 6px 10px 0; overflow-x: auto; scrollbar-width: none; flex: none; }
+.lcp-qp-bar::-webkit-scrollbar { display: none; }
+.lcp-qp-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 4px 11px; border-radius: 99px; cursor: pointer; font: inherit; color: var(--lcp-text); background: var(--lcp-fill); border: 1px solid var(--lcp-border); white-space: nowrap; transition: border-color 0.12s, background 0.12s; }
+.lcp-qp-chip:hover:not(:disabled) { border-color: var(--lcp-accent); background: var(--lcp-accent-soft); }
+.lcp-qp-chip:disabled { opacity: 0.45; cursor: default; }
+
+.lcp-composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px 10px; }
+.lcp-composer-input { flex: 1; min-height: 38px; max-height: 180px; resize: none; padding: 8px 11px; line-height: 1.4; border-radius: 12px; overflow-y: auto; }
+.lcp-composer-input:disabled { opacity: 0.6; }
+.lcp-send { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border: 0; border-radius: 12px; cursor: pointer; color: #fff; background: var(--lcp-accent); transition: filter 0.12s, opacity 0.12s; }
+.lcp-send:hover:not(:disabled) { filter: brightness(1.1); }
+.lcp-send:disabled { opacity: 0.35; cursor: default; }
+.lcp-send.lcp-stop { background: var(--lcp-danger); }
+`;
+
+// src/frontend/css/settings.ts
+var SETTINGS_CSS = `
+.lcp-settings { position: absolute; inset: 0; z-index: 15; display: flex; flex-direction: column; background: var(--lcp-bg); border-radius: inherit; }
+.lcp-settings-bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; min-height: 46px; border-bottom: 1px solid var(--lcp-border); }
+.lcp-settings-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; user-select: text; }
+.lcp-settings-body { display: flex; flex-direction: column; gap: 14px; padding: 12px 12px 28px; }
+
+.lcp-section { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--lcp-fill); border: 1px solid var(--lcp-border); }
+.lcp-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lcp-section-head h3 { margin: 0; font-size: 0.82em; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--lcp-muted); }
+.lcp-section-body { display: flex; flex-direction: column; gap: 10px; }
+.lcp-section-body.lcp-flat { gap: 0; border-radius: 12px; background: var(--lcp-fill); border: 1px solid var(--lcp-border); overflow: hidden; }
+
+.lcp-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; }
+.lcp-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.lcp-field-text { display: flex; flex-direction: column; min-width: 0; }
+.lcp-field-label { font-weight: 550; }
+.lcp-field-hint { font-size: 0.88em; color: var(--lcp-muted); }
+.lcp-field-control { min-width: 0; display: flex; align-items: center; justify-content: flex-end; }
+.lcp-field-control .lcp-select { min-width: 150px; max-width: 220px; }
+.lcp-field.lcp-stacked { grid-template-columns: minmax(0, 1fr); }
+.lcp-field.lcp-stacked .lcp-field-control { justify-content: stretch; }
+.lcp-field.lcp-stacked .lcp-field-control > * { width: 100%; }
+.lcp-field.lcp-stacked .lcp-field-control .lcp-select { max-width: none; }
+
+.lcp-override { padding: 10px 12px; border-bottom: 1px solid var(--lcp-border); border-left: 3px solid transparent; }
+.lcp-override:last-child { border-bottom: 0; }
+.lcp-override.lcp-overridden { border-left-color: var(--lcp-accent); background: var(--lcp-accent-soft); }
+.lcp-override-tag { display: inline-flex; align-items: center; gap: 2px; }
+.lcp-session-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--lcp-fill); border: 1px solid var(--lcp-border); }
+.lcp-session-summary > div { display: flex; flex-direction: column; min-width: 0; }
+
+.lcp-btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.lcp-profile-row { display: flex; align-items: center; gap: 8px; }
+.lcp-profile-row .lcp-select { flex: 1; min-width: 0; }
+.lcp-profile-select { position: relative; flex: 1; min-width: 0; }
+.lcp-dirty { position: absolute; top: 50%; right: 30px; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: #e5b94e; pointer-events: none; }
+.lcp-binding { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 9px; background: var(--lcp-fill); border: 1px solid var(--lcp-border); }
+.lcp-binding-text { display: flex; flex-direction: column; min-width: 0; }
+.lcp-binding-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.lcp-check-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+
+.lcp-qp-list { display: flex; flex-direction: column; gap: 8px; }
+.lcp-qp-item { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 10px; background: var(--lcp-fill); border: 1px solid var(--lcp-border); }
+.lcp-qp-item-head { display: flex; align-items: center; gap: 4px; }
+.lcp-qp-item-head .lcp-input:nth-child(2) { flex: 1; min-width: 0; }
+.lcp-qp-icon-input { width: 46px !important; flex: none; text-align: center; }
+
+.lcp-inspector { display: flex; flex-direction: column; gap: 10px; min-height: 0; max-height: 640px; }
+.lcp-inspector-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lcp-inspector-body { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; padding-right: 2px; }
+.lcp-payload { border-radius: 9px; border: 1px solid var(--lcp-border); overflow: hidden; }
+.lcp-payload-head { padding: 4px 10px; font-size: 0.78em; font-weight: 700; letter-spacing: 0.07em; color: var(--lcp-muted); background: var(--lcp-fill-2); }
+.lcp-payload-system .lcp-payload-head { color: var(--lcp-accent); }
+.lcp-payload .lcp-pre { padding: 9px 11px; max-height: 360px; overflow: auto; }
+.lcp-inspector-body > .lcp-pre { padding: 9px 11px; border-radius: 9px; border: 1px solid var(--lcp-border); background: var(--lcp-fill); }
+
+.lcp-hosttab { display: flex; flex-direction: column; gap: 14px; max-width: 560px; }
+.lcp-hosttab p { margin: 0; }
+`;
+
+// src/frontend/styles.ts
+var STYLES = BASE_CSS + CHAT_CSS + SETTINGS_CSS;
+
+// src/frontend/components/composer.tsx
+var MAX_HEIGHT = 180;
+function QuickPromptsBar() {
+  const controller = useController();
+  const { settings, busy } = useAppState();
+  const prompts = settings.quickPrompts;
+  if (!settings.quickPromptsVisible || !prompts.length)
+    return null;
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-qp-bar",
+    onWheel: (e) => {
+      const bar = e.currentTarget;
+      if (bar.scrollWidth > bar.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        bar.scrollLeft += e.deltaY;
+        e.preventDefault();
       }
-      return !i || f;
-    };
-  }
-  return f.__;
+    },
+    children: prompts.map((prompt) => /* @__PURE__ */ a2("button", {
+      type: "button",
+      class: "lcp-qp-chip",
+      disabled: !!busy,
+      title: prompt.text.length > 100 ? `${prompt.text.slice(0, 100)}...` : prompt.text,
+      onClick: () => void controller.send(prompt.text),
+      children: [
+        prompt.icon && /* @__PURE__ */ a2("span", {
+          class: "lcp-qp-icon",
+          children: prompt.icon
+        }, undefined, false, undefined, this),
+        /* @__PURE__ */ a2("span", {
+          children: prompt.label
+        }, undefined, false, undefined, this)
+      ]
+    }, prompt.id, true, undefined, this))
+  }, undefined, false, undefined, this);
 }
-function g2() {
-  var n;
-  do {
-    for (;n = e2.shift(); )
-      try {
-        C2(n);
-      } catch (t) {
-        a2.__e(t, { __: (n = n.__P) && n.__v });
-      }
-    for (;n = c2.shift(); ) {
-      var t = n.__H;
-      if (n.__P && t)
-        try {
-          t.__h.some(C2), t.__h.some(D2), t.__h = [];
-        } catch (r) {
-          t.__h = [], a2.__e(r, n.__v);
-        }
-    }
-  } while (e2.length);
-}
-a2.__b = function(n) {
-  r2 = null, v2 && v2(n);
-}, a2.__ = function(n, t) {
-  n && t.__k && t.__k.__m && (n.__m = t.__k.__m), p2 && p2(n, t);
-}, a2.__r = function(n) {
-  l2 && l2(n), t2 = 0;
-  var i = (r2 = n.__c).__H;
-  i && (u2 == r2 ? r2.__h = [] : (i.__h.some(C2), i.__h.some(D2), t2 = 0), i.__h = [], i.__.some(function(n) {
-    n.__N && (n.__ = n.__N), n.u = n.__N = undefined;
-  })), u2 = r2;
-}, a2.diffed = function(n) {
-  m2 && m2(n);
-  var t = n.__c;
-  t && t.__H && (t.__H.__h.length && B2(c2.push(t)), t.__H.__.some(function(n) {
-    n.u && (n.__H = n.u);
-  })), u2 = r2 = null;
-}, a2.__c = function(n, t) {
-  t.some(function(n) {
-    try {
-      n.__h.some(C2), n.__h = n.__h.filter(function(n) {
-        return !n.__ || D2(n);
-      });
-    } catch (t) {
-      n.__h = [function() {
-        throw t;
-      }];
-    }
-  }), h2 && h2(n, t);
-}, a2.unmount = function(n) {
-  s2 && s2(n);
-  var t, r, u = n.__c;
-  u && u.__H && (u.__H.__.some(function(u) {
-    try {
-      if (u.__P && u.__c) {
-        if (r === undefined) {
-          for (r = n.__;r && (!r.__c || !r.__c.__P); )
-            r = r.__;
-          r = r && r.__c;
-        }
-        u.__P = r, B2(e2.push(u));
-      } else
-        C2(u);
-    } catch (n) {
-      t = n;
-    }
-  }), u.__H = undefined, t && a2.__e(t, u.__v));
-};
-var k = typeof requestAnimationFrame == "function";
-function z2(n) {
-  var t, r = function() {
-    clearTimeout(u), k && cancelAnimationFrame(t), setTimeout(n);
-  }, u = setTimeout(r, 35);
-  k && (t = requestAnimationFrame(r));
-}
-function B2(n) {
-  n != 1 && i2 == a2.requestAnimationFrame || ((i2 = a2.requestAnimationFrame) || z2)(g2);
-}
-function C2(n) {
-  var t = r2, u = n.__c;
-  typeof u == "function" && (n.__c = undefined, u()), r2 = t;
-}
-function D2(n) {
-  var t = r2;
-  n.__c = n.__(), r2 = t;
-}
-function G2(n, t) {
-  return typeof t == "function" ? t(n) : t;
-}
-// node_modules/preact/jsx-runtime/dist/jsxRuntime.mjs
-var f3 = Symbol.for("pv");
-var o3 = 0;
-function a3(t, e, n2, u, a, i) {
-  e || (e = {});
-  var c, l, p = e;
-  if ("ref" in p && typeof t != "function")
-    for (l in p = {}, e)
-      l == "ref" ? c = e[l] : p[l] = e[l];
-  var s = { type: t, props: p, key: n2, ref: c, __k: null, __: null, __b: 0, __e: null, __c: null, constructor: f3, __v: --o3, __i: -1, __u: 0 };
-  return (a || i) && (s.__source = a, s.__self = i), n.vnode && n.vnode(s), s;
+function Composer() {
+  const controller = useController();
+  const state = useAppState();
+  const [text, setText] = d2("");
+  const area = T2(null);
+  const textRef = T2(text);
+  textRef.current = text;
+  const busy = !!state.busy;
+  const wasBusy = T2(false);
+  A2(() => {
+    controller.setDraftReader(() => textRef.current);
+    return () => controller.setDraftReader(() => "");
+  }, [controller]);
+  A2(() => {
+    const el = area.current;
+    if (!el)
+      return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`;
+  }, [text]);
+  A2(() => {
+    if (wasBusy.current && !busy)
+      area.current?.focus();
+    wasBusy.current = busy;
+  }, [busy]);
+  const submit = () => {
+    const value = text.trim();
+    if (!value || busy)
+      return;
+    setText("");
+    controller.send(value);
+  };
+  const onKeyDown = (event) => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing)
+      return;
+    if (state.isMobile)
+      return;
+    event.preventDefault();
+    submit();
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-composer",
+    children: [
+      /* @__PURE__ */ a2("textarea", {
+        ref: area,
+        class: "lcp-input lcp-composer-input",
+        rows: 1,
+        placeholder: state.isMobile ? "Ask Copilot..." : "Ask Copilot... (Enter to send, Shift+Enter for a new line)",
+        value: text,
+        disabled: busy,
+        onInput: (e) => setText(e.target.value),
+        onKeyDown
+      }, undefined, false, undefined, this),
+      busy ? /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: "lcp-send lcp-stop",
+        title: "Stop generating",
+        onClick: () => controller.stop(),
+        children: /* @__PURE__ */ a2(Icon, {
+          name: "stop",
+          size: 16
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this) : /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: "lcp-send",
+        title: "Send",
+        disabled: !text.trim(),
+        onClick: submit,
+        children: /* @__PURE__ */ a2(Icon, {
+          name: "send",
+          size: 16
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
 }
 
-// src/frontend/spike-panel.tsx
-function SpikePanel({ rpc, ctx, onClose, onResize, onResizeEnd, getSize }) {
-  const [log, setLog] = d2([]);
-  const [streamText, setStreamText] = d2("");
-  const [busy, setBusy] = d2(null);
-  const [ghost, setGhost] = d2(false);
-  const add = (line) => setLog((prev) => [...prev.slice(-40), line]);
-  async function run(label, fn) {
-    const started = performance.now();
-    try {
-      const result = await fn();
-      add(`${label}: ${JSON.stringify(result)?.slice(0, 600)} (${Math.round(performance.now() - started)} ms)`);
-    } catch (error) {
-      add(`${label} FAILED: ${error.message}`);
-    }
-  }
-  async function stream() {
-    const controller = new AbortController;
-    setBusy(controller);
-    setStreamText("");
-    await run("stream", () => rpc.call("spike.stream", { prompt: "Count from 1 to 40, one number per line." }, {
-      signal: controller.signal,
-      onChunk: (chunk) => {
-        if (chunk?.type === "token")
-          setStreamText((t) => t + chunk.token);
-      }
-    }));
-    setBusy(null);
-  }
-  function startResize(event) {
-    event.preventDefault();
-    event.stopPropagation();
-    const start = { x: event.clientX, y: event.clientY, ...getSize() };
-    const move = (e) => onResize(start.width + e.clientX - start.x, start.height + e.clientY - start.y);
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      onResizeEnd();
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  }
-  return /* @__PURE__ */ a3("div", {
-    class: `lcp-window${ghost ? " lcp-ghost" : ""}`,
+// src/frontend/components/dialog.tsx
+function DialogHost() {
+  const state = useAppState();
+  return state.dialog ? /* @__PURE__ */ a2(NameDialog, {
+    request: state.dialog
+  }, `${state.dialog.title}|${state.dialog.initial}`, false, undefined, this) : null;
+}
+function NameDialog({ request }) {
+  const controller = useController();
+  const [value, setValue] = d2(request.initial);
+  const [checked, setChecked] = d2(request.checkbox?.initial ?? false);
+  const input = T2(null);
+  A2(() => {
+    input.current?.focus();
+    input.current?.select();
+  }, []);
+  const ok = () => controller.answerDialog({ value, checked });
+  const cancel = () => controller.answerDialog(null);
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-overlay lcp-dialog-overlay",
+    onMouseDown: (e) => e.target === e.currentTarget && cancel(),
+    children: /* @__PURE__ */ a2("form", {
+      class: "lcp-dialog",
+      onSubmit: (e) => {
+        e.preventDefault();
+        ok();
+      },
+      onKeyDown: (e) => e.key === "Escape" && cancel(),
+      children: [
+        /* @__PURE__ */ a2("h3", {
+          children: request.title
+        }, undefined, false, undefined, this),
+        /* @__PURE__ */ a2("label", {
+          class: "lcp-field-label",
+          for: "lcp-dialog-input",
+          children: request.label
+        }, undefined, false, undefined, this),
+        /* @__PURE__ */ a2("input", {
+          id: "lcp-dialog-input",
+          ref: input,
+          class: "lcp-input",
+          type: "text",
+          value,
+          onInput: (e) => setValue(e.target.value)
+        }, undefined, false, undefined, this),
+        request.checkbox && /* @__PURE__ */ a2(Toggle, {
+          checked,
+          onChange: setChecked,
+          label: request.checkbox.label
+        }, undefined, false, undefined, this),
+        /* @__PURE__ */ a2("div", {
+          class: "lcp-dialog-actions",
+          children: [
+            /* @__PURE__ */ a2("button", {
+              type: "button",
+              class: "lcp-btn lcp-ghostbtn",
+              onClick: cancel,
+              children: "Cancel"
+            }, undefined, false, undefined, this),
+            /* @__PURE__ */ a2("button", {
+              type: "submit",
+              class: "lcp-btn lcp-primary",
+              children: request.okLabel
+            }, undefined, false, undefined, this)
+          ]
+        }, undefined, true, undefined, this)
+      ]
+    }, undefined, true, undefined, this)
+  }, undefined, false, undefined, this);
+}
+function Toast() {
+  const controller = useController();
+  const { toast } = useAppState();
+  if (!toast)
+    return null;
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-toast",
+    role: "status",
     children: [
-      /* @__PURE__ */ a3("div", {
-        class: "lcp-header",
-        "data-drag-handle": true,
+      /* @__PURE__ */ a2("span", {
+        children: toast.text
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: "lcp-iconbtn lcp-small",
+        title: "Dismiss",
+        onClick: () => controller.dismissToast(),
+        children: /* @__PURE__ */ a2(Icon, {
+          name: "x",
+          size: 12
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this)
+    ]
+  }, toast.id, true, undefined, this);
+}
+
+// src/frontend/components/session-dropdown.tsx
+var stopDrag = (event) => event.stopPropagation();
+function SessionDropdown() {
+  const controller = useController();
+  const state = useAppState();
+  const [open, setOpen] = d2(false);
+  const wrap = T2(null);
+  const sessions = state.bucket?.sessions ?? [];
+  const active = sessions.find((s) => s.id === state.bucket?.activeSessionId) ?? null;
+  A2(() => {
+    if (!open)
+      return;
+    const onDown = (event) => {
+      if (!wrap.current?.contains(event.target))
+        setOpen(false);
+    };
+    const onKey = (event) => event.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const run = (action) => () => {
+    setOpen(false);
+    action();
+  };
+  const toggle = () => {
+    if (!open && state.busy)
+      return controller.env.toast("Please wait for the generation to finish.");
+    setOpen(!open);
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-sess",
+    ref: wrap,
+    children: [
+      /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: `lcp-sess-trigger${open ? " lcp-open" : ""}`,
+        onClick: toggle,
+        disabled: !state.bucket,
+        title: "Sessions",
         children: [
-          /* @__PURE__ */ a3("span", {
-            class: "lcp-title",
-            children: "Copilot (phase 0 test)"
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-sess-name",
+            children: active ? active.name : state.chatLoading ? "Loading..." : "No session"
           }, undefined, false, undefined, this),
-          /* @__PURE__ */ a3("button", {
-            class: "lcp-btn",
-            onClick: () => setGhost((g) => !g),
-            children: "Ghost"
+          active?.isTemporary && /* @__PURE__ */ a2("span", {
+            class: "lcp-badge",
+            children: "tmp"
           }, undefined, false, undefined, this),
-          /* @__PURE__ */ a3("button", {
-            class: "lcp-btn",
-            onClick: onClose,
-            children: "✕"
+          /* @__PURE__ */ a2(Icon, {
+            name: "chevronDown",
+            size: 14
           }, undefined, false, undefined, this)
         ]
       }, undefined, true, undefined, this),
-      /* @__PURE__ */ a3("div", {
-        class: "lcp-body",
+      open && /* @__PURE__ */ a2("div", {
+        class: "lcp-sess-panel",
+        onPointerDown: stopDrag,
+        onMouseDown: stopDrag,
+        onTouchStart: stopDrag,
         children: [
-          /* @__PURE__ */ a3("div", {
-            class: "lcp-row",
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-sess-list",
             children: [
-              /* @__PURE__ */ a3("button", {
-                class: "lcp-btn",
-                onClick: () => run("ping", () => rpc.call("ping")),
-                children: "Ping"
+              sessions.length === 0 && /* @__PURE__ */ a2("div", {
+                class: "lcp-sess-empty",
+                children: "No sessions yet"
               }, undefined, false, undefined, this),
-              /* @__PURE__ */ a3("button", {
-                class: "lcp-btn",
-                onClick: () => run("host", () => rpc.call("spike.host")),
-                children: "Host"
+              sessions.map((session) => /* @__PURE__ */ a2(SessionRow, {
+                session,
+                active: session.id === active?.id,
+                onSelect: run(() => controller.selectSession(session.id)),
+                onToggleTemporary: () => void controller.setTemporary(session.id, !session.isTemporary)
+              }, session.id, false, undefined, this))
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-sess-actions",
+            children: [
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                class: "lcp-linkbtn",
+                onClick: run(() => controller.createSession()),
+                children: [
+                  /* @__PURE__ */ a2(Icon, {
+                    name: "plus",
+                    size: 14
+                  }, undefined, false, undefined, this),
+                  " New"
+                ]
+              }, undefined, true, undefined, this),
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                class: "lcp-linkbtn",
+                disabled: !active,
+                onClick: run(() => active && controller.renameSession(active.id)),
+                children: [
+                  /* @__PURE__ */ a2(Icon, {
+                    name: "pencil",
+                    size: 14
+                  }, undefined, false, undefined, this),
+                  " Rename"
+                ]
+              }, undefined, true, undefined, this),
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                class: "lcp-linkbtn",
+                disabled: !active,
+                onClick: run(() => active && controller.exportSession(active.id)),
+                children: [
+                  /* @__PURE__ */ a2(Icon, {
+                    name: "download",
+                    size: 14
+                  }, undefined, false, undefined, this),
+                  " Export"
+                ]
+              }, undefined, true, undefined, this),
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                class: "lcp-linkbtn",
+                onClick: run(() => controller.importSession()),
+                children: [
+                  /* @__PURE__ */ a2(Icon, {
+                    name: "upload",
+                    size: 14
+                  }, undefined, false, undefined, this),
+                  " Import"
+                ]
+              }, undefined, true, undefined, this),
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                class: "lcp-linkbtn lcp-danger",
+                disabled: !active,
+                onClick: run(() => active && controller.deleteSession(active.id)),
+                children: [
+                  /* @__PURE__ */ a2(Icon, {
+                    name: "trash",
+                    size: 14
+                  }, undefined, false, undefined, this),
+                  " Delete"
+                ]
+              }, undefined, true, undefined, this)
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function SessionRow(props) {
+  const { session, active } = props;
+  return /* @__PURE__ */ a2("div", {
+    class: `lcp-sess-row${active ? " lcp-active" : ""}`,
+    children: [
+      /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: "lcp-sess-main",
+        onClick: props.onSelect,
+        children: [
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-sess-dot"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-sess-rowname",
+            children: session.name
+          }, undefined, false, undefined, this),
+          session.isTemporary && /* @__PURE__ */ a2("span", {
+            class: "lcp-badge",
+            children: "tmp"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-sess-count",
+            children: session.messages.length
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      active && /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: `lcp-iconbtn lcp-small${session.isTemporary ? " lcp-active" : ""}`,
+        title: session.isTemporary ? "Temporary: deleted when you switch away. Click to keep it." : "Make temporary (auto-delete when switching)",
+        onClick: props.onToggleTemporary,
+        children: /* @__PURE__ */ a2(Icon, {
+          name: "clock",
+          size: 14
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/header.tsx
+function Header(props) {
+  const controller = useController();
+  const state = useAppState();
+  const bucket = state.bucket;
+  const session = bucket?.sessions.find((s) => s.id === bucket.activeSessionId) ?? null;
+  const overrides = overrideCount(session?.overrides, state.settings);
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-header",
+    "data-drag-handle": true,
+    children: [
+      /* @__PURE__ */ a2("span", {
+        class: "lcp-logo",
+        "aria-hidden": "true",
+        children: /* @__PURE__ */ a2(Icon, {
+          name: "bot",
+          size: 18
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(SessionDropdown, {}, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("span", {
+        class: "lcp-spacer"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(IconButton, {
+        icon: "ghost",
+        title: state.ghost ? "Ghost mode on (click to turn off)" : "Ghost mode: see-through and click-through",
+        active: state.ghost,
+        onClick: props.onToggleGhost
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(IconButton, {
+        icon: "sliders",
+        title: overrides ? `Settings (${overrides} session override${overrides === 1 ? "" : "s"} active)` : "Settings",
+        active: state.settingsOpen,
+        dot: overrides > 0,
+        onClick: () => controller.setUi({ settingsOpen: !state.settingsOpen })
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(IconButton, {
+        icon: "x",
+        title: "Close",
+        onClick: props.onClose
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/lib/memo.ts
+function memo(Inner) {
+  class Memo extends x {
+    shouldComponentUpdate(next) {
+      const a = this.props;
+      const b = next;
+      const keys = Object.keys(b);
+      if (keys.length !== Object.keys(a).length)
+        return true;
+      return keys.some((key) => !Object.is(a[key], b[key]));
+    }
+    render() {
+      return k(Inner, this.props);
+    }
+  }
+  return Memo;
+}
+
+// node_modules/dompurify/dist/purify.es.mjs
+/*! @license DOMPurify 3.5.0 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.5.0/LICENSE */
+function _OverloadYield(e, d) {
+  this.v = e, this.k = d;
+}
+function _arrayLikeToArray(r, a) {
+  (a == null || a > r.length) && (a = r.length);
+  for (var e = 0, n = Array(a);e < a; e++)
+    n[e] = r[e];
+  return n;
+}
+function _arrayWithHoles(r) {
+  if (Array.isArray(r))
+    return r;
+}
+function _iterableToArrayLimit(r, l) {
+  var t = r == null ? null : typeof Symbol != "undefined" && r[Symbol.iterator] || r["@@iterator"];
+  if (t != null) {
+    var e, n, i, u, a = [], f = true, o = false;
+    try {
+      if (i = (t = t.call(r)).next, l === 0) {
+        if (Object(t) !== t)
+          return;
+        f = false;
+      } else
+        for (;!(f = (e = i.call(t)).done) && (a.push(e.value), a.length !== l); f = true)
+          ;
+    } catch (r) {
+      o = true, n = r;
+    } finally {
+      try {
+        if (!f && t.return != null && (u = t.return(), Object(u) !== u))
+          return;
+      } finally {
+        if (o)
+          throw n;
+      }
+    }
+    return a;
+  }
+}
+function _nonIterableRest() {
+  throw new TypeError(`Invalid attempt to destructure non-iterable instance.
+In order to be iterable, non-array objects must have a [Symbol.iterator]() method.`);
+}
+/*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE */
+function _slicedToArray(r, e) {
+  return _arrayWithHoles(r) || _iterableToArrayLimit(r, e) || _unsupportedIterableToArray(r, e) || _nonIterableRest();
+}
+function _unsupportedIterableToArray(r, a) {
+  if (r) {
+    if (typeof r == "string")
+      return _arrayLikeToArray(r, a);
+    var t = {}.toString.call(r).slice(8, -1);
+    return t === "Object" && r.constructor && (t = r.constructor.name), t === "Map" || t === "Set" ? Array.from(r) : t === "Arguments" || /^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(t) ? _arrayLikeToArray(r, a) : undefined;
+  }
+}
+function AsyncGenerator(e) {
+  var t, n;
+  function resume(t, n) {
+    try {
+      var r = e[t](n), o = r.value, u = o instanceof _OverloadYield;
+      Promise.resolve(u ? o.v : o).then(function(n) {
+        if (u) {
+          var i = t === "return" && o.k ? t : "next";
+          if (!o.k || n.done)
+            return resume(i, n);
+          n = e[i](n).value;
+        }
+        settle(!!r.done, n);
+      }, function(e) {
+        resume("throw", e);
+      });
+    } catch (e) {
+      settle(2, e);
+    }
+  }
+  function settle(e, r) {
+    e === 2 ? t.reject(r) : t.resolve({
+      value: r,
+      done: e
+    }), (t = t.next) ? resume(t.key, t.arg) : n = null;
+  }
+  this._invoke = function(e, r) {
+    return new Promise(function(o, u) {
+      var i = {
+        key: e,
+        arg: r,
+        resolve: o,
+        reject: u,
+        next: null
+      };
+      n ? n = n.next = i : (t = n = i, resume(e, r));
+    });
+  }, typeof e.return != "function" && (this.return = undefined);
+}
+AsyncGenerator.prototype[typeof Symbol == "function" && Symbol.asyncIterator || "@@asyncIterator"] = function() {
+  return this;
+}, AsyncGenerator.prototype.next = function(e) {
+  return this._invoke("next", e);
+}, AsyncGenerator.prototype.throw = function(e) {
+  return this._invoke("throw", e);
+}, AsyncGenerator.prototype.return = function(e) {
+  return this._invoke("return", e);
+};
+var entries = Object.entries;
+var objectKeys = Object.keys;
+var setPrototypeOf = Object.setPrototypeOf;
+var isFrozen = Object.isFrozen;
+var getPrototypeOf = Object.getPrototypeOf;
+var getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
+var freeze = Object.freeze;
+var seal = Object.seal;
+var create = Object.create;
+var _ref = typeof Reflect !== "undefined" && Reflect;
+var apply = _ref.apply;
+var construct = _ref.construct;
+if (!freeze)
+  freeze = function freeze(x) {
+    return x;
+  };
+if (!seal)
+  seal = function seal(x) {
+    return x;
+  };
+if (!apply)
+  apply = function apply(func, thisArg) {
+    for (var _len = arguments.length, args = new Array(_len > 2 ? _len - 2 : 0), _key = 2;_key < _len; _key++)
+      args[_key - 2] = arguments[_key];
+    return func.apply(thisArg, args);
+  };
+if (!construct)
+  construct = function construct(Func) {
+    for (var _len2 = arguments.length, args = new Array(_len2 > 1 ? _len2 - 1 : 0), _key2 = 1;_key2 < _len2; _key2++)
+      args[_key2 - 1] = arguments[_key2];
+    return new Func(...args);
+  };
+var arrayForEach = unapply(Array.prototype.forEach);
+var arrayLastIndexOf = unapply(Array.prototype.lastIndexOf);
+var arrayPop = unapply(Array.prototype.pop);
+var arrayPush = unapply(Array.prototype.push);
+var arraySlice = unapply(Array.prototype.slice);
+var arraySplice = unapply(Array.prototype.splice);
+var arrayIsArray = Array.isArray;
+var setCreate = unconstruct(Set);
+var setAdd = unapply(Set.prototype.add);
+var setHas = unapply(Set.prototype.has);
+var setDelete = unapply(Set.prototype.delete);
+var mapCreate = unconstruct(Map);
+var mapGet = unapply(Map.prototype.get);
+var mapSet = unapply(Map.prototype.set);
+var stringToLowerCase = unapply(String.prototype.toLowerCase);
+var stringToString = unapply(String.prototype.toString);
+var stringMatch = unapply(String.prototype.match);
+var stringReplace = unapply(String.prototype.replace);
+var stringIndexOf = unapply(String.prototype.indexOf);
+var stringTrim = unapply(String.prototype.trim);
+var numberToString = unapply(Number.prototype.toString);
+var booleanToString = unapply(Boolean.prototype.toString);
+var bigintToString = typeof BigInt === "undefined" ? null : unapply(BigInt.prototype.toString);
+var symbolToString = typeof Symbol === "undefined" ? null : unapply(Symbol.prototype.toString);
+var objectHasOwnProperty = unapply(Object.prototype.hasOwnProperty);
+var objectToString = unapply(Object.prototype.toString);
+var regExpTestRaw = RegExp.prototype.test;
+var regExpTest = function regExpTest(regExp, value) {
+  if (regExp instanceof RegExp)
+    regExp.lastIndex = 0;
+  return apply(regExpTestRaw, regExp, [value]);
+};
+var typeErrorCreate = unconstruct(TypeError);
+function unapply(func) {
+  return function(thisArg) {
+    for (var _len3 = arguments.length, args = new Array(_len3 > 1 ? _len3 - 1 : 0), _key3 = 1;_key3 < _len3; _key3++)
+      args[_key3 - 1] = arguments[_key3];
+    return apply(func, thisArg, args);
+  };
+}
+function unconstruct(Func) {
+  return function() {
+    for (var _len4 = arguments.length, args = new Array(_len4), _key4 = 0;_key4 < _len4; _key4++)
+      args[_key4] = arguments[_key4];
+    return construct(Func, args);
+  };
+}
+function addToSet(set, array) {
+  let transformCaseFunc = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : stringToLowerCase;
+  if (setPrototypeOf)
+    setPrototypeOf(set, null);
+  if (!arrayIsArray(array))
+    return set;
+  let l = array.length;
+  while (l--) {
+    let element = array[l];
+    if (typeof element === "string") {
+      const lcElement = transformCaseFunc(element);
+      if (lcElement !== element) {
+        if (!isFrozen(array))
+          array[l] = lcElement;
+        element = lcElement;
+      }
+    }
+    set[element] = true;
+  }
+  return set;
+}
+function cleanArray(array) {
+  for (let index = 0;index < array.length; index++)
+    if (!objectHasOwnProperty(array, index))
+      array[index] = null;
+  return array;
+}
+function clone(object) {
+  const newObject = create(null);
+  for (const _ref2 of entries(object)) {
+    var _ref3 = _slicedToArray(_ref2, 2);
+    const property = _ref3[0];
+    const value = _ref3[1];
+    if (objectHasOwnProperty(object, property)) {
+      if (arrayIsArray(value))
+        newObject[property] = cleanArray(value);
+      else if (value && typeof value === "object" && value.constructor === Object)
+        newObject[property] = clone(value);
+      else
+        newObject[property] = value;
+    }
+  }
+  return newObject;
+}
+function cloneSet(set) {
+  const newSet = create(null);
+  const keys = objectKeys(set);
+  let l = keys.length;
+  while (l--)
+    newSet[keys[l]] = set[keys[l]];
+  return newSet;
+}
+function stringifyValue(value) {
+  switch (typeof value) {
+    case "string":
+      return value;
+    case "number":
+      return numberToString(value);
+    case "boolean":
+      return booleanToString(value);
+    case "bigint":
+      return bigintToString ? bigintToString(value) : "0";
+    case "symbol":
+      return symbolToString ? symbolToString(value) : "Symbol()";
+    case "undefined":
+      return objectToString(value);
+    case "function":
+    case "object": {
+      if (value === null)
+        return objectToString(value);
+      const valueAsRecord = value;
+      const valueToString = lookupGetter(valueAsRecord, "toString");
+      if (typeof valueToString === "function") {
+        const stringified = valueToString(valueAsRecord);
+        return typeof stringified === "string" ? stringified : objectToString(stringified);
+      }
+      return objectToString(value);
+    }
+    default:
+      return objectToString(value);
+  }
+}
+function lookupGetter(object, prop) {
+  while (object !== null) {
+    const desc = getOwnPropertyDescriptor(object, prop);
+    if (desc) {
+      if (desc.get)
+        return unapply(desc.get);
+      if (typeof desc.value === "function")
+        return unapply(desc.value);
+    }
+    object = getPrototypeOf(object);
+  }
+  function fallbackValue() {
+    return null;
+  }
+  return fallbackValue;
+}
+function lookupAccessor(object, prop) {
+  while (object !== null) {
+    const desc = getOwnPropertyDescriptor(object, prop);
+    if (desc)
+      return desc.get ? unapply(desc.get) : null;
+    object = getPrototypeOf(object);
+  }
+  return null;
+}
+function isRegex(value) {
+  if (!value)
+    return false;
+  try {
+    regExpTest(value, "");
+    return true;
+  } catch (_unused) {
+    return false;
+  }
+}
+var html$1 = freeze([
+  "a",
+  "abbr",
+  "acronym",
+  "address",
+  "area",
+  "article",
+  "aside",
+  "audio",
+  "b",
+  "bdi",
+  "bdo",
+  "big",
+  "blink",
+  "blockquote",
+  "body",
+  "br",
+  "button",
+  "canvas",
+  "caption",
+  "center",
+  "cite",
+  "code",
+  "col",
+  "colgroup",
+  "content",
+  "data",
+  "datalist",
+  "dd",
+  "decorator",
+  "del",
+  "details",
+  "dfn",
+  "dialog",
+  "dir",
+  "div",
+  "dl",
+  "dt",
+  "element",
+  "em",
+  "fieldset",
+  "figcaption",
+  "figure",
+  "font",
+  "footer",
+  "form",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "head",
+  "header",
+  "hgroup",
+  "hr",
+  "html",
+  "i",
+  "img",
+  "input",
+  "ins",
+  "kbd",
+  "label",
+  "legend",
+  "li",
+  "main",
+  "map",
+  "mark",
+  "marquee",
+  "menu",
+  "menuitem",
+  "meter",
+  "nav",
+  "nobr",
+  "ol",
+  "optgroup",
+  "option",
+  "output",
+  "p",
+  "picture",
+  "pre",
+  "progress",
+  "q",
+  "rp",
+  "rt",
+  "ruby",
+  "s",
+  "samp",
+  "search",
+  "section",
+  "select",
+  "shadow",
+  "slot",
+  "small",
+  "source",
+  "spacer",
+  "span",
+  "strike",
+  "strong",
+  "style",
+  "sub",
+  "summary",
+  "sup",
+  "table",
+  "tbody",
+  "td",
+  "template",
+  "textarea",
+  "tfoot",
+  "th",
+  "thead",
+  "time",
+  "tr",
+  "track",
+  "tt",
+  "u",
+  "ul",
+  "var",
+  "video",
+  "wbr"
+]);
+var svg$1 = freeze([
+  "svg",
+  "a",
+  "altglyph",
+  "altglyphdef",
+  "altglyphitem",
+  "animatecolor",
+  "animatemotion",
+  "animatetransform",
+  "circle",
+  "clippath",
+  "defs",
+  "desc",
+  "ellipse",
+  "filter",
+  "font",
+  "g",
+  "glyph",
+  "glyphref",
+  "hkern",
+  "image",
+  "line",
+  "lineargradient",
+  "marker",
+  "mask",
+  "metadata",
+  "mpath",
+  "path",
+  "pattern",
+  "polygon",
+  "polyline",
+  "radialgradient",
+  "rect",
+  "stop",
+  "style",
+  "switch",
+  "symbol",
+  "text",
+  "textpath",
+  "title",
+  "tref",
+  "tspan",
+  "view",
+  "vkern"
+]);
+var svgFilters = freeze([
+  "feBlend",
+  "feColorMatrix",
+  "feComponentTransfer",
+  "feComposite",
+  "feConvolveMatrix",
+  "feDiffuseLighting",
+  "feDisplacementMap",
+  "feDistantLight",
+  "feDropShadow",
+  "feFlood",
+  "feFuncA",
+  "feFuncB",
+  "feFuncG",
+  "feFuncR",
+  "feGaussianBlur",
+  "feImage",
+  "feMerge",
+  "feMergeNode",
+  "feMorphology",
+  "feOffset",
+  "fePointLight",
+  "feSpecularLighting",
+  "feSpotLight",
+  "feTile",
+  "feTurbulence"
+]);
+var svgDisallowed = freeze([
+  "animate",
+  "color-profile",
+  "cursor",
+  "discard",
+  "font-face",
+  "font-face-format",
+  "font-face-name",
+  "font-face-src",
+  "font-face-uri",
+  "foreignobject",
+  "hatch",
+  "hatchpath",
+  "mesh",
+  "meshgradient",
+  "meshpatch",
+  "meshrow",
+  "missing-glyph",
+  "script",
+  "set",
+  "solidcolor",
+  "unknown",
+  "use"
+]);
+var mathMl$1 = freeze([
+  "math",
+  "menclose",
+  "merror",
+  "mfenced",
+  "mfrac",
+  "mglyph",
+  "mi",
+  "mlabeledtr",
+  "mmultiscripts",
+  "mn",
+  "mo",
+  "mover",
+  "mpadded",
+  "mphantom",
+  "mroot",
+  "mrow",
+  "ms",
+  "mspace",
+  "msqrt",
+  "mstyle",
+  "msub",
+  "msup",
+  "msubsup",
+  "mtable",
+  "mtd",
+  "mtext",
+  "mtr",
+  "munder",
+  "munderover",
+  "mprescripts"
+]);
+var mathMlDisallowed = freeze([
+  "maction",
+  "maligngroup",
+  "malignmark",
+  "mlongdiv",
+  "mscarries",
+  "mscarry",
+  "msgroup",
+  "mstack",
+  "msline",
+  "msrow",
+  "semantics",
+  "annotation",
+  "annotation-xml",
+  "mprescripts",
+  "none"
+]);
+var text = freeze(["#text"]);
+var html = freeze([
+  "accept",
+  "action",
+  "align",
+  "alt",
+  "autocapitalize",
+  "autocomplete",
+  "autopictureinpicture",
+  "autoplay",
+  "background",
+  "bgcolor",
+  "border",
+  "capture",
+  "cellpadding",
+  "cellspacing",
+  "checked",
+  "cite",
+  "class",
+  "clear",
+  "color",
+  "cols",
+  "colspan",
+  "command",
+  "commandfor",
+  "controls",
+  "controlslist",
+  "coords",
+  "crossorigin",
+  "datetime",
+  "decoding",
+  "default",
+  "dir",
+  "disabled",
+  "disablepictureinpicture",
+  "disableremoteplayback",
+  "download",
+  "draggable",
+  "enctype",
+  "enterkeyhint",
+  "exportparts",
+  "face",
+  "for",
+  "headers",
+  "height",
+  "hidden",
+  "high",
+  "href",
+  "hreflang",
+  "id",
+  "inert",
+  "inputmode",
+  "integrity",
+  "ismap",
+  "kind",
+  "label",
+  "lang",
+  "list",
+  "loading",
+  "loop",
+  "low",
+  "max",
+  "maxlength",
+  "media",
+  "method",
+  "min",
+  "minlength",
+  "multiple",
+  "muted",
+  "name",
+  "nonce",
+  "noshade",
+  "novalidate",
+  "nowrap",
+  "open",
+  "optimum",
+  "part",
+  "pattern",
+  "placeholder",
+  "playsinline",
+  "popover",
+  "popovertarget",
+  "popovertargetaction",
+  "poster",
+  "preload",
+  "pubdate",
+  "radiogroup",
+  "readonly",
+  "rel",
+  "required",
+  "rev",
+  "reversed",
+  "role",
+  "rows",
+  "rowspan",
+  "spellcheck",
+  "scope",
+  "selected",
+  "shape",
+  "size",
+  "sizes",
+  "slot",
+  "span",
+  "srclang",
+  "start",
+  "src",
+  "srcset",
+  "step",
+  "style",
+  "summary",
+  "tabindex",
+  "title",
+  "translate",
+  "type",
+  "usemap",
+  "valign",
+  "value",
+  "width",
+  "wrap",
+  "xmlns"
+]);
+var svg = freeze([
+  "accent-height",
+  "accumulate",
+  "additive",
+  "alignment-baseline",
+  "amplitude",
+  "ascent",
+  "attributename",
+  "attributetype",
+  "azimuth",
+  "basefrequency",
+  "baseline-shift",
+  "begin",
+  "bias",
+  "by",
+  "class",
+  "clip",
+  "clippathunits",
+  "clip-path",
+  "clip-rule",
+  "color",
+  "color-interpolation",
+  "color-interpolation-filters",
+  "color-profile",
+  "color-rendering",
+  "cx",
+  "cy",
+  "d",
+  "dx",
+  "dy",
+  "diffuseconstant",
+  "direction",
+  "display",
+  "divisor",
+  "dominant-baseline",
+  "dur",
+  "edgemode",
+  "elevation",
+  "end",
+  "exponent",
+  "fill",
+  "fill-opacity",
+  "fill-rule",
+  "filter",
+  "filterunits",
+  "flood-color",
+  "flood-opacity",
+  "font-family",
+  "font-size",
+  "font-size-adjust",
+  "font-stretch",
+  "font-style",
+  "font-variant",
+  "font-weight",
+  "fx",
+  "fy",
+  "g1",
+  "g2",
+  "glyph-name",
+  "glyphref",
+  "gradientunits",
+  "gradienttransform",
+  "height",
+  "href",
+  "id",
+  "image-rendering",
+  "in",
+  "in2",
+  "intercept",
+  "k",
+  "k1",
+  "k2",
+  "k3",
+  "k4",
+  "kerning",
+  "keypoints",
+  "keysplines",
+  "keytimes",
+  "lang",
+  "lengthadjust",
+  "letter-spacing",
+  "kernelmatrix",
+  "kernelunitlength",
+  "lighting-color",
+  "local",
+  "marker-end",
+  "marker-mid",
+  "marker-start",
+  "markerheight",
+  "markerunits",
+  "markerwidth",
+  "maskcontentunits",
+  "maskunits",
+  "max",
+  "mask",
+  "mask-type",
+  "media",
+  "method",
+  "mode",
+  "min",
+  "name",
+  "numoctaves",
+  "offset",
+  "operator",
+  "opacity",
+  "order",
+  "orient",
+  "orientation",
+  "origin",
+  "overflow",
+  "paint-order",
+  "path",
+  "pathlength",
+  "patterncontentunits",
+  "patterntransform",
+  "patternunits",
+  "pointer-events",
+  "points",
+  "preservealpha",
+  "preserveaspectratio",
+  "primitiveunits",
+  "r",
+  "rx",
+  "ry",
+  "radius",
+  "refx",
+  "refy",
+  "repeatcount",
+  "repeatdur",
+  "restart",
+  "result",
+  "rotate",
+  "scale",
+  "seed",
+  "shape-rendering",
+  "slope",
+  "specularconstant",
+  "specularexponent",
+  "spreadmethod",
+  "startoffset",
+  "stddeviation",
+  "stitchtiles",
+  "stop-color",
+  "stop-opacity",
+  "stroke-dasharray",
+  "stroke-dashoffset",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-miterlimit",
+  "stroke-opacity",
+  "stroke",
+  "stroke-width",
+  "style",
+  "surfacescale",
+  "systemlanguage",
+  "tabindex",
+  "tablevalues",
+  "targetx",
+  "targety",
+  "transform",
+  "transform-origin",
+  "text-anchor",
+  "text-decoration",
+  "text-orientation",
+  "text-rendering",
+  "textlength",
+  "type",
+  "u1",
+  "u2",
+  "unicode",
+  "values",
+  "vector-effect",
+  "viewbox",
+  "visibility",
+  "version",
+  "vert-adv-y",
+  "vert-origin-x",
+  "vert-origin-y",
+  "width",
+  "word-spacing",
+  "wrap",
+  "writing-mode",
+  "xchannelselector",
+  "ychannelselector",
+  "x",
+  "x1",
+  "x2",
+  "xmlns",
+  "y",
+  "y1",
+  "y2",
+  "z",
+  "zoomandpan"
+]);
+var mathMl = freeze([
+  "accent",
+  "accentunder",
+  "align",
+  "bevelled",
+  "close",
+  "columnalign",
+  "columnlines",
+  "columnspacing",
+  "columnspan",
+  "denomalign",
+  "depth",
+  "dir",
+  "display",
+  "displaystyle",
+  "encoding",
+  "fence",
+  "frame",
+  "height",
+  "href",
+  "id",
+  "largeop",
+  "length",
+  "linethickness",
+  "lquote",
+  "lspace",
+  "mathbackground",
+  "mathcolor",
+  "mathsize",
+  "mathvariant",
+  "maxsize",
+  "minsize",
+  "movablelimits",
+  "notation",
+  "numalign",
+  "open",
+  "rowalign",
+  "rowlines",
+  "rowspacing",
+  "rowspan",
+  "rspace",
+  "rquote",
+  "scriptlevel",
+  "scriptminsize",
+  "scriptsizemultiplier",
+  "selection",
+  "separator",
+  "separators",
+  "stretchy",
+  "subscriptshift",
+  "supscriptshift",
+  "symmetric",
+  "voffset",
+  "width",
+  "xmlns"
+]);
+var xml = freeze([
+  "xlink:href",
+  "xml:id",
+  "xlink:title",
+  "xml:space",
+  "xmlns:xlink"
+]);
+var MUSTACHE_EXPR = seal(/{{[\w\W]*|^[\w\W]*}}/g);
+var ERB_EXPR = seal(/<%[\w\W]*|^[\w\W]*%>/g);
+var TMPLIT_EXPR = seal(/\${[\w\W]*/g);
+var TMPL_MARKER = seal(/{{|}}|\${|<%|%>/);
+var NON_WHITESPACE = seal(/[^\t\n\f\r ]/);
+var NUL = seal(/\u0000/g);
+var DATA_ATTR = seal(/^data-[\-\w.\u00B7-\uFFFF]+$/);
+var ARIA_ATTR = seal(/^aria-[\-\w]+$/);
+var IS_ALLOWED_URI = seal(/^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i);
+var IS_SCRIPT_OR_DATA = seal(/^(?:\w+script|data):/i);
+var ATTR_WHITESPACE = seal(/[\u0000-\u0020\u00A0\u1680\u180E\u2000-\u2029\u205F\u3000]/g);
+var DOCTYPE_NAME = seal(/^html$/i);
+var CUSTOM_ELEMENT = seal(/^[a-z][.\w]*(-[.\w]+)+$/i);
+var ELEMENT_MARKUP_PROBE = seal(/<[/\w!]/g);
+var COMMENT_MARKUP_PROBE = seal(/<[/\w]/g);
+var COMMENT_UNSAFE = seal(/<[/\w]|^-?>|--!?>|<!-$/g);
+var FALLBACK_TAG_CLOSE = seal(/<\/no(script|embed|frames)/i);
+var SELF_CLOSING_TAG = seal(/\/>/i);
+var ATTR_VALUE_BREAKOUT = seal(/((--!?|])>)|<\/(style|script|title|xmp|textarea|noscript|iframe|noembed|noframes)/i);
+var LEADING_WHITESPACE = seal(/^[\r\n\t ]+/);
+var NODE_TYPE = {
+  element: 1,
+  text: 3,
+  processingInstruction: 7,
+  comment: 8,
+  document: 9,
+  documentFragment: 11
+};
+var LITERAL_TEXT_ELEMENTS = freeze(addToSet({}, [
+  "style",
+  "script",
+  "xmp",
+  "iframe",
+  "noembed",
+  "noframes",
+  "plaintext",
+  "noscript"
+]));
+var ESCAPABLE_TEXT_ELEMENTS = freeze(addToSet({}, ["textarea", "title"]));
+var VOID_ELEMENTS = freeze(addToSet({}, [
+  "area",
+  "base",
+  "basefont",
+  "bgsound",
+  "br",
+  "col",
+  "embed",
+  "frame",
+  "hr",
+  "img",
+  "input",
+  "keygen",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr"
+]));
+var getGlobal = function getGlobal() {
+  return typeof window === "undefined" ? null : window;
+};
+var _createTrustedTypesPolicy = function _createTrustedTypesPolicy(trustedTypes, purifyHostElement) {
+  if (typeof trustedTypes !== "object" || typeof trustedTypes.createPolicy !== "function")
+    return null;
+  let suffix = null;
+  const ATTR_NAME = "data-tt-policy-suffix";
+  if (purifyHostElement && purifyHostElement.hasAttribute(ATTR_NAME))
+    suffix = purifyHostElement.getAttribute(ATTR_NAME);
+  const policyName = "dompurify" + (suffix ? "#" + suffix : "");
+  try {
+    return trustedTypes.createPolicy(policyName, {
+      createHTML(html) {
+        return html;
+      },
+      createScriptURL(scriptUrl) {
+        return scriptUrl;
+      }
+    });
+  } catch (_) {
+    console.warn("TrustedTypes policy " + policyName + " could not be created.");
+    return null;
+  }
+};
+var _createHooksMap = function _createHooksMap() {
+  return {
+    afterSanitizeAttributes: [],
+    afterSanitizeElements: [],
+    afterSanitizeShadowDOM: [],
+    beforeSanitizeAttributes: [],
+    beforeSanitizeElements: [],
+    beforeSanitizeShadowDOM: [],
+    uponSanitizeAttribute: [],
+    uponSanitizeElement: [],
+    uponSanitizeShadowNode: []
+  };
+};
+var _resolveSetOption = function _resolveSetOption(cfg, key, fallback, options) {
+  return objectHasOwnProperty(cfg, key) && arrayIsArray(cfg[key]) ? addToSet(options.base ? cloneSet(options.base) : {}, cfg[key], options.transform) : fallback;
+};
+var _resolveObjectOption = function _resolveObjectOption(cfg, key, fallback) {
+  const value = objectHasOwnProperty(cfg, key) ? cfg[key] : undefined;
+  return value && typeof value === "object" ? clone(value) : fallback;
+};
+function createDOMPurify() {
+  let window2 = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : getGlobal();
+  const DOMPurify = (root) => createDOMPurify(root);
+  DOMPurify.version = "3.5.0";
+  DOMPurify.removed = [];
+  if (!window2 || !window2.document || window2.document.nodeType !== NODE_TYPE.document || !window2.Element) {
+    DOMPurify.isSupported = false;
+    return DOMPurify;
+  }
+  let document2 = window2.document;
+  const originalDocument = document2;
+  const currentScript = originalDocument.currentScript;
+  const { HTMLTemplateElement, Node, Element, NodeFilter, DOMParser, trustedTypes } = window2;
+  const ElementPrototype = Element.prototype;
+  const cloneNode = lookupGetter(ElementPrototype, "cloneNode");
+  const remove = lookupGetter(ElementPrototype, "remove");
+  const removeChild = lookupGetter(ElementPrototype, "removeChild");
+  const removeAttributeNode = lookupGetter(ElementPrototype, "removeAttributeNode");
+  const getNextSibling = lookupGetter(ElementPrototype, "nextSibling");
+  const getChildNodes = lookupGetter(ElementPrototype, "childNodes");
+  const getParentNode = lookupGetter(ElementPrototype, "parentNode");
+  const getShadowRoot = lookupGetter(ElementPrototype, "shadowRoot");
+  const getAttributes = lookupGetter(ElementPrototype, "attributes");
+  const getNodeType = Node && Node.prototype ? lookupGetter(Node.prototype, "nodeType") : null;
+  const getNodeName = Node && Node.prototype ? lookupGetter(Node.prototype, "nodeName") : null;
+  const getOwnerDocument = Node && Node.prototype ? lookupGetter(Node.prototype, "ownerDocument") : null;
+  const _readNodeType = function _readNodeType(node) {
+    return getNodeType ? getNodeType(node) : node.nodeType;
+  };
+  const _readNodeName = function _readNodeName(node) {
+    return getNodeName ? getNodeName(node) : node.nodeName;
+  };
+  const getNamespaceURI = lookupAccessor(ElementPrototype, "namespaceURI");
+  const _readNamespaceURI = function _readNamespaceURI(element) {
+    return getNamespaceURI ? getNamespaceURI(element) : element.namespaceURI;
+  };
+  const _readAttributes = function _readAttributes(node) {
+    return _readNodeType(node) === NODE_TYPE.element ? getAttributes(node) : null;
+  };
+  if (typeof HTMLTemplateElement === "function") {
+    const template = document2.createElement("template");
+    if (template.content && template.content.ownerDocument)
+      document2 = template.content.ownerDocument;
+  }
+  let trustedTypesPolicy;
+  let emptyHTML = "";
+  let defaultTrustedTypesPolicy;
+  let defaultTrustedTypesPolicyResolved = false;
+  let IN_TRUSTED_TYPES_POLICY = 0;
+  const _assertNotInTrustedTypesPolicy = function _assertNotInTrustedTypesPolicy() {
+    if (IN_TRUSTED_TYPES_POLICY > 0)
+      throw typeErrorCreate('A configured TRUSTED_TYPES_POLICY callback (createHTML or createScriptURL) must not call DOMPurify.sanitize, as that causes infinite recursion. Do not pass a policy whose callbacks wrap DOMPurify as TRUSTED_TYPES_POLICY; see the "DOMPurify and Trusted Types" section of the README.');
+  };
+  const _createTrustedHTML = function _createTrustedHTML(html) {
+    _assertNotInTrustedTypesPolicy();
+    IN_TRUSTED_TYPES_POLICY++;
+    try {
+      return trustedTypesPolicy.createHTML(html);
+    } finally {
+      IN_TRUSTED_TYPES_POLICY--;
+    }
+  };
+  const _signOutput = function _signOutput(html) {
+    return trustedTypesPolicy && RETURN_TRUSTED_TYPE ? _createTrustedHTML(html) : html;
+  };
+  const _createTrustedScriptURL = function _createTrustedScriptURL(scriptUrl) {
+    _assertNotInTrustedTypesPolicy();
+    IN_TRUSTED_TYPES_POLICY++;
+    try {
+      return trustedTypesPolicy.createScriptURL(scriptUrl);
+    } finally {
+      IN_TRUSTED_TYPES_POLICY--;
+    }
+  };
+  const _getDefaultTrustedTypesPolicy = function _getDefaultTrustedTypesPolicy() {
+    if (!defaultTrustedTypesPolicyResolved) {
+      defaultTrustedTypesPolicy = _createTrustedTypesPolicy(trustedTypes, currentScript);
+      defaultTrustedTypesPolicyResolved = true;
+    }
+    return defaultTrustedTypesPolicy;
+  };
+  const _document = document2, { implementation, createNodeIterator, createDocumentFragment, getElementsByTagName } = _document;
+  const importNode = originalDocument.importNode;
+  let hooks = _createHooksMap();
+  DOMPurify.isSupported = typeof entries === "function" && typeof getParentNode === "function" && implementation && implementation.createHTMLDocument !== undefined;
+  const MUSTACHE_EXPR$1 = MUSTACHE_EXPR, ERB_EXPR$1 = ERB_EXPR, TMPLIT_EXPR$1 = TMPLIT_EXPR, DATA_ATTR$1 = DATA_ATTR, ARIA_ATTR$1 = ARIA_ATTR, IS_SCRIPT_OR_DATA$1 = IS_SCRIPT_OR_DATA, ATTR_WHITESPACE$1 = ATTR_WHITESPACE, CUSTOM_ELEMENT$1 = CUSTOM_ELEMENT;
+  let IS_ALLOWED_URI$1 = IS_ALLOWED_URI;
+  let ALLOWED_TAGS = null;
+  const DEFAULT_ALLOWED_TAGS = addToSet({}, [
+    ...html$1,
+    ...svg$1,
+    ...svgFilters,
+    ...mathMl$1,
+    ...text
+  ]);
+  let ALLOWED_ATTR = null;
+  const DEFAULT_ALLOWED_ATTR = addToSet({}, [
+    ...html,
+    ...svg,
+    ...mathMl,
+    ...xml
+  ]);
+  let CUSTOM_ELEMENT_HANDLING = null;
+  let FORBID_TAGS = null;
+  let FORBID_ATTR = null;
+  const EXTRA_ELEMENT_HANDLING = Object.seal(create(null, {
+    tagCheck: {
+      writable: true,
+      configurable: false,
+      enumerable: true,
+      value: null
+    },
+    attributeCheck: {
+      writable: true,
+      configurable: false,
+      enumerable: true,
+      value: null
+    }
+  }));
+  let ALLOW_ARIA_ATTR = true;
+  let ALLOW_DATA_ATTR = true;
+  let ALLOW_UNKNOWN_PROTOCOLS = false;
+  let ALLOW_SELF_CLOSE_IN_ATTR = true;
+  let SAFE_FOR_TEMPLATES = false;
+  let SAFE_FOR_XML = true;
+  let WHOLE_DOCUMENT = false;
+  let SET_CONFIG = false;
+  let SET_CONFIG_ALLOWED_TAGS = null;
+  let SET_CONFIG_ALLOWED_ATTR = null;
+  let FORCE_BODY = false;
+  let RETURN_DOM = false;
+  let RETURN_DOM_FRAGMENT = false;
+  let RETURN_TRUSTED_TYPE = false;
+  let SANITIZE_DOM = true;
+  let SANITIZE_NAMED_PROPS = false;
+  const SANITIZE_NAMED_PROPS_PREFIX = "user-content-";
+  let KEEP_CONTENT = true;
+  let IN_PLACE = false;
+  let IN_PLACE_VISITED = null;
+  let IN_PLACE_RETURNS = null;
+  let USE_PROFILES = false;
+  let FORBID_CONTENTS = null;
+  const DEFAULT_FORBID_CONTENTS = addToSet({}, [
+    "annotation-xml",
+    "audio",
+    "colgroup",
+    "desc",
+    "foreignobject",
+    "head",
+    "iframe",
+    "math",
+    "mi",
+    "mn",
+    "mo",
+    "ms",
+    "mtext",
+    "noembed",
+    "noframes",
+    "noscript",
+    "plaintext",
+    "script",
+    "selectedcontent",
+    "style",
+    "svg",
+    "template",
+    "thead",
+    "title",
+    "video",
+    "xmp"
+  ]);
+  let DATA_URI_TAGS = null;
+  const DEFAULT_DATA_URI_TAGS = addToSet({}, [
+    "audio",
+    "video",
+    "img",
+    "source",
+    "image",
+    "track"
+  ]);
+  let URI_SAFE_ATTRIBUTES = null;
+  const DEFAULT_URI_SAFE_ATTRIBUTES = addToSet({}, [
+    "alt",
+    "class",
+    "for",
+    "id",
+    "label",
+    "name",
+    "pattern",
+    "placeholder",
+    "role",
+    "summary",
+    "title",
+    "value",
+    "style",
+    "xmlns"
+  ]);
+  const MATHML_NAMESPACE = "http://www.w3.org/1998/Math/MathML";
+  const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+  const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
+  let NAMESPACE = HTML_NAMESPACE;
+  let IS_EMPTY_INPUT = false;
+  let ALLOWED_NAMESPACES = null;
+  const DEFAULT_ALLOWED_NAMESPACES = addToSet({}, [
+    MATHML_NAMESPACE,
+    SVG_NAMESPACE,
+    HTML_NAMESPACE
+  ], stringToString);
+  const DEFAULT_MATHML_TEXT_INTEGRATION_POINTS = freeze(addToSet({}, [
+    "mi",
+    "mo",
+    "mn",
+    "ms",
+    "mtext"
+  ]));
+  let MATHML_TEXT_INTEGRATION_POINTS = null;
+  const DEFAULT_HTML_INTEGRATION_POINTS = freeze(addToSet({}, ["annotation-xml"]));
+  let HTML_INTEGRATION_POINTS = null;
+  const DEFAULT_CUSTOM_ELEMENT_HANDLING = freeze(create(null));
+  const COMMON_SVG_AND_HTML_ELEMENTS = addToSet({}, [
+    "title",
+    "style",
+    "font",
+    "a",
+    "script"
+  ]);
+  let PARSER_MEDIA_TYPE = null;
+  const SUPPORTED_PARSER_MEDIA_TYPES = ["application/xhtml+xml", "text/html"];
+  const DEFAULT_PARSER_MEDIA_TYPE = "text/html";
+  let transformCaseFunc = null;
+  let CONFIG = null;
+  let ACTIVE_CONFIG = null;
+  const formElement = document2.createElement("form");
+  const isRegexOrFunction = function isRegexOrFunction(testValue) {
+    return testValue instanceof RegExp || testValue instanceof Function;
+  };
+  const _parseConfig = function _parseConfig() {
+    let cfg = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+    if (!cfg || typeof cfg !== "object")
+      cfg = {};
+    cfg = clone(cfg);
+    PARSER_MEDIA_TYPE = SUPPORTED_PARSER_MEDIA_TYPES.indexOf(cfg.PARSER_MEDIA_TYPE) === -1 ? DEFAULT_PARSER_MEDIA_TYPE : cfg.PARSER_MEDIA_TYPE;
+    transformCaseFunc = PARSER_MEDIA_TYPE === "application/xhtml+xml" ? stringToString : stringToLowerCase;
+    ALLOWED_TAGS = _resolveSetOption(cfg, "ALLOWED_TAGS", DEFAULT_ALLOWED_TAGS, { transform: transformCaseFunc });
+    ALLOWED_ATTR = _resolveSetOption(cfg, "ALLOWED_ATTR", DEFAULT_ALLOWED_ATTR, { transform: transformCaseFunc });
+    ALLOWED_NAMESPACES = _resolveSetOption(cfg, "ALLOWED_NAMESPACES", DEFAULT_ALLOWED_NAMESPACES, { transform: stringToString });
+    URI_SAFE_ATTRIBUTES = _resolveSetOption(cfg, "ADD_URI_SAFE_ATTR", DEFAULT_URI_SAFE_ATTRIBUTES, {
+      transform: transformCaseFunc,
+      base: DEFAULT_URI_SAFE_ATTRIBUTES
+    });
+    DATA_URI_TAGS = _resolveSetOption(cfg, "ADD_DATA_URI_TAGS", DEFAULT_DATA_URI_TAGS, {
+      transform: transformCaseFunc,
+      base: DEFAULT_DATA_URI_TAGS
+    });
+    FORBID_CONTENTS = _resolveSetOption(cfg, "FORBID_CONTENTS", DEFAULT_FORBID_CONTENTS, { transform: transformCaseFunc });
+    FORBID_TAGS = _resolveSetOption(cfg, "FORBID_TAGS", create(null), { transform: transformCaseFunc });
+    FORBID_ATTR = _resolveSetOption(cfg, "FORBID_ATTR", create(null), { transform: transformCaseFunc });
+    USE_PROFILES = objectHasOwnProperty(cfg, "USE_PROFILES") ? cfg.USE_PROFILES && typeof cfg.USE_PROFILES === "object" ? clone(cfg.USE_PROFILES) : cfg.USE_PROFILES : false;
+    ALLOW_ARIA_ATTR = cfg.ALLOW_ARIA_ATTR !== false;
+    ALLOW_DATA_ATTR = cfg.ALLOW_DATA_ATTR !== false;
+    ALLOW_UNKNOWN_PROTOCOLS = cfg.ALLOW_UNKNOWN_PROTOCOLS || false;
+    ALLOW_SELF_CLOSE_IN_ATTR = cfg.ALLOW_SELF_CLOSE_IN_ATTR !== false;
+    SAFE_FOR_TEMPLATES = cfg.SAFE_FOR_TEMPLATES || false;
+    SAFE_FOR_XML = cfg.SAFE_FOR_XML !== false;
+    WHOLE_DOCUMENT = cfg.WHOLE_DOCUMENT || false;
+    RETURN_DOM = cfg.RETURN_DOM || false;
+    RETURN_DOM_FRAGMENT = cfg.RETURN_DOM_FRAGMENT || false;
+    RETURN_TRUSTED_TYPE = cfg.RETURN_TRUSTED_TYPE || false;
+    FORCE_BODY = cfg.FORCE_BODY || false;
+    SANITIZE_DOM = cfg.SANITIZE_DOM !== false;
+    SANITIZE_NAMED_PROPS = cfg.SANITIZE_NAMED_PROPS || false;
+    KEEP_CONTENT = cfg.KEEP_CONTENT !== false;
+    IN_PLACE = cfg.IN_PLACE || false;
+    IS_ALLOWED_URI$1 = isRegex(cfg.ALLOWED_URI_REGEXP) ? cfg.ALLOWED_URI_REGEXP : IS_ALLOWED_URI;
+    NAMESPACE = typeof cfg.NAMESPACE === "string" ? cfg.NAMESPACE : HTML_NAMESPACE;
+    MATHML_TEXT_INTEGRATION_POINTS = _resolveObjectOption(cfg, "MATHML_TEXT_INTEGRATION_POINTS", DEFAULT_MATHML_TEXT_INTEGRATION_POINTS);
+    HTML_INTEGRATION_POINTS = _resolveObjectOption(cfg, "HTML_INTEGRATION_POINTS", DEFAULT_HTML_INTEGRATION_POINTS);
+    const customElementHandling = _resolveObjectOption(cfg, "CUSTOM_ELEMENT_HANDLING", DEFAULT_CUSTOM_ELEMENT_HANDLING);
+    CUSTOM_ELEMENT_HANDLING = create(null);
+    if (objectHasOwnProperty(customElementHandling, "tagNameCheck") && isRegexOrFunction(customElementHandling.tagNameCheck))
+      CUSTOM_ELEMENT_HANDLING.tagNameCheck = customElementHandling.tagNameCheck;
+    if (objectHasOwnProperty(customElementHandling, "attributeNameCheck") && isRegexOrFunction(customElementHandling.attributeNameCheck))
+      CUSTOM_ELEMENT_HANDLING.attributeNameCheck = customElementHandling.attributeNameCheck;
+    if (objectHasOwnProperty(customElementHandling, "allowCustomizedBuiltInElements") && typeof customElementHandling.allowCustomizedBuiltInElements === "boolean")
+      CUSTOM_ELEMENT_HANDLING.allowCustomizedBuiltInElements = customElementHandling.allowCustomizedBuiltInElements;
+    seal(CUSTOM_ELEMENT_HANDLING);
+    if (SAFE_FOR_TEMPLATES)
+      ALLOW_DATA_ATTR = false;
+    if (RETURN_DOM_FRAGMENT)
+      RETURN_DOM = true;
+    if (USE_PROFILES) {
+      if ((objectHasOwnProperty(cfg, "ALLOWED_TAGS") || objectHasOwnProperty(cfg, "ALLOWED_ATTR")) && typeof console !== "undefined" && typeof console.warn === "function")
+        console.warn("DOMPurify: USE_PROFILES overrides ALLOWED_TAGS and ALLOWED_ATTR. Do not use these options together.");
+      ALLOWED_TAGS = addToSet({}, text);
+      ALLOWED_ATTR = create(null);
+      if (USE_PROFILES.html === true) {
+        addToSet(ALLOWED_TAGS, html$1);
+        addToSet(ALLOWED_ATTR, html);
+      }
+      if (USE_PROFILES.svg === true) {
+        addToSet(ALLOWED_TAGS, svg$1);
+        addToSet(ALLOWED_ATTR, svg);
+        addToSet(ALLOWED_ATTR, xml);
+      }
+      if (USE_PROFILES.svgFilters === true) {
+        addToSet(ALLOWED_TAGS, svgFilters);
+        addToSet(ALLOWED_ATTR, svg);
+        addToSet(ALLOWED_ATTR, xml);
+      }
+      if (USE_PROFILES.mathMl === true) {
+        addToSet(ALLOWED_TAGS, mathMl$1);
+        addToSet(ALLOWED_ATTR, mathMl);
+        addToSet(ALLOWED_ATTR, xml);
+      }
+    }
+    EXTRA_ELEMENT_HANDLING.tagCheck = null;
+    EXTRA_ELEMENT_HANDLING.attributeCheck = null;
+    if (objectHasOwnProperty(cfg, "ADD_TAGS")) {
+      if (typeof cfg.ADD_TAGS === "function")
+        EXTRA_ELEMENT_HANDLING.tagCheck = cfg.ADD_TAGS;
+      else if (arrayIsArray(cfg.ADD_TAGS)) {
+        if (ALLOWED_TAGS === DEFAULT_ALLOWED_TAGS)
+          ALLOWED_TAGS = cloneSet(ALLOWED_TAGS);
+        addToSet(ALLOWED_TAGS, cfg.ADD_TAGS, transformCaseFunc);
+      }
+    }
+    if (objectHasOwnProperty(cfg, "ADD_ATTR")) {
+      if (typeof cfg.ADD_ATTR === "function")
+        EXTRA_ELEMENT_HANDLING.attributeCheck = cfg.ADD_ATTR;
+      else if (arrayIsArray(cfg.ADD_ATTR)) {
+        if (ALLOWED_ATTR === DEFAULT_ALLOWED_ATTR)
+          ALLOWED_ATTR = cloneSet(ALLOWED_ATTR);
+        addToSet(ALLOWED_ATTR, cfg.ADD_ATTR, transformCaseFunc);
+      }
+    }
+    if (objectHasOwnProperty(cfg, "ADD_FORBID_CONTENTS") && arrayIsArray(cfg.ADD_FORBID_CONTENTS)) {
+      if (FORBID_CONTENTS === DEFAULT_FORBID_CONTENTS)
+        FORBID_CONTENTS = cloneSet(FORBID_CONTENTS);
+      addToSet(FORBID_CONTENTS, cfg.ADD_FORBID_CONTENTS, transformCaseFunc);
+    }
+    if (KEEP_CONTENT)
+      ALLOWED_TAGS["#text"] = true;
+    if (WHOLE_DOCUMENT)
+      addToSet(ALLOWED_TAGS, [
+        "html",
+        "head",
+        "body"
+      ]);
+    if (ALLOWED_TAGS.table) {
+      ALLOWED_TAGS.tbody = true;
+      delete FORBID_TAGS.tbody;
+    }
+    if (cfg.TRUSTED_TYPES_POLICY) {
+      if (typeof cfg.TRUSTED_TYPES_POLICY.createHTML !== "function")
+        throw typeErrorCreate('TRUSTED_TYPES_POLICY configuration option must provide a "createHTML" hook.');
+      if (typeof cfg.TRUSTED_TYPES_POLICY.createScriptURL !== "function")
+        throw typeErrorCreate('TRUSTED_TYPES_POLICY configuration option must provide a "createScriptURL" hook.');
+      const previousTrustedTypesPolicy = trustedTypesPolicy;
+      trustedTypesPolicy = cfg.TRUSTED_TYPES_POLICY;
+      try {
+        emptyHTML = _createTrustedHTML("");
+      } catch (error) {
+        trustedTypesPolicy = previousTrustedTypesPolicy;
+        throw error;
+      }
+    } else if (cfg.TRUSTED_TYPES_POLICY === null) {
+      trustedTypesPolicy = undefined;
+      emptyHTML = "";
+    } else {
+      if (trustedTypesPolicy === undefined)
+        trustedTypesPolicy = _getDefaultTrustedTypesPolicy();
+      if (trustedTypesPolicy && typeof emptyHTML === "string")
+        emptyHTML = _createTrustedHTML("");
+    }
+    CONFIG = freeze(cfg);
+  };
+  const ALL_SVG_TAGS = addToSet({}, [
+    ...svg$1,
+    ...svgFilters,
+    ...svgDisallowed
+  ]);
+  const ALL_MATHML_TAGS = addToSet({}, [...mathMl$1, ...mathMlDisallowed]);
+  const _checkSvgNamespace = function _checkSvgNamespace(tagName, parentNamespace, parentTagName) {
+    if (parentNamespace === HTML_NAMESPACE)
+      return tagName === "svg";
+    if (parentNamespace === MATHML_NAMESPACE)
+      return tagName === "svg" && (parentTagName === "annotation-xml" || MATHML_TEXT_INTEGRATION_POINTS[parentTagName]);
+    return Boolean(ALL_SVG_TAGS[tagName]);
+  };
+  const _checkMathMlNamespace = function _checkMathMlNamespace(tagName, parentNamespace, parentTagName) {
+    if (parentNamespace === HTML_NAMESPACE)
+      return tagName === "math";
+    if (parentNamespace === SVG_NAMESPACE)
+      return tagName === "math" && HTML_INTEGRATION_POINTS[parentTagName];
+    return Boolean(ALL_MATHML_TAGS[tagName]);
+  };
+  const _checkHtmlNamespace = function _checkHtmlNamespace(tagName, parentNamespace, parentTagName) {
+    if (parentNamespace === SVG_NAMESPACE && !HTML_INTEGRATION_POINTS[parentTagName])
+      return false;
+    if (parentNamespace === MATHML_NAMESPACE && !MATHML_TEXT_INTEGRATION_POINTS[parentTagName])
+      return false;
+    return !ALL_MATHML_TAGS[tagName] && (COMMON_SVG_AND_HTML_ELEMENTS[tagName] || !ALL_SVG_TAGS[tagName]);
+  };
+  const _checkValidNamespace = function _checkValidNamespace(element) {
+    const elementNamespace = _readNamespaceURI(element);
+    const tagName = stringToLowerCase(_readNodeName(element));
+    const parentNode = getParentNode(element);
+    let parentNamespace = NAMESPACE;
+    let parentTagName = "template";
+    if (parentNode && _readNodeType(parentNode) === NODE_TYPE.element) {
+      parentNamespace = _readNamespaceURI(parentNode);
+      parentTagName = stringToLowerCase(_readNodeName(parentNode));
+    }
+    if (!ALLOWED_NAMESPACES[elementNamespace])
+      return false;
+    if (elementNamespace === SVG_NAMESPACE)
+      return _checkSvgNamespace(tagName, parentNamespace, parentTagName);
+    if (elementNamespace === MATHML_NAMESPACE)
+      return _checkMathMlNamespace(tagName, parentNamespace, parentTagName);
+    if (elementNamespace === HTML_NAMESPACE)
+      return _checkHtmlNamespace(tagName, parentNamespace, parentTagName);
+    return PARSER_MEDIA_TYPE === "application/xhtml+xml";
+  };
+  const _forceRemove = function _forceRemove(node) {
+    arrayPush(DOMPurify.removed, { element: node });
+    _unmarkVisited(node);
+    try {
+      getParentNode(node).removeChild(node);
+    } catch (_) {
+      remove(node);
+      if (!getParentNode(node))
+        throw typeErrorCreate("a node selected for removal could not be detached from its tree and cannot be safely returned; refusing to sanitize in place");
+    }
+  };
+  const _stripAttributeNode = function _stripAttributeNode(element, attribute, name) {
+    try {
+      removeAttributeNode(element, attribute);
+    } catch (_) {
+      try {
+        element.removeAttribute(name);
+      } catch (_) {}
+    }
+  };
+  const _neutralizeRoot = function _neutralizeRoot(root) {
+    _neutralizeSubtree(root);
+    const childNodes = getChildNodes(root);
+    if (childNodes)
+      arrayForEach(arraySlice(childNodes), (child) => {
+        try {
+          removeChild(root, child);
+        } catch (_) {}
+      });
+    if (_readNodeType(root) === NODE_TYPE.element)
+      _stripAttributes(root, false);
+  };
+  const _removeAttribute = function _removeAttribute(name, element, attr) {
+    if (!attr)
+      try {
+        attr = element.getAttributeNode(name);
+      } catch (_) {
+        attr = null;
+      }
+    arrayPush(DOMPurify.removed, {
+      attribute: attr || null,
+      from: element
+    });
+    if (attr)
+      _stripAttributeNode(element, attr, name);
+    else
+      try {
+        element.removeAttribute(name);
+      } catch (_) {}
+    if (name === "is") {
+      if (RETURN_DOM || RETURN_DOM_FRAGMENT)
+        try {
+          _forceRemove(element);
+        } catch (_) {}
+      else
+        try {
+          element.setAttribute(name, "");
+        } catch (_) {}
+    }
+  };
+  const _stripAttributes = function _stripAttributes(element, keepAllowed) {
+    const attributes = getAttributes(element);
+    if (!attributes)
+      return;
+    for (let i = attributes.length - 1;i >= 0; --i) {
+      const attribute = attributes[i];
+      const name = attribute && attribute.name;
+      if (typeof name === "string" && !(keepAllowed && ALLOWED_ATTR[transformCaseFunc(name)]))
+        _stripAttributeNode(element, attribute, name);
+    }
+  };
+  const _walkTree = function _walkTree(root, visit) {
+    let intoShadow = arguments.length > 2 && arguments[2] !== undefined ? arguments[2] : false;
+    const stack = [root];
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (visit(node) === false)
+        continue;
+      if (intoShadow && _readNodeType(node) === NODE_TYPE.element) {
+        const shadowRoot = getShadowRoot(node);
+        if (_isDocumentFragment(shadowRoot))
+          stack.push(shadowRoot);
+      }
+      const childNodes = getChildNodes(node);
+      if (childNodes)
+        for (let i = childNodes.length - 1;i >= 0; --i)
+          stack.push(childNodes[i]);
+    }
+  };
+  const _neutralizeSubtree = function _neutralizeSubtree(root) {
+    _walkTree(root, (node) => {
+      if (_readNodeType(node) === NODE_TYPE.element)
+        _stripAttributes(node, true);
+    });
+  };
+  const _collectLiveNodes = function _collectLiveNodes(root) {
+    const nodes = [];
+    _walkTree(root, (node) => {
+      nodes.push(node);
+    }, true);
+    return nodes;
+  };
+  const _neutralizeEscapedElements = function _neutralizeEscapedElements(root, before) {
+    const reachable = setCreate();
+    arrayForEach(_collectLiveNodes(root), (node) => {
+      if (_readNodeType(node) === NODE_TYPE.element)
+        setAdd(reachable, node);
+    });
+    arrayForEach(before, (node) => {
+      if (_readNodeType(node) === NODE_TYPE.element && !setHas(reachable, node))
+        _stripAttributes(node, true);
+    });
+  };
+  const _neutralizeDiscarded = function _neutralizeDiscarded(root, before) {
+    let rootRemoved = false;
+    arrayForEach(DOMPurify.removed, (entry) => {
+      if (entry.element) {
+        rootRemoved = rootRemoved || entry.element === root;
+        _neutralizeSubtree(entry.element);
+      }
+    });
+    _neutralizeEscapedElements(root, before);
+    return rootRemoved;
+  };
+  const _failClosed = function _failClosed(root, before) {
+    _neutralizeRoot(root);
+    _neutralizeDiscarded(root, before);
+  };
+  const MAX_UNVISITED_ROUNDS = 8;
+  const _sanitizeUnvisitedNodes = function _sanitizeUnvisitedNodes(root, before) {
+    const visited = IN_PLACE_VISITED;
+    let original = null;
+    const getOriginal = () => {
+      if (!original) {
+        original = setCreate();
+        arrayForEach(before, (beforeNode) => {
+          setAdd(original, beforeNode);
+        });
+      }
+      return original;
+    };
+    for (let round = 0;; round++) {
+      const live = _collectLiveNodes(root);
+      const containers = [root];
+      let pending = false;
+      arrayForEach(live, (node) => {
+        if (_readNodeType(node) === NODE_TYPE.documentFragment)
+          arrayPush(containers, node);
+        else if (!pending && !setHas(visited, node))
+          pending = setHas(getOriginal(), node);
+      });
+      if (!pending)
+        return;
+      if (round >= MAX_UNVISITED_ROUNDS)
+        throw typeErrorCreate("the tree kept changing during in-place sanitization; refusing to return it");
+      arrayForEach(containers, (container, index) => {
+        _sanitizeUnvisitedIn(container, index > 0, root, getOriginal());
+      });
+    }
+  };
+  const _sanitizeUnvisitedIn = function _sanitizeUnvisitedIn(container, inShadow, root, original) {
+    const iterator = _createNodeIterator(container);
+    let node;
+    while (node = iterator.nextNode()) {
+      if (!setHas(original, node) || setHas(IN_PLACE_VISITED, node))
+        continue;
+      if (inShadow)
+        _executeHooks(hooks.uponSanitizeShadowNode, node, null);
+      _sanitizeNode(node, root);
+    }
+  };
+  const _markVisited = function _markVisited(node) {
+    if (!IN_PLACE_VISITED)
+      return;
+    setAdd(IN_PLACE_VISITED, node);
+    const returns = mapGet(IN_PLACE_RETURNS, node);
+    if (returns === undefined)
+      return;
+    if (returns >= MAX_UNVISITED_ROUNDS)
+      throw typeErrorCreate("the tree kept changing during in-place sanitization; refusing to return it");
+    mapSet(IN_PLACE_RETURNS, node, returns + 1);
+  };
+  const _unmarkVisited = function _unmarkVisited(node) {
+    if (!IN_PLACE_VISITED)
+      return;
+    setDelete(IN_PLACE_VISITED, node);
+    if (mapGet(IN_PLACE_RETURNS, node) === undefined)
+      mapSet(IN_PLACE_RETURNS, node, 0);
+  };
+  const _isPatchLinkageAttribute = function _isPatchLinkageAttribute(lcName, lcTag) {
+    if (!SAFE_FOR_XML)
+      return false;
+    if (lcName === "patchsrc")
+      return true;
+    return lcName === "for" && lcTag !== "label" && lcTag !== "output";
+  };
+  const _neutralizePatchLinkage = function _neutralizePatchLinkage(root) {
+    if (!SAFE_FOR_XML)
+      return;
+    _walkTree(root, (node) => {
+      const nodeType = _readNodeType(node);
+      if (nodeType === NODE_TYPE.processingInstruction || nodeType === NODE_TYPE.comment && regExpTest(COMMENT_MARKUP_PROBE, node.data)) {
+        try {
+          remove(node);
+        } catch (_) {}
+        return false;
+      }
+      if (nodeType === NODE_TYPE.element) {
+        const element = node;
+        const lcTag = transformCaseFunc(_readNodeName(node));
+        try {
+          if (element.hasAttribute && element.hasAttribute("patchsrc"))
+            element.removeAttribute("patchsrc");
+          if (element.hasAttribute && element.hasAttribute("for") && _isPatchLinkageAttribute("for", lcTag))
+            element.removeAttribute("for");
+        } catch (_) {}
+      }
+      return true;
+    });
+  };
+  const _initDocument = function _initDocument(dirty) {
+    let doc = null;
+    let leadingWhitespace = null;
+    if (FORCE_BODY)
+      dirty = "<remove></remove>" + dirty;
+    else {
+      const matches = stringMatch(dirty, LEADING_WHITESPACE);
+      leadingWhitespace = matches && matches[0];
+    }
+    if (PARSER_MEDIA_TYPE === "application/xhtml+xml" && NAMESPACE === HTML_NAMESPACE)
+      dirty = '<html xmlns="http://www.w3.org/1999/xhtml"><head></head><body>' + dirty + "</body></html>";
+    const dirtyPayload = trustedTypesPolicy ? _createTrustedHTML(dirty) : dirty;
+    if (NAMESPACE === HTML_NAMESPACE)
+      try {
+        doc = new DOMParser().parseFromString(dirtyPayload, PARSER_MEDIA_TYPE);
+      } catch (_) {}
+    if (!doc || !doc.documentElement) {
+      doc = implementation.createDocument(NAMESPACE, "template", null);
+      try {
+        doc.documentElement.innerHTML = IS_EMPTY_INPUT ? emptyHTML : dirtyPayload;
+      } catch (_) {}
+    }
+    const body = doc.body || doc.documentElement;
+    if (dirty && leadingWhitespace)
+      body.insertBefore(document2.createTextNode(leadingWhitespace), body.childNodes[0] || null);
+    if (NAMESPACE === HTML_NAMESPACE)
+      return getElementsByTagName.call(doc, WHOLE_DOCUMENT ? "html" : "body")[0];
+    return WHOLE_DOCUMENT ? doc.documentElement : body;
+  };
+  const _createNodeIterator = function _createNodeIterator(root) {
+    let characterDataOnly = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : false;
+    const doc = getOwnerDocument ? getOwnerDocument(root) : root.ownerDocument;
+    return createNodeIterator.call(doc || root, root, (characterDataOnly ? 0 : NodeFilter.SHOW_ELEMENT) | NodeFilter.SHOW_COMMENT | NodeFilter.SHOW_TEXT | NodeFilter.SHOW_PROCESSING_INSTRUCTION | NodeFilter.SHOW_CDATA_SECTION, null);
+  };
+  const _stripTemplateExpressions = function _stripTemplateExpressions(value) {
+    value = stringReplace(value, MUSTACHE_EXPR$1, " ");
+    value = stringReplace(value, ERB_EXPR$1, " ");
+    value = stringReplace(value, TMPLIT_EXPR$1, " ");
+    return value;
+  };
+  const _scrubTemplateExpressions2 = function _scrubTemplateExpressions(node) {
+    var _node$querySelectorAl;
+    _scrubOwnCharacterData(node);
+    const templates = (_node$querySelectorAl = node.querySelectorAll) === null || _node$querySelectorAl === undefined ? undefined : _node$querySelectorAl.call(node, "template");
+    if (templates)
+      arrayForEach(templates, (tmpl) => {
+        if (_isDocumentFragment(tmpl.content))
+          _scrubTemplateExpressions2(tmpl.content);
+      });
+  };
+  const TABLE_STRUCTURE = "table,tbody,thead,tfoot,tr,colgroup";
+  const TABLE_CONTENT = addToSet({}, [
+    "caption",
+    "colgroup",
+    "col",
+    "thead",
+    "tbody",
+    "tfoot",
+    "tr",
+    "td",
+    "th",
+    "style",
+    "script",
+    "template"
+  ]);
+  const _fosterTableContent = function _fosterTableContent(root) {
+    var _root$querySelectorAl;
+    if (PARSER_MEDIA_TYPE === "application/xhtml+xml")
+      return;
+    const structures = (_root$querySelectorAl = root.querySelectorAll) === null || _root$querySelectorAl === undefined ? undefined : _root$querySelectorAl.call(root, TABLE_STRUCTURE);
+    if (!structures || structures.length === 0)
+      return;
+    arrayForEach(structures, (structure) => {
+      arrayForEach(arraySlice(getChildNodes(structure)), (child) => {
+        const nodeType = _readNodeType(child);
+        if (!(nodeType === NODE_TYPE.text ? regExpTest(NON_WHITESPACE, child.data) : nodeType === NODE_TYPE.element && !TABLE_CONTENT[stringToLowerCase(_readNodeName(child))]))
+          return;
+        let table = structure;
+        while (table && stringToLowerCase(_readNodeName(table)) !== "table")
+          table = table === root ? null : getParentNode(table);
+        const tableParent = table && table !== root ? getParentNode(table) : null;
+        if (tableParent)
+          try {
+            tableParent.insertBefore(child, table);
+          } catch (_) {}
+      });
+    });
+  };
+  const _scrubOwnCharacterData = function _scrubOwnCharacterData(node) {
+    _fosterTableContent(node);
+    node.normalize();
+    const walker = _createNodeIterator(node, true);
+    let previousText = null;
+    let currentNode = walker.nextNode();
+    while (currentNode) {
+      let data = currentNode.data;
+      if (regExpTest(NUL, data)) {
+        data = stringReplace(data, NUL, "");
+        currentNode.data = data;
+      }
+      if (regExpTest(TMPL_MARKER, data)) {
+        data = _stripTemplateExpressions(data);
+        currentNode.data = data;
+      }
+      if (data && _readNodeType(currentNode) === NODE_TYPE.text) {
+        if (previousText) {
+          const tail = previousText.data;
+          const boundary = tail[tail.length - 1] + data[0];
+          if (regExpTest(TMPL_MARKER, boundary))
+            previousText.data = _stripTemplateExpressions(tail + data[0]);
+        }
+        previousText = currentNode;
+      }
+      currentNode = walker.nextNode();
+    }
+  };
+  const _isClobbered = function _isClobbered(element) {
+    const realTagName = getNodeName ? getNodeName(element) : null;
+    if (typeof realTagName !== "string")
+      return false;
+    if (transformCaseFunc(realTagName) !== "form")
+      return false;
+    return typeof element.nodeName !== "string" || typeof element.textContent !== "string" || typeof element.removeChild !== "function" || element.attributes !== getAttributes(element) || typeof element.removeAttribute !== "function" || typeof element.removeAttributeNode !== "function" || typeof element.getAttributeNode !== "function" || typeof element.setAttribute !== "function" || typeof element.namespaceURI !== "string" || typeof element.insertBefore !== "function" || typeof element.hasChildNodes !== "function" || element.nodeType !== getNodeType(element) || element.childNodes !== getChildNodes(element);
+  };
+  const _nodeTypeOf = function _nodeTypeOf(value) {
+    if (!getNodeType || typeof value !== "object" || value === null)
+      return null;
+    try {
+      const nodeType = getNodeType(value);
+      return typeof nodeType === "number" ? nodeType : null;
+    } catch (_) {
+      return null;
+    }
+  };
+  const _isDocumentFragment = function _isDocumentFragment(value) {
+    return _nodeTypeOf(value) === NODE_TYPE.documentFragment;
+  };
+  const _isNode = function _isNode(value) {
+    return _nodeTypeOf(value) !== null;
+  };
+  function _executeHooks(hooks, currentNode, data) {
+    if (hooks.length === 0)
+      return;
+    arrayForEach(hooks, (hook) => {
+      hook.call(DOMPurify, currentNode, data, CONFIG);
+    });
+  }
+  const _isMalformedElement = function _isMalformedElement(currentNode, tagName) {
+    const isVoid = Boolean(VOID_ELEMENTS[tagName]);
+    const literal = Boolean(LITERAL_TEXT_ELEMENTS[tagName]);
+    if (!isVoid && !literal && !ESCAPABLE_TEXT_ELEMENTS[tagName])
+      return false;
+    if (_readNamespaceURI(currentNode) !== HTML_NAMESPACE)
+      return false;
+    if (isVoid)
+      return currentNode.hasChildNodes();
+    if (_isNode(currentNode.firstElementChild))
+      return true;
+    return literal && typeof currentNode.textContent === "string" && regExpTest(ELEMENT_MARKUP_PROBE, currentNode.textContent);
+  };
+  const _isUnsafeNode = function _isUnsafeNode(currentNode, tagName, nodeType) {
+    if (SAFE_FOR_XML && nodeType === NODE_TYPE.element && currentNode.hasChildNodes() && !_isNode(currentNode.firstElementChild) && regExpTest(ELEMENT_MARKUP_PROBE, currentNode.textContent) && regExpTest(ELEMENT_MARKUP_PROBE, currentNode.innerHTML))
+      return true;
+    if (SAFE_FOR_XML && nodeType === NODE_TYPE.element && _isMalformedElement(currentNode, tagName))
+      return true;
+    if (nodeType === NODE_TYPE.processingInstruction)
+      return true;
+    if (SAFE_FOR_XML && nodeType === NODE_TYPE.comment && regExpTest(COMMENT_UNSAFE, currentNode.data))
+      return true;
+    return false;
+  };
+  const _matchesNameCheck = function _matchesNameCheck(check, name) {
+    if (check instanceof RegExp)
+      return regExpTest(check, name);
+    if (check instanceof Function) {
+      for (var _len = arguments.length, args = new Array(_len > 2 ? _len - 2 : 0), _key = 2;_key < _len; _key++)
+        args[_key - 2] = arguments[_key];
+      return Boolean(check(name, ...args));
+    }
+    return false;
+  };
+  const _sanitizeDisallowedNode = function _sanitizeDisallowedNode(currentNode, tagName, root) {
+    if (!FORBID_TAGS[tagName] && _isBasicCustomElement(tagName) && _matchesNameCheck(CUSTOM_ELEMENT_HANDLING.tagNameCheck, tagName))
+      return false;
+    if (KEEP_CONTENT && !FORBID_CONTENTS[tagName] && !FORBID_CONTENTS[stringToLowerCase(tagName)]) {
+      const parentNode = getParentNode(currentNode);
+      const childNodes = getChildNodes(currentNode);
+      if (childNodes && parentNode) {
+        const childCount = childNodes.length;
+        for (let i = childCount - 1;i >= 0; --i) {
+          const hoisted = currentNode === root ? cloneNode(childNodes[i], true) : childNodes[i];
+          parentNode.insertBefore(hoisted, getNextSibling(currentNode));
+        }
+      }
+    }
+    _forceRemove(currentNode);
+    return true;
+  };
+  const _forkSharedAllowlist = function _forkSharedAllowlist(hookList, set, defaultSet, setConfigSet) {
+    if (hookList.length === 0)
+      return set;
+    return set === defaultSet || set === setConfigSet ? cloneSet(set) : set;
+  };
+  const _handleHookDetachedNode = function _handleHookDetachedNode(currentNode, root) {
+    if (currentNode === root || getParentNode(currentNode) !== null)
+      return false;
+    if (IN_PLACE)
+      _neutralizeSubtree(currentNode);
+    _unmarkVisited(currentNode);
+    return true;
+  };
+  const _sanitizeElements = function _sanitizeElements(currentNode, root) {
+    _markVisited(currentNode);
+    _executeHooks(hooks.beforeSanitizeElements, currentNode, null);
+    if (_handleHookDetachedNode(currentNode, root))
+      return true;
+    if (_isClobbered(currentNode)) {
+      _forceRemove(currentNode);
+      return true;
+    }
+    const tagName = transformCaseFunc(_readNodeName(currentNode));
+    const nodeType = _readNodeType(currentNode);
+    ALLOWED_TAGS = _forkSharedAllowlist(hooks.uponSanitizeElement, ALLOWED_TAGS, DEFAULT_ALLOWED_TAGS, SET_CONFIG_ALLOWED_TAGS);
+    _executeHooks(hooks.uponSanitizeElement, currentNode, {
+      tagName,
+      allowedTags: ALLOWED_TAGS
+    });
+    if (_handleHookDetachedNode(currentNode, root))
+      return true;
+    if (_isUnsafeNode(currentNode, tagName, nodeType)) {
+      _forceRemove(currentNode);
+      return true;
+    }
+    if ((FORBID_TAGS[tagName] || !(EXTRA_ELEMENT_HANDLING.tagCheck instanceof Function && EXTRA_ELEMENT_HANDLING.tagCheck(tagName)) && !ALLOWED_TAGS[tagName]) && _sanitizeDisallowedNode(currentNode, tagName, root))
+      return true;
+    if (nodeType === NODE_TYPE.element && !_checkValidNamespace(currentNode)) {
+      _forceRemove(currentNode);
+      return true;
+    }
+    if ((tagName === "noscript" || tagName === "noembed" || tagName === "noframes") && regExpTest(FALLBACK_TAG_CLOSE, currentNode.innerHTML)) {
+      _forceRemove(currentNode);
+      return true;
+    }
+    if (SAFE_FOR_TEMPLATES && nodeType === NODE_TYPE.text) {
+      const text = currentNode.textContent;
+      const content = _stripTemplateExpressions(text);
+      if (text !== content) {
+        arrayPush(DOMPurify.removed, { element: currentNode.cloneNode() });
+        currentNode.textContent = content;
+      }
+    }
+    _executeHooks(hooks.afterSanitizeElements, currentNode, null);
+    return _handleHookDetachedNode(currentNode, root);
+  };
+  const _isValidAttribute = function _isValidAttribute(lcTag, lcName, value) {
+    if (FORBID_ATTR[lcName])
+      return false;
+    if (_isPatchLinkageAttribute(lcName, lcTag))
+      return false;
+    if (SANITIZE_DOM && (lcName === "id" || lcName === "name") && ((value in document2) || (value in formElement)))
+      return false;
+    const nameIsPermitted = ALLOWED_ATTR[lcName] || EXTRA_ELEMENT_HANDLING.attributeCheck instanceof Function && EXTRA_ELEMENT_HANDLING.attributeCheck(lcName, lcTag);
+    if (ALLOW_DATA_ATTR && regExpTest(DATA_ATTR$1, lcName))
+      return true;
+    if (ALLOW_ARIA_ATTR && regExpTest(ARIA_ATTR$1, lcName))
+      return true;
+    if (!nameIsPermitted)
+      return _isBasicCustomElement(lcTag) && _matchesNameCheck(CUSTOM_ELEMENT_HANDLING.tagNameCheck, lcTag) && _matchesNameCheck(CUSTOM_ELEMENT_HANDLING.attributeNameCheck, lcName, lcTag) || lcName === "is" && CUSTOM_ELEMENT_HANDLING.allowCustomizedBuiltInElements && _matchesNameCheck(CUSTOM_ELEMENT_HANDLING.tagNameCheck, value);
+    if (URI_SAFE_ATTRIBUTES[lcName])
+      return true;
+    const compactValue = stringReplace(value, ATTR_WHITESPACE$1, "");
+    if (regExpTest(IS_ALLOWED_URI$1, compactValue))
+      return true;
+    if ((lcName === "src" || lcName === "xlink:href" || lcName === "href") && lcTag !== "script" && stringIndexOf(value, "data:") === 0 && DATA_URI_TAGS[lcTag])
+      return true;
+    if (ALLOW_UNKNOWN_PROTOCOLS && !regExpTest(IS_SCRIPT_OR_DATA$1, compactValue))
+      return true;
+    return !value;
+  };
+  const RESERVED_CUSTOM_ELEMENT_NAMES = addToSet({}, [
+    "annotation-xml",
+    "color-profile",
+    "font-face",
+    "font-face-format",
+    "font-face-name",
+    "font-face-src",
+    "font-face-uri",
+    "missing-glyph"
+  ]);
+  const _isBasicCustomElement = function _isBasicCustomElement(tagName) {
+    return !RESERVED_CUSTOM_ELEMENT_NAMES[stringToLowerCase(tagName)] && regExpTest(CUSTOM_ELEMENT$1, tagName);
+  };
+  const _applyTrustedTypesToAttribute = function _applyTrustedTypesToAttribute(lcTag, lcName, namespaceURI, value) {
+    if (trustedTypesPolicy && typeof trustedTypes === "object" && typeof trustedTypes.getAttributeType === "function" && !namespaceURI)
+      switch (trustedTypes.getAttributeType(lcTag, lcName)) {
+        case "TrustedHTML":
+          return _createTrustedHTML(value);
+        case "TrustedScriptURL":
+          return _createTrustedScriptURL(value);
+      }
+    return value;
+  };
+  const _setAttributeValue = function _setAttributeValue(currentNode, name, namespaceURI, value) {
+    try {
+      if (namespaceURI)
+        currentNode.setAttributeNS(namespaceURI, name, value);
+      else
+        currentNode.setAttribute(name, value);
+      if (_isClobbered(currentNode)) {
+        _forceRemove(currentNode);
+        return false;
+      }
+      return true;
+    } catch (_) {
+      _removeAttribute(name, currentNode);
+      return false;
+    }
+  };
+  const _isUnsafeAttributeValue = function _isUnsafeAttributeValue(name, value) {
+    if (SAFE_FOR_XML && regExpTest(ATTR_VALUE_BREAKOUT, value))
+      return true;
+    return stringToLowerCase(name) === "attributename" && stringIndexOf(value, "href") !== -1;
+  };
+  const _sanitizeAttributes = function _sanitizeAttributes(currentNode, root) {
+    _executeHooks(hooks.beforeSanitizeAttributes, currentNode, null);
+    if (_handleHookDetachedNode(currentNode, root))
+      return;
+    const attributes = _readAttributes(currentNode);
+    if (!attributes || _isClobbered(currentNode))
+      return;
+    ALLOWED_ATTR = _forkSharedAllowlist(hooks.uponSanitizeAttribute, ALLOWED_ATTR, DEFAULT_ALLOWED_ATTR, SET_CONFIG_ALLOWED_ATTR);
+    const hookEvent = {
+      attrName: "",
+      attrValue: "",
+      keepAttr: true,
+      allowedAttributes: ALLOWED_ATTR,
+      forceKeepAttr: undefined
+    };
+    let l = attributes.length;
+    const lcTag = transformCaseFunc(_readNodeName(currentNode));
+    while (l--) {
+      const attr = attributes[l];
+      if (!attr)
+        continue;
+      const { name, namespaceURI, value: attrValue } = attr;
+      const lcName = transformCaseFunc(name);
+      const initValue = attrValue;
+      let value = name === "value" ? initValue : stringTrim(initValue);
+      let recreatedNamedProp = false;
+      hookEvent.attrName = lcName;
+      hookEvent.attrValue = value;
+      hookEvent.keepAttr = true;
+      hookEvent.forceKeepAttr = undefined;
+      _executeHooks(hooks.uponSanitizeAttribute, currentNode, hookEvent);
+      value = hookEvent.attrValue;
+      if (SANITIZE_NAMED_PROPS && (lcName === "id" || lcName === "name") && stringIndexOf(value, SANITIZE_NAMED_PROPS_PREFIX) !== 0) {
+        _removeAttribute(name, currentNode, attr);
+        value = SANITIZE_NAMED_PROPS_PREFIX + value;
+        recreatedNamedProp = true;
+      }
+      if (_isUnsafeAttributeValue(name, value)) {
+        _removeAttribute(name, currentNode, attr);
+        continue;
+      }
+      if (hookEvent.forceKeepAttr)
+        continue;
+      if (!hookEvent.keepAttr) {
+        _removeAttribute(name, currentNode, attr);
+        continue;
+      }
+      if (!ALLOW_SELF_CLOSE_IN_ATTR && regExpTest(SELF_CLOSING_TAG, value)) {
+        _removeAttribute(name, currentNode, attr);
+        continue;
+      }
+      if (SAFE_FOR_TEMPLATES)
+        value = _stripTemplateExpressions(value);
+      if (!_isValidAttribute(lcTag, lcName, value)) {
+        _removeAttribute(name, currentNode, attr);
+        continue;
+      }
+      value = _applyTrustedTypesToAttribute(lcTag, lcName, namespaceURI, value);
+      if (value !== initValue) {
+        if (_setAttributeValue(currentNode, name, namespaceURI, value) && recreatedNamedProp)
+          arrayPop(DOMPurify.removed);
+      }
+    }
+    _executeHooks(hooks.afterSanitizeAttributes, currentNode, null);
+    _handleHookDetachedNode(currentNode, root);
+  };
+  const _sanitizeNode = function _sanitizeNode(node, root) {
+    _sanitizeElements(node, root);
+    _sanitizeAttributes(node, root);
+    if (_isDocumentFragment(node.content))
+      _sanitizeShadowDOM2(node.content);
+  };
+  const _sanitizeShadowDOM2 = function _sanitizeShadowDOM(fragment) {
+    let shadowNode = null;
+    const shadowIterator = _createNodeIterator(fragment);
+    _executeHooks(hooks.beforeSanitizeShadowDOM, fragment, null);
+    while (shadowNode = shadowIterator.nextNode()) {
+      _executeHooks(hooks.uponSanitizeShadowNode, shadowNode, null);
+      _sanitizeNode(shadowNode, fragment);
+      if (_readNodeType(shadowNode) === NODE_TYPE.element) {
+        const innerSr = getShadowRoot(shadowNode);
+        if (_isDocumentFragment(innerSr)) {
+          _sanitizeAttachedShadowRoots(innerSr);
+          _sanitizeShadowDOM2(innerSr);
+        }
+      }
+    }
+    if (SAFE_FOR_TEMPLATES)
+      _scrubOwnCharacterData(fragment);
+    _executeHooks(hooks.afterSanitizeShadowDOM, fragment, null);
+  };
+  const _sanitizeAttachedShadowRoots = function _sanitizeAttachedShadowRoots(root) {
+    const stack = [{
+      node: root,
+      shadow: null
+    }];
+    while (stack.length > 0) {
+      const item = stack.pop();
+      if (item.shadow) {
+        _sanitizeShadowDOM2(item.shadow);
+        continue;
+      }
+      const node = item.node;
+      const isElement = _readNodeType(node) === NODE_TYPE.element;
+      const childNodes = getChildNodes(node);
+      if (childNodes)
+        for (let i = childNodes.length - 1;i >= 0; --i)
+          stack.push({
+            node: childNodes[i],
+            shadow: null
+          });
+      if (isElement) {
+        const rootName = getNodeName ? getNodeName(node) : null;
+        if (typeof rootName === "string" && transformCaseFunc(rootName) === "template") {
+          const content = node.content;
+          if (_isDocumentFragment(content))
+            stack.push({
+              node: content,
+              shadow: null
+            });
+        }
+      }
+      if (isElement) {
+        const sr = getShadowRoot(node);
+        if (_isDocumentFragment(sr))
+          stack.push({
+            node: null,
+            shadow: sr
+          }, {
+            node: sr,
+            shadow: null
+          });
+      }
+    }
+  };
+  const _sanitize = function _sanitize(dirty) {
+    let cfg = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+    let body = null;
+    let importedNode = null;
+    let currentNode = null;
+    let returnNode = null;
+    IS_EMPTY_INPUT = !dirty;
+    if (IS_EMPTY_INPUT)
+      dirty = "<!-->";
+    if (typeof dirty !== "string" && !_isNode(dirty)) {
+      dirty = stringifyValue(dirty);
+      if (typeof dirty !== "string")
+        throw typeErrorCreate("dirty is not a string, aborting");
+    }
+    if (!DOMPurify.isSupported)
+      return dirty;
+    if (SET_CONFIG) {
+      ALLOWED_TAGS = SET_CONFIG_ALLOWED_TAGS;
+      ALLOWED_ATTR = SET_CONFIG_ALLOWED_ATTR;
+    } else
+      _parseConfig(cfg);
+    ACTIVE_CONFIG = CONFIG;
+    DOMPurify.removed = [];
+    const inPlace = IN_PLACE && typeof dirty !== "string" && _isNode(dirty);
+    let inPlaceNodes = [];
+    const outerVisited = IN_PLACE_VISITED;
+    const outerReturns = IN_PLACE_RETURNS;
+    if (inPlace) {
+      _neutralizePatchLinkage(dirty);
+      inPlaceNodes = _collectLiveNodes(dirty);
+      const nn = _readNodeName(dirty);
+      if (typeof nn === "string") {
+        const tagName = transformCaseFunc(nn);
+        if (!ALLOWED_TAGS[tagName] || FORBID_TAGS[tagName]) {
+          _failClosed(dirty, inPlaceNodes);
+          throw typeErrorCreate("root node is forbidden and cannot be sanitized in-place");
+        }
+      }
+      if (_isClobbered(dirty)) {
+        _failClosed(dirty, inPlaceNodes);
+        throw typeErrorCreate("root node is clobbered and cannot be sanitized in-place");
+      }
+      IN_PLACE_VISITED = setCreate();
+      IN_PLACE_RETURNS = mapCreate();
+    } else if (_isNode(dirty)) {
+      body = _initDocument("<!---->");
+      importedNode = body.ownerDocument.importNode(dirty, true);
+      if (importedNode.nodeType === NODE_TYPE.element && importedNode.nodeName === "BODY")
+        body = importedNode;
+      else if (importedNode.nodeName === "HTML")
+        body = importedNode;
+      else
+        body.appendChild(importedNode);
+      _sanitizeAttachedShadowRoots(body);
+    } else {
+      if (!RETURN_DOM && !SAFE_FOR_TEMPLATES && !WHOLE_DOCUMENT && dirty.indexOf("<") === -1)
+        return _signOutput(dirty);
+      body = _initDocument(dirty);
+      if (!body)
+        return RETURN_DOM ? null : RETURN_TRUSTED_TYPE ? emptyHTML : "";
+    }
+    if (body && FORCE_BODY)
+      _forceRemove(body.firstChild);
+    const walkRoot = inPlace ? dirty : body;
+    try {
+      if (inPlace)
+        _sanitizeAttachedShadowRoots(dirty);
+      const nodeIterator = _createNodeIterator(walkRoot);
+      while (currentNode = nodeIterator.nextNode())
+        _sanitizeNode(currentNode, walkRoot);
+      if (inPlace)
+        _sanitizeUnvisitedNodes(dirty, inPlaceNodes);
+    } catch (error) {
+      if (inPlace)
+        _failClosed(dirty, inPlaceNodes);
+      throw error;
+    } finally {
+      IN_PLACE_VISITED = outerVisited;
+      IN_PLACE_RETURNS = outerReturns;
+    }
+    if (inPlace) {
+      if (_neutralizeDiscarded(dirty, inPlaceNodes))
+        throw typeErrorCreate("a node selected for removal could not be safely returned; refusing to sanitize in place");
+      if (SAFE_FOR_TEMPLATES)
+        _scrubTemplateExpressions2(dirty);
+      return dirty;
+    }
+    if (RETURN_DOM) {
+      if (SAFE_FOR_TEMPLATES)
+        _scrubTemplateExpressions2(body);
+      if (RETURN_DOM_FRAGMENT) {
+        returnNode = createDocumentFragment.call(body.ownerDocument);
+        while (body.firstChild)
+          returnNode.appendChild(body.firstChild);
+      } else
+        returnNode = body;
+      if (ALLOWED_ATTR.shadowroot || ALLOWED_ATTR.shadowrootmode)
+        returnNode = importNode.call(originalDocument, returnNode, true);
+      return returnNode;
+    }
+    if (SAFE_FOR_TEMPLATES)
+      _scrubOwnCharacterData(body);
+    let serializedHTML = WHOLE_DOCUMENT ? body.outerHTML : body.innerHTML;
+    if (WHOLE_DOCUMENT && ALLOWED_TAGS["!doctype"] && body.ownerDocument && body.ownerDocument.doctype && body.ownerDocument.doctype.name && regExpTest(DOCTYPE_NAME, body.ownerDocument.doctype.name))
+      serializedHTML = "<!DOCTYPE " + body.ownerDocument.doctype.name + `>
+` + serializedHTML;
+    return _signOutput(serializedHTML);
+  };
+  DOMPurify.sanitize = function(dirty) {
+    let cfg = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : {};
+    const outerConfig = ACTIVE_CONFIG;
+    const outerTags = ALLOWED_TAGS;
+    const outerAttr = ALLOWED_ATTR;
+    const outerRemoved = DOMPurify.removed;
+    ACTIVE_CONFIG = null;
+    try {
+      return _sanitize(dirty, cfg);
+    } finally {
+      ACTIVE_CONFIG = outerConfig;
+      if (outerConfig) {
+        if (!SET_CONFIG)
+          _parseConfig(outerConfig);
+        ALLOWED_TAGS = outerTags;
+        ALLOWED_ATTR = outerAttr;
+        DOMPurify.removed = outerRemoved;
+      }
+    }
+  };
+  DOMPurify.setConfig = function() {
+    let cfg = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : {};
+    _parseConfig(cfg);
+    SET_CONFIG = true;
+    SET_CONFIG_ALLOWED_TAGS = ALLOWED_TAGS;
+    SET_CONFIG_ALLOWED_ATTR = ALLOWED_ATTR;
+  };
+  DOMPurify.clearConfig = function() {
+    CONFIG = null;
+    SET_CONFIG = false;
+    SET_CONFIG_ALLOWED_TAGS = null;
+    SET_CONFIG_ALLOWED_ATTR = null;
+    trustedTypesPolicy = defaultTrustedTypesPolicy;
+    emptyHTML = "";
+  };
+  DOMPurify.isValidAttribute = function(tag, attr, value) {
+    if (!CONFIG)
+      _parseConfig({});
+    const lcTag = transformCaseFunc(tag);
+    const lcName = transformCaseFunc(attr);
+    if (typeof value === "string" && (_isUnsafeAttributeValue(attr, value) || !ALLOW_SELF_CLOSE_IN_ATTR && regExpTest(SELF_CLOSING_TAG, value)))
+      return false;
+    return _isValidAttribute(lcTag, lcName, value);
+  };
+  DOMPurify.addHook = function(entryPoint, hookFunction) {
+    if (typeof hookFunction !== "function")
+      return;
+    if (!objectHasOwnProperty(hooks, entryPoint))
+      return;
+    arrayPush(hooks[entryPoint], hookFunction);
+  };
+  DOMPurify.removeHook = function(entryPoint, hookFunction) {
+    if (!objectHasOwnProperty(hooks, entryPoint))
+      return;
+    if (hookFunction !== undefined) {
+      const index = arrayLastIndexOf(hooks[entryPoint], hookFunction);
+      return index === -1 ? undefined : arraySplice(hooks[entryPoint], index, 1)[0];
+    }
+    return arrayPop(hooks[entryPoint]);
+  };
+  DOMPurify.removeHooks = function(entryPoint) {
+    if (!objectHasOwnProperty(hooks, entryPoint))
+      return;
+    hooks[entryPoint] = [];
+  };
+  DOMPurify.removeAllHooks = function() {
+    hooks = _createHooksMap();
+  };
+  return DOMPurify;
+}
+var purify_default = createDOMPurify();
+
+// node_modules/marked/lib/marked.esm.js
+function G3() {
+  return { async: false, breaks: false, extensions: null, gfm: true, hooks: null, pedantic: false, renderer: null, silent: false, tokenizer: null, walkTokens: null };
+}
+var _3 = G3();
+function pe(l) {
+  _3 = l;
+}
+var v3 = { exec: () => null };
+function H2(l) {
+  let e = [];
+  return (t) => {
+    let n = Math.max(0, Math.min(3, t - 1)), r = e[n];
+    return r || (r = l(n), e[n] = r), r;
+  };
+}
+function d3(l, e = "") {
+  let t = typeof l == "string" ? l : l.source, n = { replace: (r, s) => {
+    let o = typeof s == "string" ? s : s.source;
+    return o = o.replace(T3.caret, "$1"), t = t.replace(r, o), n;
+  }, getRegex: () => new RegExp(t, e) };
+  return n;
+}
+var $e = ((l = "") => {
+  try {
+    return !!new RegExp("(?<=1)(?<!1)" + l);
+  } catch {
+    return false;
+  }
+})();
+var Ce = "^ *([^\\n ].*)\\n {0,3}((?:\\| *)?:?-+:? *(?:\\| *:?-+:? *)*(?:\\| *)?)";
+var T3 = { codeRemoveIndent: /^(?: {0,3}\t| {1,4})/gm, listInterruptsParagraph: /^ {0,3}(?:[*+-]|1[.)])[ \t]+[^ \t\n]/, outputLinkReplace: /\\([\[\]])/g, indentCodeCompensation: /^(\s+)(?:```)/, beginningSpace: /^\s+/, endingHash: /#$/, startingSpaceChar: /^ /, endingSpaceChar: / $/, endingSpaceTabChar: /[ \t]$/, nonSpaceChar: /[^ ]/, newLineCharGlobal: /\n/g, tabCharGlobal: /\t/g, leadingSpaceTab: /^[ \t]+/, multipleSpaceGlobal: /\s+/g, blankLine: /^[ \t]*$/, doubleBlankLine: /\n[ \t]*\n[ \t]*$/, textIndentedContinuation: /^(?:\n(?: {4}| {0,3}\t)[ \t]*[^ \t\n][^\n]*)+/, blockquoteStart: /^ {0,3}>/, blockquoteSetextReplace: /\n {0,3}((?:=+|-+)[ \t]*)(?=\n|$)/g, blockquoteSetextReplace2: /^ {0,3}>[ \t]?/gm, blockquoteMarkerWhitespace: /^( {0,3}>)(\t[ \t]*)/gm, blockquoteFenceOpen: /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/, blockquoteFenceClose: /^ {0,3}(`{3,}|~{3,})[ \t]*$/, blockquoteListItemStart: /^ {0,3}(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)/, nestedBlockMarker: /^ {0,3}(?:(?:[*+-]|\d{1,9}[.)])(?: |$)|> ?)/, listReplaceNesting: /^ {1,4}(?=( {4})*[^ ])/g, listIsTask: /^\[[ xX]\][ \t]+\S/, listReplaceTask: /^\[[ xX]\][ \t]+/, listTaskCheckbox: /\[[ xX]\]/, anyLine: /\n.*\n/, hrefBrackets: /^<(.*)>$/, tableHeader: new RegExp(Ce + "(?:\\n|$)"), tableDelimiter: /[:|]/, tableAlignChars: /^\||\| *$/g, tableRowBlankLine: /\n[ \t]*$/, tableAlignRight: /^ *-+: *$/, tableAlignCenter: /^ *:-+: *$/, tableAlignLeft: /^ *:-+ *$/, startATag: /^<a /i, endATag: /^<\/a>/i, startPreScriptTag: /^<(pre|code|kbd|script)(\s|>)/i, endPreScriptTag: /^<\/(pre|code|kbd|script)(\s|>)/i, startAngleBracket: /^</, endAngleBracket: />$/, pedanticHrefTitle: /^([^'"]*[^\s])\s+(['"])(.*)\2/, unicodeAlphaNumeric: /[\p{L}\p{N}]/u, numericCharacterReference: /&#(?:(\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));/, numericCharacterReferenceOrAmpersand: /&#(?:(\d{1,7})|[Xx]([A-Fa-f0-9]{1,6}));|&(?!(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g, escapeTest: /[&<>"']/, escapeReplace: /[&<>"']/g, escapeTestNoEncode: /[<>"']|&(?!(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/, escapeReplaceNoEncode: /[<>"']|&(?!(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);)/g, caret: /(^|[^\[])\^/g, percentDecode: /%25/g, findPipe: /\|/g, splitPipe: / \|/, slashPipe: /\\\|/g, carriageReturn: /\r\n|\r/g, spaceLine: /^ +$/gm, notSpaceStart: /^\S*/, endingNewline: /\n$/, listItemRegex: (l) => new RegExp(`^( {0,3}${l})((?:[	 ][^\\n]*)?(?:\\n|$))`), nextBulletRegex: H2((l) => new RegExp(`^ {0,${l}}(?:[*+-]|\\d{1,9}[.)])((?:[ 	][^\\n]*)?(?:\\n|$))`)), hrRegex: H2((l) => new RegExp(`^ {0,${l}}((?:-[ 	]*){3,}|(?:_[ 	]*){3,}|(?:\\*[ 	]*){3,})(?:\\n+|$)`)), fencesBeginRegex: H2((l) => new RegExp(`^ {0,${l}}(?:\`\`\`|~~~)`)), headingBeginRegex: H2((l) => new RegExp(`^ {0,${l}}#{1,6}(?:\\s|$)`)), pedanticHeadingBeginRegex: H2((l) => new RegExp(`^ {0,${l}}#`)), htmlBeginRegex: H2((l) => new RegExp(`^ {0,${l}}(?:</?(?:${ge})(?:[ \\t]+|$|/?>)|<(?:(?:script|pre|style|textarea)(?:[\\s>]|$)|!--)|<\\?|<![A-Za-z]|<!\\[CDATA\\[)`, "i")), blockquoteBeginRegex: H2((l) => new RegExp(`^ {0,${l}}>`)), nestedContainerMarkers: /^(?: {0,3}(?:(?:[*+-]|\d{1,9}[.)])[ \t]+|>[ \t]?))+/ };
+var Ue = /^(?:[ \t]*(?:\n|$))+/;
+var Ke = /^((?: {4}| {0,3}\t)[^\n]+(?:\n(?:[ \t]*(?:\n|$))*)?)+/;
+var Xe = /^ {0,3}(`{3,}(?=[^`\n]*(?:\n|$))|~{3,})([^\n]*)(?:\n|$)(?:|([\s\S]*?)(?:\n|$))(?: {0,3}(?:(?=`)\1`*|(?=~)\1~*)[ \t]*(?=\n|$)|$)/;
+var V2 = /^ {0,3}((?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/;
+var Ve = /^ {0,3}(#{1,6})(?=\s|$)(.*)(?:\n+|$)/;
+var de = / {0,3}(?:[*+-]|\d{1,9}[.)])/;
+var ge = "address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|meta|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul";
+var J2 = d3(" {0,3}(?:</?(?:tag)(?:[ \\t]+|\\n|/?>)|<(?:(?:script|pre|style|textarea)(?:[\\s>]|$)|!--)|<\\?|<![A-Za-z]|<!\\[CDATA\\[)").replace("tag", ge).getRegex();
+var Le = /^(?!bull |blockCode|fences|blockquote|heading|html|table)((?:.|\n(?!\s*?\n|bull |fences|blockquote|heading|hr|html|table))+?)\n {0,3}(=+|-+)[ \t]*(?:\n+|$)/;
+var Ie = d3(Le).replace(/bull/g, de).replace(/blockCode/g, /(?: {4}| {0,3}\t)/).replace(/fences/g, / {0,3}(?:`{3,}|~{3,})/).replace(/blockquote/g, / {0,3}>/).replace(/heading/g, / {0,3}#{1,6}(?:\s|$)/).replace(/hr/g, / {0,3}(?:(?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/).replace(/\|table/g, "").replace(/html/g, J2).getRegex();
+var Je = d3(Le).replace(/bull/g, de).replace(/blockCode/g, /(?: {4}| {0,3}\t)/).replace(/fences/g, / {0,3}(?:`{3,}|~{3,})/).replace(/blockquote/g, / {0,3}>/).replace(/heading/g, / {0,3}#{1,6}(?:\s|$)/).replace(/hr/g, / {0,3}(?:(?:-[\t ]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]*){3,})(?:\n+|$)/).replace(/table/g, / {0,3}\|?(?:[:\- ]*\|)+[\:\- ]*\n/).replace(/html/g, J2).getRegex();
+var ke = /^([^\n]+(?:\n(?!hr|heading|lheading|blockquote|fences|list|html|table|[ \t]+\n)[^\n]+)*)/;
+var Ye = /^[^\n]+/;
+var fe = /(?!\s*\])(?:\\[\s\S]|[^\[\]\\\n]|\n(?![ \t]*\n))+/;
+var et = d3(/^ {0,3}\[(label)\]: *(?:\n[ \t]*)?([^<\s][^\s]*|<(?:\\.|[^\n<>\\])*>)(?:(?: +(?:\n[ \t]*)?| *\n[ \t]*)(title))? *(?:\n+|$)/).replace("label", fe).replace("title", /(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\\n]|\n(?!\n))*'|\((?:\\[\s\S]|[^()\\])*\))/).getRegex();
+var tt = d3(/^(bull)([ \t][^\n]*?)?(?:\n|$)/).replace(/bull/g, de).getRegex();
+var me = /<!--(?:-?>|[\s\S]*?(?:-->|$))/;
+var nt = d3("^ {0,3}(?:<(script|pre|style|textarea)[\\s>][\\s\\S]*?(?:</\\1>[^\\n]*\\n*|$)|comment[^\\n]*(\\n+|$)|<\\?[\\s\\S]*?(?:\\?>[^\\n]*\\n*|$)|<![A-Z][\\s\\S]*?(?:>[^\\n]*\\n*|$)|<!\\[CDATA\\[[\\s\\S]*?(?:\\]\\]>[^\\n]*\\n*|$)|</?(tag)(?:[ \\t]+|\\n|/?>|$)[\\s\\S]*?(?:(?:\\n[ \t]*)+\\n|$)|<(?!(?:script|pre|style|textarea)(?![a-z0-9-]))([a-z][a-z0-9-]*)(?:attribute)*?[ \\t]*/?>(?=[ \\t]*(?:\\n|$))[\\s\\S]*?(?:(?:\\n[ \t]*)+\\n|$)|</[a-z][a-z0-9-]*\\s*>(?=[ \\t]*(?:\\n|$))[\\s\\S]*?(?:(?:\\n[ \t]*)+\\n|$))", "i").replace("comment", me).replace("tag", ge).replace("attribute", /[ \t]+[a-zA-Z:_][\w.:-]*(?:[ \t]*=[ \t]*"[^"\n]*"|[ \t]*=[ \t]*'[^'\n]*'|[ \t]*=[ \t]*[^\s"'=<>`]+)?/).getRegex();
+var Ae = (l) => d3(ke).replace("hr", V2).replace("heading", " {0,3}#{1,6}(?:\\s|$)").replace("|lheading", "").replace("|table", "").replace("blockquote", " {0,3}>").replace("fences", " {0,3}(?:`{3,}(?=[^`\\n]*(?:\\n|$))|~~~)[^\\n]*(?:\\n|$)").replace("list", l).replace("html", J2).getRegex();
+var rt = Ae(/ {0,3}(?:[*+-]|1[.)])[ \t]+[^ \t\n]/);
+var st = Ae(/ {0,3}(?:[*+-]|\d{1,9}[.)])(?:[ \t]|\n|$)/);
+var ye = / {0,3}> ?(?:(?!blank)(paragraph)|[^\n]*)(?:\n|$)/;
+var it = d3(/^(first)(?:next)*/).replace("first", d3(ye).replace("blank", /[ \t]*(?:\n|$)| {4}/).getRegex()).replace("next", d3(ye).replace("blank", /[ \t]*(?:\n|$)/).getRegex()).replace(/paragraph/g, st).getRegex();
+var xe = { blockquote: it, code: Ke, def: et, fences: Xe, heading: Ve, hr: V2, html: nt, lheading: Ie, list: tt, newline: Ue, paragraph: rt, table: v3, text: Ye };
+var ot = d3(Ce + "(?:\\n((?:(?! *\\n|hr|heading|blockquote|code|fences|list|html).*(?:\\n|$))*)\\n*|$)").replace("hr", V2).replace("heading", " {0,3}#{1,6}(?:\\s|$)").replace("blockquote", " {0,3}>").replace("code", "(?: {4}| {0,3}\t)[^\\n]").replace("fences", " {0,3}(?:`{3,}(?=[^`\\n]*(?:\\n|$))|~~~)[^\\n]*(?:\\n|$)").replace("list", " {0,3}(?:[*+-]|1[.)])[ \\t]").replace("html", J2).getRegex();
+var at = { ...xe, lheading: Je, table: ot, paragraph: d3(ke).replace("hr", V2).replace("heading", " {0,3}#{1,6}(?:\\s|$)").replace("|lheading", "").replace("table", T3.tableHeader).replace("blockquote", " {0,3}>").replace("fences", " {0,3}(?:`{3,}(?=[^`\\n]*(?:\\n|$))|~~~)[^\\n]*(?:\\n|$)").replace("list", " {0,3}(?:[*+-]|1[.)])[ \\t]+[^ \\t\\n]").replace("html", J2).getRegex() };
+var lt = { ...xe, html: d3(`^ *(?:comment(?: *\\n|\\s*$)|<(tag)[\\s\\S]+?</\\1>(?: *\\n{2,}|\\s*$)|<tag(?:"[^"]*"|'[^']*'|\\s[^'"/>\\s]*)*?/?>(?: *\\n{2,}|\\s*$))`).replace("comment", me).replace(/tag/g, "(?!(?:a|em|strong|small|s|cite|q|dfn|abbr|data|time|code|var|samp|kbd|sub|sup|i|b|u|mark|ruby|rt|rp|bdi|bdo|span|br|wbr|ins|del|img)\\b)\\w+(?!:|[^\\w\\s@]*@)\\b").getRegex(), def: /^ *\[([^\]]+)\]: *<?([^\s>]+)>?(?: +(["(][^\n]+[")]))? *(?:\n+|$)/, heading: /^(#{1,6})(.*)(?:\n+|$)/, fences: v3, lheading: /^(.+?)\n {0,3}(=+|-+) *(?:\n+|$)/, paragraph: d3(ke).replace("hr", V2).replace("heading", ` *#{1,6} *[^
+]`).replace("|table", "").replace("blockquote", " {0,3}>").replace("|fences", "").replace("|list", "").replace("|html", "").replace("|tag", "").replace("lheading", Ie).getRegex() };
+var ut = /^\\([!"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~])/;
+var ct = /^(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/;
+var Ee = /^( {2,}|\\)\n(?!\s*$)[ \t]*/;
+var pt = /^(`+|[^`])(?:(?= {2,}\n)|[\s\S]*?(?:(?=[\\<!\[`*_]|\b_|$)|[^ ](?= {2,}\n)))/;
+var I2 = /[\p{P}\p{S}]/u;
+var N2 = /[\s\p{P}\p{S}]/u;
+var Y = /[^\s\p{P}\p{S}]/u;
+var ht = d3(/^((?![*_])punctSpace)/, "u").replace(/punctSpace/g, N2).getRegex();
+var dt = /[\p{Pi}\p{Ps}"']/u;
+var ze = /(?!~)[\p{P}\p{S}]/u;
+var gt = /(?!~)[\s\p{P}\p{S}]/u;
+var kt = /(?:[^\s\p{P}\p{S}]|~)/u;
+var ft = d3(/link|precode-code|html/, "g").replace("link", /\[(?:[^\[\]`]|(?<a>`+)[^`]+\k<a>(?!`))*?\]\((?:\\[\s\S]|[^\\\(\)]|\((?:\\[\s\S]|[^\\\(\)])*\))*\)/).replace("precode-", $e ? "(?<!`)()" : "(^^|[^`])").replace("code", /(?<b>`+)[^`]+\k<b>(?!`)/).replace("html", /<(?! )[^<>]*?>/).getRegex();
+var Me = /^(?:\*+(?:((?!\*)punct)|([^\s*]))?)|^_+(?:((?!_)punct)|([^\s_]))?/;
+var mt = d3(Me, "u").replace(/punct/g, I2).getRegex();
+var xt = d3(Me, "u").replace(/punct/g, ze).getRegex();
+var bt = /^(?:\*+(?:((?!\*)(?!openQuote)punct)|([^\s*]))?)|^_+(?:((?!_)(?!openQuote)punct)|([^\s_]))?/;
+var Rt = d3(bt, "u").replace(/openQuote/g, dt).replace(/punct/g, I2).getRegex();
+var Be = "^[^_*]*?__[^_*]*?\\*[^_*]*?(?=__)|[^*]+(?=[^*])|(?!\\*)punct(\\*+)(?=[\\s]|$)|notPunctSpace(\\*+)(?!\\*)(?=punctSpace|$)|(?!\\*)punctSpace(\\*+)(?=notPunctSpace)|[\\s](\\*+)(?!\\*)(?=punct)|(?!\\*)punct(\\*+)(?!\\*)(?=punct)|notPunctSpace(\\*+)(?=notPunctSpace)";
+var Tt = d3(Be, "gu").replace(/notPunctSpace/g, Y).replace(/punctSpace/g, N2).replace(/punct/g, I2).getRegex();
+var Ot = d3(Be, "gu").replace(/notPunctSpace/g, kt).replace(/punctSpace/g, gt).replace(/punct/g, ze).getRegex();
+var wt = "^[^_*]*?__[^_*]*?\\*[^_*]*?(?=__)|[^*]+(?=[^*])|(?!\\*)punct(\\*+)(?=[\\s]|$)|notPunctSpace(\\*+)(?!\\*)(?=punctSpace|$)|(?!\\*)[\\s](\\*+)(?=notPunctSpace)|[\\s](\\*+)(?!\\*)(?=punct)|(?!\\*)punct(\\*+)(?!\\*)(?=punct)|(?:(?!\\*)punct|notPunctSpace)(\\*+)(?!\\*)(?=notPunctSpace)";
+var Pt = d3(wt, "gu").replace(/notPunctSpace/g, Y).replace(/punctSpace/g, N2).replace(/punct/g, I2).getRegex();
+var yt = d3("^[^_*]*?\\*\\*[^_*]*?_[^_*]*?(?=\\*\\*)|[^_]+(?=[^_])|(?!_)punct(_+)(?=[\\s]|$)|notPunctSpace(_+)(?!_)(?=punctSpace|$)|(?!_)punctSpace(_+)(?=notPunctSpace)|[\\s](_+)(?!_)(?=punct)|(?!_)punct(_+)(?!_)(?=punct)", "gu").replace(/notPunctSpace/g, Y).replace(/punctSpace/g, N2).replace(/punct/g, I2).getRegex();
+var St = "^[^_*]*?\\*\\*[^_*]*?_[^_*]*?(?=\\*\\*)|[^_]+(?=[^_])|(?!_)punct(_+)(?=[\\s]|$)|notPunctSpace(_+)(?!_)(?=punctSpace|$)|(?!_)[\\s](_+)(?=notPunctSpace)|[\\s](_+)(?!_)(?=punct)|(?!_)punct(_+)(?!_)(?=punct)|(?:(?!_)punct|notPunctSpace)(_+)(?!_)(?=notPunctSpace)";
+var _t = d3(St, "gu").replace(/notPunctSpace/g, Y).replace(/punctSpace/g, N2).replace(/punct/g, I2).getRegex();
+var $t = d3(/^~~?(?:((?!~)punct)|[^\s~])/, "u").replace(/punct/g, I2).getRegex();
+var Ct = "^[^~]+(?=[^~])|(?!~)punct(~~?)(?=[\\s]|$)|notPunctSpace(~~?)(?!~)(?=punctSpace|$)|(?!~)punctSpace(~~?)(?=notPunctSpace)|[\\s](~~?)(?!~)(?=punct)|(?!~)punct(~~?)(?!~)(?=punct)|notPunctSpace(~~?)(?=notPunctSpace)";
+var Lt = d3(Ct, "gu").replace(/notPunctSpace/g, Y).replace(/punctSpace/g, N2).replace(/punct/g, I2).getRegex();
+var It = d3(/\\(punct)/, "gu").replace(/punct/g, I2).getRegex();
+var At = d3(/(`+)(?:[^`]|[^`][\s\S]*?[^`])\1(?!`)|`+|\\(punct)/, "gu").replace(/punct/g, I2).getRegex();
+var Et = d3(/^<(scheme:[^\s\x00-\x1f<>]*|email)>/).replace("scheme", /[a-zA-Z][a-zA-Z0-9+.-]{1,31}/).replace("email", /[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+(@)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+(?![-_])/).getRegex();
+var zt = d3(me).replace("(?:-->|$)", "-->").getRegex();
+var Mt = d3("^comment|^</[a-zA-Z][a-zA-Z0-9-]*\\s*>|^<[a-zA-Z][a-zA-Z0-9-]*(?:attribute)*?\\s*/?>|^<\\?[\\s\\S]*?\\?>|^<![a-zA-Z]+\\s[\\s\\S]*?>|^<!\\[CDATA\\[[\\s\\S]*?\\]\\]>").replace("comment", zt).replace("attribute", /\s+[a-zA-Z:_][\w.:-]*(?:\s*=\s*"[^"]*"|\s*=\s*'[^']*'|\s*=\s*[^\s"'=<>`]+)?/).getRegex();
+var De = /\[(?:\\[\s\S]|[^\[\]\\])*\]/;
+var ie = d3(/(?:\[(?:brackets|\\[\s\S]|[^\[\]\\])*\]|\\[\s\S]|`+(?!`)[^`]*?`+(?!`)|``+(?=\])|[^\[\]\\`])*?/).replace("brackets", De).getRegex();
+var oe = /\\[^ \t\n\x00-\x1f]|\\(?=[ \t\n])|[^ \t\n\x00-\x1f\\()]/;
+var Bt = d3(/\((?:char)*\)/).replace("char", oe).getRegex();
+var Dt = d3(/\((?:char|p1)*\)/).replace("char", oe).replace("p1", Bt).getRegex();
+var qt = d3(/\((?:char|p2)*\)/).replace("char", oe).replace("p2", Dt).getRegex();
+var Ht = d3(/(?!<)(?:char|p3)+/).replace("char", oe).replace("p3", qt).getRegex();
+var vt = d3(/^!?\[(label)\]\([ \t\n]*(href)(?:(?:[ \t]+(?:\n[ \t]*)?|\n[ \t]*)(title))?[ \t\n]*\)/).replace("label", ie).replace("href", d3(/<(?:\\.|[^\n<>\\])*>|bareHref|(?=\))/).replace("bareHref", Ht).getRegex()).replace("title", /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\((?:\\[\s\S]|[^)\\])*\)/).getRegex();
+var Zt = d3(/^!?\[(label)\]\[(ref)\]/).replace("label", ie).replace("ref", fe).getRegex();
+var jt = d3(/^!?\[(ref)\](?:\[\])?/).replace("ref", fe).getRegex();
+var Se = /(?!\s*\])(?:\\[\s\S]|[^\[\]\\]){1,999}/;
+var Ft = d3(/(?:[^\[\]\\`]*(?:\[(?:brackets|\\[\s\S]|[^\[\]\\])*\]|\\[\s\S]|`+(?!`)[^`]*?`+(?!`)|``+(?=\]))){0,999}?[^\[\]\\`]*?/).replace("brackets", De).getRegex();
+var Gt = d3("reflink|nolink(?!\\()", "g").replace("reflink", d3(/^!?\[(label)\]\[(ref)\]/).replace("label", Ft).replace("ref", Se).getRegex()).replace("nolink", d3(/^!?\[(ref)\](?:\[\])?/).replace("ref", Se).getRegex()).getRegex();
+var _e = /[hH][tT][tT][pP][sS]?|[fF][tT][pP]/;
+var Nt = /[A-Za-z0-9._+-]+@[a-zA-Z0-9-_]+(?:\.[a-zA-Z0-9-_]*[a-zA-Z0-9])+(?![\w-])/;
+var Qt = d3(/(?:mailto:email|xmpp:email(?:\/[A-Za-z0-9@.]+)?)/).replace(/email/g, Nt).getRegex();
+var be = { _backpedal: v3, anyPunctuation: It, anyPunctuationOutsideCode: At, autolink: Et, blockSkip: ft, br: Ee, code: ct, del: v3, delLDelim: v3, delRDelim: v3, emStrongLDelim: mt, emStrongRDelimAst: Tt, emStrongRDelimUnd: yt, escape: ut, link: vt, nolink: jt, punctuation: ht, reflink: Zt, reflinkSearch: Gt, tag: Mt, text: pt, url: v3 };
+var Wt = { ...be, emStrongLDelim: Rt, emStrongRDelimAst: Pt, emStrongRDelimUnd: _t, link: d3(/^!?\[(label)\]\((.*?)\)/).replace("label", ie).getRegex(), reflink: d3(/^!?\[(label)\]\s*\[([^\]]*)\]/).replace("label", ie).getRegex() };
+var he = { ...be, emStrongRDelimAst: Ot, emStrongLDelim: xt, delLDelim: $t, delRDelim: Lt, url: d3(/^emailProtocol|^((?:protocol):\/\/|www\.)(?:[a-zA-Z0-9\-]+\.?)+[^\s<]*|^email/).replace("emailProtocol", Qt).replace("protocol", _e).replace("email", /[A-Za-z0-9._+-]+(@)[a-zA-Z0-9-_]+(?:\.[a-zA-Z0-9-_]*[a-zA-Z0-9])+(?![\w-])/).getRegex(), _backpedal: /(?:[^?!.,:;*_'"~()&]+|\([^)]*\)|&(?![a-zA-Z0-9]+;$)|[?!.,:;*_'"~)]+(?!$))+/, del: /^(~~?)(?=[^\s~])((?:\\[\s\S]|[^\\])*?(?:\\[\s\S]|[^\s~\\]))\1(?=[^~]|$)/, text: d3(/^(?:[A-Za-z0-9.+-]+(?=@)|[^a-zA-Z0-9](?=emailProtocol)|(`+|~+|[^`~])(?:(?=[`~])|(?= {2,}\n)|(?=[a-zA-Z0-9.!#$%&'*+\/=?_`{\|}~-]+@)|[\s\S]*?(?:(?=[\\<!\[`*~_]|\b_|protocol:\/\/|wwwStart|$)|[^ ](?= {2,}\n)|[^a-zA-Z0-9](?=emailProtocol)|[^a-zA-Z0-9.!#$%&'*+\/=?_`{\|}~-](?=[a-zA-Z0-9.!#$%&'*+\/=?_`{\|}~-]+@))))/).replace("protocol", _e).replace(/emailProtocol/g, /(?:mailto|xmpp):/).replace("wwwStart", $e ? "(?<![^\\s*_~(])www\\." : "www\\.").getRegex() };
+var Ut = { ...he, br: d3(Ee).replace("{2,}", "*").getRegex(), text: d3(he.text).replace("\\b_", "\\b_| {2,}\\n").replace(/\{2,\}/g, "*").getRegex() };
+var ee = { normal: xe, gfm: at, pedantic: lt };
+var Q2 = { normal: be, gfm: he, breaks: Ut, pedantic: Wt };
+var Kt = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+var qe = (l) => Kt[l];
+function y3(l, e) {
+  if (e) {
+    if (T3.escapeTest.test(l))
+      return l.replace(T3.escapeReplace, qe);
+  } else if (T3.escapeTestNoEncode.test(l))
+    return l.replace(T3.escapeReplaceNoEncode, qe);
+  return l;
+}
+function ve(l) {
+  return T3.numericCharacterReference.test(l) ? l.replace(T3.numericCharacterReferenceOrAmpersand, (e, t, n) => {
+    if (t === undefined && n === undefined)
+      return "&amp;";
+    let r = t === undefined ? Number.parseInt(n, 16) : Number.parseInt(t, 10);
+    return r === 0 || r > 1114111 || r >= 55296 && r <= 57343 ? "�" : r === 38 ? "&amp;" : String.fromCodePoint(r);
+  }) : l;
+}
+function Re(l) {
+  try {
+    l = encodeURI(l).replace(T3.percentDecode, "%");
+  } catch {
+    return null;
+  }
+  return l;
+}
+function ae(l, e) {
+  let t = l.replace(T3.findPipe, (s, o, i) => {
+    let a = false, c = o;
+    for (;--c >= 0 && i[c] === "\\"; )
+      a = !a;
+    return a ? "|" : " |";
+  }), n = t.split(T3.splitPipe), r = 0;
+  if (n[0].trim() || n.shift(), n.length > 0 && !n.at(-1)?.trim() && n.pop(), e)
+    if (n.length > e)
+      n.splice(e);
+    else
+      for (;n.length < e; )
+        n.push("");
+  for (;r < n.length; r++)
+    n[r] = n[r].trim().replace(T3.slashPipe, "|");
+  return n;
+}
+function A3(l, e, t) {
+  let n = l.length;
+  if (n === 0)
+    return "";
+  let r = 0;
+  for (;r < n; ) {
+    let s = l.charAt(n - r - 1);
+    if (s === e && !t)
+      r++;
+    else if (s !== e && t)
+      r++;
+    else
+      break;
+  }
+  return l.slice(0, n - r);
+}
+function Te(l) {
+  let e = l.split(`
+`), t = e.length - 1;
+  for (;t >= 0 && T3.blankLine.test(e[t]); )
+    t--;
+  return e.length - t <= 2 ? l : e.slice(0, t + 1).join(`
+`);
+}
+function U2(l) {
+  return l.trim().replace(T3.multipleSpaceGlobal, " ").toLowerCase().toUpperCase().toLowerCase();
+}
+function Oe(l, e) {
+  if (l.indexOf(e[0]) === -1 && l.indexOf(e[1]) === -1)
+    return -1;
+  let t = 0;
+  for (let n = 0;n < l.length; n++)
+    if (l[n] === "\\")
+      n++;
+    else if (l[n] === e[0])
+      t++;
+    else if (l[n] === e[1] && (t--, t < 0))
+      return n;
+  return t > 0 ? -2 : -1;
+}
+var W = new WeakMap;
+function we(l) {
+  let e = { "*": -1, _: -1 }, t = -1, n = l.length;
+  for (let r = 0;r < n; r++) {
+    let s = l[r];
+    if (s !== "*" && s !== "_" && s !== "~")
+      continue;
+    let o = r === 0 ? `
+` : l[r - 1], i = r + 1;
+    for (;i < n && l[i] === s; )
+      i++;
+    o !== " " && o !== "\t" && o !== `
+` && o !== "\r" && o !== "\f" && (s === "~" ? t = r : e[s] = r), r = i - 1;
+  }
+  return { maskedSrc: l, lastPossibleEmStrongCloserIndex: e, lastPossibleDelCloserIndex: t };
+}
+function Ze(l, e) {
+  let t = we(e), n = W.get(l);
+  n ? n.push(t) : W.set(l, [t]);
+}
+function je(l) {
+  let e = W.get(l);
+  e && (e.pop(), e.length === 0 && W.delete(l));
+}
+function le(l, e, t) {
+  let n = W.get(l)?.at(-1);
+  return n && n.maskedSrc === e ? n.lastPossibleEmStrongCloserIndex[t] : we(e).lastPossibleEmStrongCloserIndex[t];
+}
+function ue(l, e) {
+  let t = W.get(l)?.at(-1);
+  return t && t.maskedSrc === e ? t.lastPossibleDelCloserIndex : we(e).lastPossibleDelCloserIndex;
+}
+function te(l, e = 0) {
+  let t = e, n = "";
+  for (let r of l)
+    if (r === "\t") {
+      let s = 4 - t % 4;
+      n += " ".repeat(s), t += s;
+    } else
+      n += r, t++;
+  return n;
+}
+function Fe(l) {
+  let e, t = false;
+  return l.map((n) => {
+    if (t)
+      return n;
+    let { depth: r, expanded: s, keptIndent: o, content: i } = Xt(n, e?.depth ?? 1 / 0);
+    if (e?.depth !== r && (e = undefined), e) {
+      let c = T3.blockquoteFenceClose.exec(i)?.[1];
+      return !c || c[0] !== e.marker[0] || c.length < e.marker.length ? o : (e = undefined, s);
+    }
+    if (t = T3.blockquoteListItemStart.test(i), t)
+      return n;
+    let a = T3.blockquoteFenceOpen.exec(i)?.[1];
+    return a && (e = { marker: a, depth: r }), s;
+  }).join(`
+`);
+}
+function Xt(l, e) {
+  let t = 0, n = 0, r = 0, s = 0, o = "";
+  for (;r < e; ) {
+    let u = t, g = n;
+    for (;l[u] === " " || l[u] === "\t"; )
+      g += He(l[u], g), u++;
+    if (l[u] !== ">" || g - s > 3)
+      break;
+    o += " ".repeat(g - n) + ">", r++, t = u + 1, n = g + 1, s = l[t] === " " || l[t] === "\t" ? n + 1 : n;
+  }
+  if (r === 0)
+    return { depth: r, expanded: l, keptIndent: l, content: l };
+  let i = "", a = "";
+  for (;(l[t] === " " || l[t] === "\t") && n < s + 4; ) {
+    let u = He(l[t], n);
+    i += " ".repeat(u), a += n < s && u > 1 ? " ".repeat(u) : l[t], n += u, t++;
+  }
+  let c = l.slice(t);
+  return { depth: r, expanded: o + i + c, keptIndent: o + a + c, content: " ".repeat(Math.max(0, n - s)) + c };
+}
+function He(l, e) {
+  return l === "\t" ? 4 - e % 4 : 1;
+}
+function Vt(l, e) {
+  let t = "";
+  for (let n = 0;n < l.length; n++) {
+    if (l[n] === "`") {
+      let r = e.inline.code.exec(l.slice(n));
+      if (r) {
+        t += r[0], n += r[0].length - 1;
+        continue;
+      }
+    }
+    if (l[n] === "\\" && (l[n + 1] === "[" || l[n + 1] === "]")) {
+      t += l[n + 1], n++;
+      continue;
+    }
+    t += l[n];
+  }
+  return t;
+}
+function Ge(l, e, t, n, r) {
+  let s = e.href, o = e.title || null, i = Vt(l[1], r), a = l[0].charAt(0) === "!", c = n.state.inLink, u = n.state.linkEmitted, g = n.state.inRawBlock;
+  n.state.inLink = true, n.state.linkEmitted = false;
+  let h = n.inlineTokens(i), p = n.state.linkEmitted;
+  if (n.state.linkEmitted = u, n.state.inLink = c, !a) {
+    if (p) {
+      n.state.inRawBlock = g;
+      return;
+    }
+    n.state.linkEmitted = true;
+  }
+  return { type: a ? "image" : "link", raw: t, href: s, title: o, text: i, tokens: h };
+}
+function Jt(l, e, t) {
+  let n = l.match(t.other.indentCodeCompensation);
+  if (n === null)
+    return e;
+  let r = n[1];
+  return e.split(`
+`).map((s) => {
+    let o = s.match(t.other.beginningSpace);
+    if (o === null)
+      return s;
+    let [i] = o;
+    return s.slice(Math.min(i.length, r.length));
+  }).join(`
+`);
+}
+function Ne(l, e, t, n) {
+  if (!e.includes("<"))
+    return false;
+  for (let r = 0;r < e.length; r++) {
+    if (e[r] === "\\") {
+      r++;
+      continue;
+    }
+    if (e[r] === "`") {
+      let i = n.inline.code.exec(e.slice(r));
+      if (i) {
+        r += i[0].length - 1;
+        continue;
+      }
+    }
+    if (e[r] !== "<")
+      continue;
+    let s = l.slice(t + r), o = n.inline.tag.exec(s) || n.inline.autolink.exec(s);
+    if (o) {
+      if (o[0].length > e.length - r)
+        return true;
+      r += o[0].length - 1;
+    }
+  }
+  return false;
+}
+var $2 = class {
+  options;
+  rules;
+  lexer;
+  constructor(e) {
+    this.options = e || _3;
+  }
+  space(e) {
+    let t = this.rules.block.newline.exec(e);
+    if (t && t[0].length > 0)
+      return { type: "space", raw: t[0] };
+  }
+  code(e) {
+    let t = this.rules.block.code.exec(e);
+    if (t) {
+      let n = this.options.pedantic ? t[0] : Te(t[0]), r = n.replace(this.rules.other.codeRemoveIndent, "");
+      return { type: "code", raw: n, codeBlockStyle: "indented", text: r };
+    }
+  }
+  fences(e) {
+    let t = this.rules.block.fences.exec(e);
+    if (t) {
+      let n = t[0], r = Jt(n, t[3] || "", this.rules);
+      return t[3] !== undefined && (r === "" || r.endsWith(`
+`)) && (r += `
+`), { type: "code", raw: n, lang: t[2] ? t[2].trim().replace(this.rules.inline.anyPunctuation, "$1") : t[2], text: r };
+    }
+  }
+  heading(e) {
+    let t = this.rules.block.heading.exec(e);
+    if (t) {
+      let n = t[2].trim();
+      if (this.rules.other.endingHash.test(n)) {
+        let r = A3(n, "#");
+        (this.options.pedantic || !r || this.rules.other.endingSpaceTabChar.test(r)) && (n = r.trim());
+      }
+      return { type: "heading", raw: A3(t[0], `
+`), depth: t[1].length, text: n, tokens: this.lexer.inline(n) };
+    }
+  }
+  hr(e) {
+    let t = this.rules.block.hr.exec(e);
+    if (t)
+      return { type: "hr", raw: A3(t[0], `
+`) };
+  }
+  blockquote(e) {
+    let t = this.rules.block.blockquote.exec(e);
+    if (t) {
+      let n = A3(t[0], `
+`).split(`
+`), r = "", s = "", o = [];
+      for (;n.length > 0; ) {
+        let i = false, a = [], c;
+        for (c = 0;c < n.length; c++)
+          if (this.rules.other.blockquoteStart.test(n[c]))
+            a.push(n[c]), i = true;
+          else if (!i)
+            a.push(n[c]);
+          else
+            break;
+        n = n.slice(c);
+        let u = a.join(`
+`), h = (this.lexer.state.top && !this.lexer.state.inBlockquote && u.includes("\t") ? Fe(a) : u).replace(this.rules.other.blockquoteMarkerWhitespace, (O, k, m) => m.startsWith(" ") ? k + " " + m.slice(1) : k + te(m, k.length)).replace(this.rules.other.blockquoteSetextReplace, `
+    $1`).replace(this.rules.other.blockquoteSetextReplace2, "");
+        r = r ? `${r}
+${u}` : u, s = s ? `${s}
+${h}` : h;
+        let p = this.lexer.state.top, x = this.lexer.state.inBlockquote;
+        if (this.lexer.state.top = true, this.lexer.state.inBlockquote = true, this.lexer.blockTokens(h, o, true), this.lexer.state.top = p, this.lexer.state.inBlockquote = x, n.length === 0)
+          break;
+        let f = o.at(-1);
+        if (f?.type === "code" || f?.type === "heading" || f?.type === "hr" || f?.type === "html" || f?.type === "table")
+          break;
+        if (f?.type === "blockquote") {
+          let O = f, k = n.join(`
+`), m = O.raw + `
+` + k.replace(this.rules.other.blockquoteSetextReplace2, "");
+          this.lexer.state.inBlockquote = true;
+          let S = this.blockquote(m);
+          this.lexer.state.inBlockquote = x, o[o.length - 1] = S;
+          let R = m.substring(S.raw.length).replace(/^\n/, ""), B = R ? R.split(`
+`).length : 0, L = B ? n.slice(0, -B) : n;
+          if (L.length > 0 && (r = `${r}
+${L.join(`
+`)}`), s = s.substring(0, s.length - O.text.length) + S.text, n = n.slice(L.length), n.length > 0 && this.rules.other.blockquoteStart.test(n[0]))
+            continue;
+          break;
+        } else if (f?.type === "list") {
+          let O = f, k = O.raw + `
+` + n.join(`
+`), m = this.list(k);
+          o[o.length - 1] = m;
+          let S = m.raw.length > O.raw.length ? k.slice(O.raw.length + 1, m.raw.length).split(`
+`).length : 0;
+          if (S > 0) {
+            let R = n.slice(0, S).join(`
+`);
+            r = `${r}
+${R}`, s = `${s}
+${R}`;
+          }
+          if (n = n.slice(S), n.length > 0 && !this.rules.other.blockquoteStart.test(n[0]))
+            break;
+          continue;
+        }
+      }
+      return { type: "blockquote", raw: r, tokens: o, text: s };
+    }
+  }
+  list(e) {
+    let t = this.rules.block.list.exec(e);
+    if (t) {
+      if (!this.options.pedantic && this.lexer.state.lastToken?.type === "text" && !this.rules.other.listInterruptsParagraph.test(e))
+        return;
+      let n = e, r = () => n.length - e.length, s = t[1].trim(), o = s.length > 1, i = { type: "list", raw: "", ordered: o, start: o ? +s.slice(0, -1) : "", loose: false, items: [] };
+      s = o ? `\\d{1,9}\\${s.slice(-1)}` : `\\${s}`, this.options.pedantic && (s = o ? s : "[*+-]");
+      let a = this.rules.other.listItemRegex(s), c = false;
+      for (;e; ) {
+        let h = false, p = "";
+        if (!(t = a.exec(e)) || this.rules.block.hr.test(e))
+          break;
+        let x = r();
+        e = e.substring(t[0].length);
+        let f = t[2].split(`
+`, 1)[0], O = t[1].length, k = this.options.pedantic ? te(f, O) : f.replace(this.rules.other.leadingSpaceTab, (L) => te(L, O)), m = e.split(`
+`, 1)[0], S = !k.trim(), R = 0;
+        if (this.options.pedantic ? (R = 2, p = k.trimStart()) : S ? R = O + 1 : (R = k.search(this.rules.other.nonSpaceChar), R = R > 4 ? 1 : R, p = k.slice(R), R += O), S && this.rules.other.blankLine.test(m) && (e = e.substring(m.length + 1), h = true), !h) {
+          let L = this.rules.other.nextBulletRegex(R), K = this.rules.other.hrRegex(R), re = this.rules.other.fencesBeginRegex(R), q = this.options.pedantic ? this.rules.other.pedanticHeadingBeginRegex(R) : this.rules.other.headingBeginRegex(R), X = this.rules.other.htmlBeginRegex(R), se = this.rules.other.blockquoteBeginRegex(R), ce = false;
+          for (;e; ) {
+            let Pe = e.split(`
+`, 1)[0], j;
+            if (m = Pe, this.options.pedantic ? (m = m.replace(this.rules.other.listReplaceNesting, "  "), j = m) : j = m.replace(this.rules.other.leadingSpaceTab, (C) => te(C)), re.test(m) || q.test(m) || X.test(m) || se.test(m) || L.test(m) || K.test(m))
+              break;
+            if (j.search(this.rules.other.nonSpaceChar) >= R || !m.trim())
+              p += `
+` + j.slice(R), ce = false;
+            else {
+              if (S)
+                break;
+              let C = k;
+              if (!this.options.pedantic && !p.includes(`
+`) && !k.includes("\t")) {
+                let F;
+                for (;!K.test(C) && (F = this.rules.other.nestedBlockMarker.exec(C)); )
+                  C = C.slice(F[0].length);
+                if (!C.trim())
+                  break;
+              }
+              if (C.replace(this.rules.other.tabCharGlobal, "    ").search(this.rules.other.nonSpaceChar) >= 4 || re.test(C) || q.test(C) || X.test(C) || K.test(C))
+                break;
+              if (!this.options.pedantic && !ce) {
+                let F = k.replace(this.rules.other.nestedContainerMarkers, "");
+                if (this.rules.block.fences.test(F) || this.rules.block.heading.test(F) || this.rules.block.hr.test(F))
+                  break;
+              }
+              let We = !this.options.pedantic && /^ {0,3}(?:=+|-+) *$/.test(m) && this.rules.block.lheading.test(`${k}
+${m}`) ? `    ${j.replace(/^ {0,3}/, "")}` : m;
+              p += `
+` + We, ce = true;
+            }
+            S = !m.trim(), e = e.substring(Pe.length + 1), k = j.slice(R);
+          }
+        }
+        let B = n.slice(x, r());
+        i.loose || (c ? i.loose = true : this.rules.other.doubleBlankLine.test(B) && (c = true)), i.items.push({ type: "list_item", raw: B, task: !!this.options.gfm && this.rules.other.listIsTask.test(p), loose: false, text: p, tokens: [] });
+      }
+      let u = i.items.at(-1);
+      if (u)
+        u.raw = u.raw.trimEnd(), u.text = u.text.trimEnd();
+      else
+        return;
+      i.raw = n.slice(0, r()).trimEnd();
+      let g = [];
+      for (let h of i.items)
+        if (this.lexer.state.top = false, g.push(this.lexer.inlineQueue.length), h.tokens = this.lexer.blockTokens(h.text, []), !i.loose) {
+          let p = h.tokens.filter((f) => f.type === "space"), x = p.length > 0 && p.some((f) => this.rules.other.anyLine.test(f.raw));
+          i.loose = x;
+        }
+      for (let h = 0;h < i.items.length; h++) {
+        let p = i.items[h], x = p.tokens[0];
+        if (p.task && (x?.type === "text" || x?.type === "paragraph")) {
+          p.text = p.text.replace(this.rules.other.listReplaceTask, ""), x.raw = x.raw.replace(this.rules.other.listReplaceTask, ""), x.text = x.text.replace(this.rules.other.listReplaceTask, "");
+          let f = this.lexer.inlineQueue;
+          for (let k = g[h];k < f.length; k++)
+            if (f[k].tokens === x.tokens) {
+              f[k].src = f[k].src.replace(this.rules.other.listReplaceTask, "");
+              break;
+            }
+          let O = this.rules.other.listTaskCheckbox.exec(p.raw);
+          if (O) {
+            let k = { type: "checkbox", raw: O[0] + " ", checked: O[0] !== "[ ]" };
+            p.checked = k.checked, i.loose ? p.tokens[0] && ["paragraph", "text"].includes(p.tokens[0].type) && "tokens" in p.tokens[0] && p.tokens[0].tokens ? (p.tokens[0].raw = k.raw + p.tokens[0].raw, p.tokens[0].text = k.raw + p.tokens[0].text, p.tokens[0].tokens.unshift(k)) : p.tokens.unshift({ type: "paragraph", raw: k.raw, text: k.raw, tokens: [k] }) : p.tokens.unshift(k);
+          }
+        } else
+          p.task && (p.task = false);
+      }
+      if (i.loose)
+        for (let h of i.items) {
+          h.loose = true;
+          for (let p of h.tokens)
+            p.type === "text" && (p.type = "paragraph");
+        }
+      return i;
+    }
+  }
+  html(e) {
+    let t = this.rules.block.html.exec(e);
+    if (t) {
+      if (this.lexer.state.lastToken?.type === "paragraph" && !this.rules.other.htmlBeginRegex(4).test(e))
+        return;
+      let n = Te(t[0]);
+      return { type: "html", block: true, raw: n, pre: t[1] === "pre" || t[1] === "script" || t[1] === "style", text: n };
+    }
+  }
+  def(e) {
+    let t = this.rules.block.def.exec(e);
+    if (t) {
+      if (!this.rules.other.startAngleBracket.test(t[2]) && Oe(t[2], "()") !== -1)
+        return;
+      let n = U2(t[1]), r = t[2] ? t[2].replace(this.rules.other.hrefBrackets, "$1").replace(this.rules.inline.anyPunctuation, "$1") : "", s = t[3] ? t[3].substring(1, t[3].length - 1).replace(this.rules.inline.anyPunctuation, "$1") : t[3];
+      return { type: "def", tag: n, raw: A3(t[0], `
+`), href: r, title: s };
+    }
+  }
+  table(e) {
+    let t, n;
+    if (this.options.gfm && !this.options.pedantic) {
+      let i = this.rules.other.tableHeader.exec(e);
+      if (!i || !this.rules.other.tableDelimiter.test(i[2]) || (t = ae(i[1]), n = i[2].replace(this.rules.other.tableAlignChars, "").split("|"), t.length !== n.length))
+        return;
+    }
+    let r = this.rules.block.table.exec(e);
+    if (!r || !this.rules.other.tableDelimiter.test(r[2]))
+      return;
+    t ??= ae(r[1]), n ??= r[2].replace(this.rules.other.tableAlignChars, "").split("|");
+    let s = r[3]?.trim() ? r[3].replace(this.rules.other.tableRowBlankLine, "").split(`
+`) : [], o = { type: "table", raw: A3(r[0], `
+`), header: [], align: [], rows: [] };
+    if (t.length === n.length) {
+      for (let i of n)
+        this.rules.other.tableAlignRight.test(i) ? o.align.push("right") : this.rules.other.tableAlignCenter.test(i) ? o.align.push("center") : this.rules.other.tableAlignLeft.test(i) ? o.align.push("left") : o.align.push(null);
+      for (let i = 0;i < t.length; i++)
+        o.header.push({ text: t[i], tokens: this.lexer.inline(t[i]), header: true, align: o.align[i] });
+      for (let i of s)
+        o.rows.push(ae(i, o.header.length).map((a, c) => ({ text: a, tokens: this.lexer.inline(a), header: false, align: o.align[c] })));
+      return o;
+    }
+  }
+  lheading(e) {
+    let t = this.rules.block.lheading.exec(e);
+    if (t) {
+      let n = t[1].trim();
+      return { type: "heading", raw: A3(t[0], `
+`), depth: t[2].charAt(0) === "=" ? 1 : 2, text: n, tokens: this.lexer.inline(n) };
+    }
+  }
+  paragraph(e) {
+    let t = this.rules.block.paragraph.exec(e);
+    if (t) {
+      let n = t[1].charAt(t[1].length - 1) === `
+` ? t[1].slice(0, -1) : t[1];
+      return { type: "paragraph", raw: t[0], text: n, tokens: this.lexer.inline(n) };
+    }
+  }
+  text(e) {
+    let t = this.rules.block.text.exec(e);
+    if (t) {
+      let n = t[0], r = t[0], s = this.rules.other.textIndentedContinuation.exec(e.slice(n.length));
+      return s && (n += s[0], r += s[0].replace(this.rules.other.codeRemoveIndent, "")), { type: "text", raw: n, text: r, tokens: this.lexer.inline(r) };
+    }
+  }
+  escape(e) {
+    if (e.charCodeAt(0) !== 92)
+      return;
+    let t = this.rules.inline.escape.exec(e);
+    if (t)
+      return { type: "escape", raw: t[0], text: t[1] };
+  }
+  tag(e) {
+    if (e.charCodeAt(0) !== 60)
+      return;
+    let t = this.rules.inline.tag.exec(e);
+    if (t)
+      return !this.lexer.state.inLink && this.rules.other.startATag.test(t[0]) ? this.lexer.state.inLink = true : this.lexer.state.inLink && this.rules.other.endATag.test(t[0]) && (this.lexer.state.inLink = false), !this.lexer.state.inRawBlock && this.rules.other.startPreScriptTag.test(t[0]) ? this.lexer.state.inRawBlock = true : this.lexer.state.inRawBlock && this.rules.other.endPreScriptTag.test(t[0]) && (this.lexer.state.inRawBlock = false), { type: "html", raw: t[0], inLink: this.lexer.state.inLink, inRawBlock: this.lexer.state.inRawBlock, block: false, text: t[0] };
+  }
+  link(e) {
+    if (this.lexer.state.linkParenPossible === false)
+      return;
+    let t = e.charCodeAt(0);
+    if (t !== 91 && t !== 33)
+      return;
+    let n = this.rules.inline.link.exec(e);
+    if (n) {
+      let r = n[0].charAt(0) === "!" ? 2 : 1;
+      if (!this.options.pedantic && Ne(e, n[1], r, this.rules))
+        return;
+      let s = n[2].trim();
+      if (!this.options.pedantic && this.rules.other.startAngleBracket.test(s)) {
+        if (!this.rules.other.endAngleBracket.test(s))
+          return;
+        let c = A3(s.slice(0, -1), "\\");
+        if ((s.length - c.length) % 2 === 0)
+          return;
+      } else {
+        let c = Oe(n[2], "()");
+        if (c === -2)
+          return;
+        if (c > -1) {
+          let g = (n[0].indexOf("!") === 0 ? 5 : 4) + n[1].length + c;
+          n[2] = n[2].substring(0, c), n[0] = n[0].substring(0, g).trim(), n[3] = "";
+        }
+      }
+      let o = A3(n[0].slice(0, -1), "\\");
+      if ((n[0].length - o.length) % 2 === 0)
+        return;
+      let i = n[2], a = "";
+      if (this.options.pedantic) {
+        let c = this.rules.other.pedanticHrefTitle.exec(i);
+        c && (i = c[1], a = c[3]);
+      } else
+        a = n[3] ? n[3].slice(1, -1) : "";
+      return i = i.trim(), this.rules.other.startAngleBracket.test(i) && (this.options.pedantic && !this.rules.other.endAngleBracket.test(s) ? i = i.slice(1) : i = i.slice(1, -1)), Ge(n, { href: i && i.replace(this.rules.inline.anyPunctuation, "$1"), title: a && a.replace(this.rules.inline.anyPunctuation, "$1") }, n[0], this.lexer, this.rules);
+    }
+  }
+  reflink(e, t) {
+    let n = e.charCodeAt(0);
+    if (n !== 91 && n !== 33)
+      return;
+    let r;
+    if ((r = this.rules.inline.reflink.exec(e)) || (r = this.rules.inline.nolink.exec(e))) {
+      let s = r[0].charAt(0) === "!" ? 2 : 1;
+      if (!this.options.pedantic && Ne(e, r[1], s, this.rules))
+        return;
+      let o = t[U2(r[2] || r[1])];
+      if (!o) {
+        let i = r[0].charAt(0);
+        return { type: "text", raw: i, text: i };
+      }
+      return Ge(r, o, r[0], this.lexer, this.rules);
+    }
+  }
+  emStrong(e, t, n = "") {
+    let r = this.rules.inline.emStrongLDelim.exec(e);
+    if (!r || !r[1] && !r[2] && !r[3] && !r[4])
+      return;
+    let s = r[0][0], o = n === s, i = t.length - e.length, a = i;
+    for (;!this.options.pedantic && a > 0 && t[a - 1] === s; )
+      a--;
+    let c = [...t.slice(Math.max(0, a - 2), a)].at(-1) ?? "", u = c === "*" || c === "_" || !!this.rules.inline.punctuation.exec(c);
+    a < i && (n = c);
+    let g = a < i ? u : n === "*" || n === "_" || !!this.rules.inline.punctuation.exec(n);
+    if (r[4] && n.match(this.rules.other.unicodeAlphaNumeric))
+      return;
+    let h = r[1] || r[3] || "";
+    if (!h || !n || g) {
+      let p = [...r[0]].length - 1, x, f, O = p, k = 0, m = i - a + p, S = !this.options.pedantic && !!c.trim() && (!!h || s === "*" && !u);
+      if (s !== "*" && s !== "_")
+        return;
+      let R = s === "*" ? this.rules.inline.emStrongRDelimAst : this.rules.inline.emStrongRDelimUnd, B = le(this, t, s), L = t.length - e.length + p;
+      if (B < L)
+        return;
+      t = t.slice(-1 * e.length + p);
+      let K = B - L;
+      for (R.lastIndex = 0;(r = R.exec(t)) !== null && !(r.index > K); ) {
+        if (x = r[1] || r[2] || r[3] || r[4] || r[5] || r[6], !x)
+          continue;
+        if (f = [...x].length, r[3] || r[4]) {
+          O += f;
+          continue;
+        } else if ((r[5] || r[6] || S) && m % 3 && !((m + f) % 3)) {
+          if (o && (r[5] || r[6]))
+            break;
+          k += f;
+          continue;
+        }
+        if (O -= f, O > 0)
+          continue;
+        f = Math.min(f, f + O + k);
+        let re = [...r[0]][0].length, q = e.slice(0, p + r.index + re + f);
+        if (Math.min(p, f) % 2) {
+          let se = q.slice(1, -1);
+          return { type: "em", raw: q, text: se, tokens: this.lexer.inlineTokens(se) };
+        }
+        let X = q.slice(2, -2);
+        return { type: "strong", raw: q, text: X, tokens: this.lexer.inlineTokens(X) };
+      }
+    }
+  }
+  codespan(e) {
+    if (e.charCodeAt(0) !== 96)
+      return;
+    let t = this.rules.inline.code.exec(e);
+    if (t) {
+      let n = t[2].replace(this.rules.other.newLineCharGlobal, " "), r = this.rules.other.nonSpaceChar.test(n), s = this.rules.other.startingSpaceChar.test(n) && this.rules.other.endingSpaceChar.test(n);
+      return r && s && (n = n.substring(1, n.length - 1)), { type: "codespan", raw: t[0], text: n };
+    }
+  }
+  br(e) {
+    let t = e.charCodeAt(0);
+    if (t !== 32 && t !== 92 && t !== 10)
+      return;
+    let n = this.rules.inline.br.exec(e);
+    if (n)
+      return { type: "br", raw: n[0] };
+  }
+  del(e, t, n = "") {
+    if (e.charCodeAt(0) !== 126)
+      return;
+    let r = this.rules.inline.delLDelim.exec(e);
+    if (!r)
+      return;
+    if (!(r[1] || "") || !n || this.rules.inline.punctuation.exec(n)) {
+      let o = [...r[0]].length - 1, i, a, c = o, u = this.rules.inline.delRDelim, g = ue(this, t), h = t.length - e.length + o;
+      if (g < h)
+        return;
+      t = t.slice(-1 * e.length + o);
+      let p = g - h;
+      for (u.lastIndex = 0;(r = u.exec(t)) !== null && !(r.index > p); ) {
+        if (i = r[1] || r[2] || r[3] || r[4] || r[5] || r[6], !i || (a = [...i].length, a !== o))
+          continue;
+        if (r[3] || r[4]) {
+          c += a;
+          continue;
+        }
+        if (c -= a, c > 0)
+          continue;
+        a = Math.min(a, a + c);
+        let x = [...r[0]][0].length, f = e.slice(0, o + r.index + x + a), O = f.slice(o, -o);
+        return { type: "del", raw: f, text: O, tokens: this.lexer.inlineTokens(O) };
+      }
+    }
+  }
+  autolink(e) {
+    if (e.charCodeAt(0) !== 60)
+      return;
+    let t = this.rules.inline.autolink.exec(e);
+    if (t) {
+      let n, r;
+      return t[2] === "@" ? (n = t[1], r = "mailto:" + n) : (n = t[1], r = n), { type: "link", raw: t[0], text: n, href: r, autolink: true, tokens: [{ type: "text", raw: n, text: n }] };
+    }
+  }
+  url(e) {
+    let t;
+    if (t = this.rules.inline.url.exec(e)) {
+      let n, r;
+      if (t[2] === "@")
+        n = t[0], r = "mailto:" + n;
+      else {
+        let s;
+        do
+          s = t[0], t[0] = this.rules.inline._backpedal.exec(t[0])?.[0] ?? "";
+        while (s !== t[0]);
+        n = t[0], t[1] === "www." ? r = "http://" + t[0] : r = t[0];
+      }
+      return { type: "link", raw: t[0], text: n, href: r, autolink: true, tokens: [{ type: "text", raw: n, text: n }] };
+    }
+  }
+  inlineText(e) {
+    let t = this.rules.inline.text.exec(e);
+    if (t) {
+      let n = this.lexer.state.inRawBlock;
+      return { type: "text", raw: t[0], text: n ? t[0] : ve(t[0]), escaped: n };
+    }
+  }
+};
+var w3 = class l {
+  tokens;
+  options;
+  state;
+  inlineQueue;
+  tokenizer;
+  constructor(e) {
+    this.tokens = [], this.tokens.links = Object.create(null), this.options = e || _3, this.options.tokenizer = this.options.tokenizer || new $2, this.tokenizer = this.options.tokenizer, this.tokenizer.options = this.options, this.tokenizer.lexer = this, this.inlineQueue = [], this.state = { inLink: false, inRawBlock: false, linkEmitted: false, linkParenPossible: true, top: true, inBlockquote: false };
+    let t = { other: T3, block: ee.normal, inline: Q2.normal };
+    this.options.pedantic ? (t.block = ee.pedantic, t.inline = Q2.pedantic) : this.options.gfm && (t.block = ee.gfm, this.options.breaks ? t.inline = Q2.breaks : t.inline = Q2.gfm), this.tokenizer.rules = t;
+  }
+  static get rules() {
+    return { block: ee, inline: Q2 };
+  }
+  static lex(e, t) {
+    return new l(t).lex(e);
+  }
+  static lexInline(e, t) {
+    return new l(t).inlineTokens(e);
+  }
+  lex(e) {
+    e = e.replace(T3.carriageReturn, `
+`), this.blockTokens(e, this.tokens);
+    for (let t = 0;t < this.inlineQueue.length; t++) {
+      let n = this.inlineQueue[t];
+      this.state.inRawBlock = false, this.inlineTokens(n.src, n.tokens);
+    }
+    return this.inlineQueue = [], this.tokens;
+  }
+  blockTokens(e, t = [], n = false) {
+    this.tokenizer.lexer = this;
+    let r = this.state.lastToken;
+    this.options.pedantic && (e = e.replace(T3.tabCharGlobal, "    ").replace(T3.spaceLine, ""));
+    let s = 1 / 0, o, i = this.options.gfm && !this.options.pedantic && this.tokenizer.paragraph === $2.prototype.paragraph;
+    for (;e; ) {
+      if (e.length < s)
+        s = e.length;
+      else {
+        this.infiniteLoopError(e.charCodeAt(0));
+        break;
+      }
+      this.state.lastToken = t.at(-1);
+      let a;
+      if (this.options.extensions?.block?.some((u) => (a = u.call({ lexer: this }, e, t)) ? (e = e.substring(a.raw.length), t.push(a), true) : false))
+        continue;
+      if (a = this.tokenizer.space(e)) {
+        e = e.substring(a.raw.length);
+        let u = t.at(-1);
+        a.raw.length === 1 && u !== undefined ? u.raw += `
+` : t.push(a);
+        continue;
+      }
+      if (a = this.tokenizer.code(e)) {
+        e = e.substring(a.raw.length);
+        let u = t.at(-1);
+        u?.type === "paragraph" || u?.type === "text" ? (u.raw += (u.raw.endsWith(`
+`) ? "" : `
+`) + a.raw, u.text += `
+` + a.text, this.inlineQueue.at(-1).src = u.text) : t.push(a);
+        continue;
+      }
+      if (a = this.tokenizer.fences(e)) {
+        e = e.substring(a.raw.length), t.push(a);
+        continue;
+      }
+      if (a = this.tokenizer.heading(e)) {
+        e = e.substring(a.raw.length), t.push(a);
+        continue;
+      }
+      if (a = this.tokenizer.hr(e)) {
+        e = e.substring(a.raw.length), t.push(a);
+        continue;
+      }
+      if (a = this.tokenizer.blockquote(e)) {
+        e = e.substring(a.raw.length), t.push(a);
+        continue;
+      }
+      if (a = this.tokenizer.list(e)) {
+        e = e.substring(a.raw.length), t.push(a);
+        continue;
+      }
+      if (a = this.tokenizer.html(e)) {
+        e = e.substring(a.raw.length), t.push(a);
+        continue;
+      }
+      if (a = this.tokenizer.def(e)) {
+        e = e.substring(a.raw.length);
+        let u = t.at(-1);
+        u?.type === "paragraph" || u?.type === "text" ? (u.raw += (u.raw.endsWith(`
+`) ? "" : `
+`) + a.raw, u.text += `
+` + a.raw, this.inlineQueue.at(-1).src = u.text) : (this.tokens.links[a.tag] || (this.tokens.links[a.tag] = { href: a.href, title: a.title }), t.push(a));
+        continue;
+      }
+      if (a = this.tokenizer.table(e)) {
+        e = e.substring(a.raw.length), t.push(a);
+        continue;
+      }
+      if (a = this.tokenizer.lheading(e)) {
+        e = e.substring(a.raw.length), t.push(a);
+        continue;
+      }
+      let c = e;
+      if (this.options.extensions?.startBlock) {
+        let u = 1 / 0, g = e.slice(1), h;
+        this.options.extensions.startBlock.forEach((p) => {
+          h = p.call({ lexer: this }, g), typeof h == "number" && h >= 0 && (u = Math.min(u, h));
+        }), u < 1 / 0 && u >= 0 && (c = e.substring(0, u + 1));
+      }
+      if (this.state.top && (a = this.tokenizer.paragraph(c))) {
+        let u = t.at(-1);
+        (n || u === o && i) && u?.type === "paragraph" ? (u.raw += (u.raw.endsWith(`
+`) ? "" : `
+`) + a.raw, u.text += `
+` + a.text, this.inlineQueue.pop(), this.inlineQueue.at(-1).src = u.text, o = u) : (t.push(a), o = a), n = c.length !== e.length, e = e.substring(a.raw.length);
+        continue;
+      }
+      if (a = this.tokenizer.text(e)) {
+        e = e.substring(a.raw.length);
+        let u = t.at(-1);
+        u?.type === "text" ? (u.raw += (u.raw.endsWith(`
+`) ? "" : `
+`) + a.raw, u.text += `
+` + a.text, this.inlineQueue.pop(), this.inlineQueue.at(-1).src = u.text) : t.push(a);
+        continue;
+      }
+      if (e) {
+        this.infiniteLoopError(e.charCodeAt(0));
+        break;
+      }
+    }
+    return this.state.top = true, this.state.lastToken = r, t;
+  }
+  inline(e, t = []) {
+    return this.inlineQueue.push({ src: e, tokens: t }), t;
+  }
+  linkInText(e) {
+    if (!e.includes("["))
+      return false;
+    let t = this.tokenizer.rules.inline.link;
+    for (let n of e.matchAll(this.tokenizer.rules.inline.blockSkip))
+      if (t.test(n[0]) && e.charAt(n.index - 1) !== "!")
+        return true;
+    for (let n of e.matchAll(this.tokenizer.rules.inline.reflinkSearch)) {
+      let r = n[0], s = r.lastIndexOf("[");
+      if (!(r.charAt(0) === "!" || !Object.hasOwn(this.tokens.links, U2(r.slice(s + 1, -1)))) && !(s > 1 && this.linkInText(r.slice(1, s - 1))))
+        return true;
+    }
+    return false;
+  }
+  inlineTokens(e, t = []) {
+    this.tokenizer.lexer = this;
+    let n = this.state.linkParenPossible;
+    this.state.linkParenPossible = e.includes(")");
+    try {
+      return this.#t(e, t);
+    } finally {
+      this.state.linkParenPossible = n;
+    }
+  }
+  #t(e, t) {
+    let n = e.includes("*") || e.includes("_") || e.includes("~"), r = n || this.options.hooks?.emStrongMask || this.tokenizer.emStrong !== $2.prototype.emStrong || this.tokenizer.del !== $2.prototype.del ? this.#r(e) : e;
+    if (!n)
+      return this.#e(e, r, t);
+    Ze(this.tokenizer, r);
+    try {
+      return this.#e(e, r, t);
+    } finally {
+      je(this.tokenizer);
+    }
+  }
+  #e(e, t, n) {
+    let r = false, s = "", o = 1 / 0;
+    for (;e; ) {
+      if (e.length < o)
+        o = e.length;
+      else {
+        this.infiniteLoopError(e.charCodeAt(0));
+        break;
+      }
+      r || (s = ""), r = false;
+      let i;
+      if (this.options.extensions?.inline?.some((u) => (i = u.call({ lexer: this }, e, n)) ? (e = e.substring(i.raw.length), n.push(i), true) : false))
+        continue;
+      if (i = this.tokenizer.escape(e)) {
+        e = e.substring(i.raw.length), n.push(i);
+        continue;
+      }
+      if (i = this.tokenizer.tag(e)) {
+        e = e.substring(i.raw.length), n.push(i);
+        continue;
+      }
+      if (i = this.tokenizer.link(e)) {
+        e = e.substring(i.raw.length), n.push(i);
+        continue;
+      }
+      if (i = this.tokenizer.reflink(e, this.tokens.links)) {
+        e = e.substring(i.raw.length);
+        let u = n.at(-1);
+        i.type === "text" && u?.type === "text" ? (u.raw += i.raw, u.text += i.text) : n.push(i);
+        continue;
+      }
+      let a = e[0];
+      if (a === "*" || a === "_") {
+        let u = t.length - e.length;
+        if (le(this.tokenizer, t, a) <= u) {
+          let h = 1;
+          for (;h < e.length && e.charCodeAt(h) === a.charCodeAt(0); )
+            h++;
+          let p = e.substring(0, h), x = n.at(-1);
+          x?.type === "text" && !x.escaped ? (x.raw += p, x.text += p) : n.push({ type: "text", raw: p, text: p, escaped: false }), e = e.substring(h), s = a, r = true;
+          continue;
+        }
+      } else if (a === "~") {
+        let u = t.length - e.length;
+        if (ue(this.tokenizer, t) <= u) {
+          let h = 1;
+          for (;h < e.length && e.charCodeAt(h) === 126; )
+            h++;
+          let p = e.substring(0, h), x = n.at(-1);
+          x?.type === "text" && !x.escaped ? (x.raw += p, x.text += p) : n.push({ type: "text", raw: p, text: p, escaped: false }), e = e.substring(h), s = a, r = true;
+          continue;
+        }
+      }
+      if (i = this.tokenizer.emStrong(e, t, s)) {
+        e = e.substring(i.raw.length), n.push(i);
+        continue;
+      }
+      if (i = this.tokenizer.codespan(e)) {
+        e = e.substring(i.raw.length), n.push(i);
+        continue;
+      }
+      if (i = this.tokenizer.br(e)) {
+        e = e.substring(i.raw.length), n.push(i);
+        continue;
+      }
+      if (i = this.tokenizer.del(e, t, s)) {
+        e = e.substring(i.raw.length), n.push(i);
+        continue;
+      }
+      if (i = this.tokenizer.autolink(e)) {
+        e = e.substring(i.raw.length), n.push(i);
+        continue;
+      }
+      if (!this.state.inLink && (i = this.tokenizer.url(e))) {
+        e = e.substring(i.raw.length), n.push(i);
+        continue;
+      }
+      let c = e;
+      if (this.options.extensions?.startInline) {
+        let u = 1 / 0, g = e.slice(1), h;
+        this.options.extensions.startInline.forEach((p) => {
+          h = p.call({ lexer: this }, g), typeof h == "number" && h >= 0 && (u = Math.min(u, h));
+        }), u < 1 / 0 && u >= 0 && (c = e.substring(0, u + 1));
+      }
+      if (i = this.tokenizer.inlineText(c)) {
+        e = e.substring(i.raw.length), i.raw.slice(-1) !== "_" && (s = i.raw.slice(-1)), r = true;
+        let u = n.at(-1);
+        u?.type === "text" ? (u.raw += i.raw, u.text += i.text) : n.push(i);
+        continue;
+      }
+      if (e) {
+        this.infiniteLoopError(e.charCodeAt(0));
+        break;
+      }
+    }
+    return n;
+  }
+  #n(e) {
+    let { blockSkip: t, tag: n, autolink: r } = this.tokenizer.rules.inline, s = "", o = 0, i;
+    for (t.lastIndex = 0;i = t.exec(e); ) {
+      let a = i.index + (i[2] ? i[2].length : 0), c = i.index + i[0].length;
+      if (e.charAt(a) === "<") {
+        let u = e.slice(a), g = n.exec(u) || r.exec(u);
+        if (!g) {
+          t.lastIndex = a + 1;
+          continue;
+        }
+        c = a + g[0].length, t.lastIndex = c;
+      }
+      s += e.slice(o, a) + "[" + "a".repeat(c - a - 2) + "]", o = c;
+    }
+    return s + e.slice(o);
+  }
+  #r(e) {
+    let t = e;
+    if (this.tokens.links && e.includes("[")) {
+      let n = this.tokenizer.rules.inline.reflinkSearch, r = (s) => {
+        let o = s.lastIndexOf("[");
+        if (!Object.hasOwn(this.tokens.links, U2(s.slice(o + 1, -1))))
+          return s;
+        if (o > 1 && s.charAt(0) !== "!") {
+          let i = s.slice(1, o - 1);
+          if (this.linkInText(i))
+            return "[" + i.replace(n, r) + "][" + "a".repeat(s.length - o - 2) + "]";
+        }
+        return "[" + "a".repeat(s.length - 2) + "]";
+      };
+      t = t.replace(n, r);
+    }
+    return t = t.replace(this.tokenizer.rules.inline.anyPunctuationOutsideCode, (n, r, s) => s ? "+".repeat(n.length) : r ? r + n.slice(r.length, -r.length).replace(/`/g, "+") + r : n), t = this.#n(t), t = this.options.hooks?.emStrongMask?.call({ lexer: this }, t) ?? t, t;
+  }
+  infiniteLoopError(e) {
+    let t = "Infinite loop on byte: " + e;
+    if (this.options.silent)
+      console.error(t);
+    else
+      throw new Error(t);
+  }
+};
+function Qe(l) {
+  return l.map((e) => e.type === "codespan" || e.type === "escape" ? { ...e, text: y3(e.text, true) } : ("tokens" in e) && e.tokens ? { ...e, tokens: Qe(e.tokens) } : e);
+}
+var E3 = class {
+  options;
+  parser;
+  constructor(e) {
+    this.options = e || _3;
+  }
+  space(e) {
+    return "";
+  }
+  code({ text: e, lang: t, escaped: n }) {
+    let r = (t || "").match(T3.notSpaceStart)?.[0], s = e ? e.replace(T3.endingNewline, "") + `
+` : "";
+    return r ? '<pre><code class="language-' + y3(r) + '">' + (n ? s : y3(s, true)) + `</code></pre>
+` : "<pre><code>" + (n ? s : y3(s, true)) + `</code></pre>
+`;
+  }
+  blockquote({ tokens: e }) {
+    return `<blockquote>
+${this.parser.parse(e)}</blockquote>
+`;
+  }
+  html({ text: e }) {
+    return e;
+  }
+  def(e) {
+    return "";
+  }
+  heading({ tokens: e, depth: t }) {
+    return `<h${t}>${this.parser.parseInline(e)}</h${t}>
+`;
+  }
+  hr(e) {
+    return `<hr>
+`;
+  }
+  list(e) {
+    let { ordered: t, start: n } = e, r = "";
+    for (let i = 0;i < e.items.length; i++) {
+      let a = e.items[i];
+      r += this.listitem(a);
+    }
+    let s = t ? "ol" : "ul", o = t && n !== 1 ? ' start="' + n + '"' : "";
+    return "<" + s + o + `>
+` + r + "</" + s + `>
+`;
+  }
+  listitem(e) {
+    return `<li>${this.parser.parse(e.tokens)}</li>
+`;
+  }
+  checkbox({ checked: e }) {
+    return "<input " + (e ? 'checked="" ' : "") + 'disabled="" type="checkbox"> ';
+  }
+  paragraph({ tokens: e }) {
+    return `<p>${this.parser.parseInline(e)}</p>
+`;
+  }
+  table(e) {
+    let t = "", n = "";
+    for (let s = 0;s < e.header.length; s++)
+      n += this.tablecell(e.header[s]);
+    t += this.tablerow({ text: n });
+    let r = "";
+    for (let s = 0;s < e.rows.length; s++) {
+      let o = e.rows[s];
+      n = "";
+      for (let i = 0;i < o.length; i++)
+        n += this.tablecell(o[i]);
+      r += this.tablerow({ text: n });
+    }
+    return r && (r = `<tbody>${r}</tbody>`), `<table>
+<thead>
+` + t + `</thead>
+` + r + `</table>
+`;
+  }
+  tablerow({ text: e }) {
+    return `<tr>
+${e}</tr>
+`;
+  }
+  tablecell(e) {
+    let t = this.parser.parseInline(e.tokens), n = e.header ? "th" : "td";
+    return (e.align ? `<${n} align="${e.align}">` : `<${n}>`) + t + `</${n}>
+`;
+  }
+  strong({ tokens: e }) {
+    return `<strong>${this.parser.parseInline(e)}</strong>`;
+  }
+  em({ tokens: e }) {
+    return `<em>${this.parser.parseInline(e)}</em>`;
+  }
+  codespan({ text: e }) {
+    return `<code>${y3(e, true)}</code>`;
+  }
+  br(e) {
+    return "<br>";
+  }
+  del({ tokens: e }) {
+    return `<del>${this.parser.parseInline(e)}</del>`;
+  }
+  link({ href: e, title: t, text: n, tokens: r, autolink: s }) {
+    let o = s ? y3(n, true) : this.parser.parseInline(r), i = Re(e);
+    if (i === null)
+      return o;
+    e = y3(i, s);
+    let a = '<a href="' + e + '"';
+    return t && (a += ' title="' + y3(t) + '"'), a += ">" + o + "</a>", a;
+  }
+  image({ href: e, title: t, text: n, tokens: r }) {
+    r && (n = this.parser.parseInline(Qe(r), this.parser.textRenderer));
+    let s = Re(e);
+    if (s === null)
+      return y3(n);
+    e = s;
+    let o = `<img src="${y3(e)}" alt="${y3(n)}"`;
+    return t && (o += ` title="${y3(t)}"`), o += ">", o;
+  }
+  text(e) {
+    return "tokens" in e && e.tokens ? this.parser.parseInline(e.tokens) : ("escaped" in e) && e.escaped ? e.text : y3(e.text);
+  }
+};
+var M = class {
+  parser;
+  strong({ text: e, tokens: t }) {
+    return t ? this.parser.parseInline(t, this) : e;
+  }
+  em({ text: e, tokens: t }) {
+    return t ? this.parser.parseInline(t, this) : e;
+  }
+  codespan({ text: e }) {
+    return e;
+  }
+  del({ text: e, tokens: t }) {
+    return t ? this.parser.parseInline(t, this) : e;
+  }
+  html({ text: e }) {
+    return e;
+  }
+  text({ text: e }) {
+    return e;
+  }
+  link({ text: e, tokens: t }) {
+    return t ? this.parser.parseInline(t, this) : e;
+  }
+  image({ text: e, tokens: t }) {
+    return t ? this.parser.parseInline(t, this) : e;
+  }
+  br() {
+    return `
+`;
+  }
+  checkbox({ raw: e }) {
+    return e;
+  }
+};
+var P2 = class l {
+  options;
+  renderer;
+  textRenderer;
+  constructor(e) {
+    this.options = e || _3, this.options.renderer = this.options.renderer || new E3, this.renderer = this.options.renderer, this.renderer.options = this.options, this.renderer.parser = this, this.textRenderer = new M, this.textRenderer.parser = this;
+  }
+  static parse(e, t) {
+    return new l(t).parse(e);
+  }
+  static parseInline(e, t) {
+    return new l(t).parseInline(e);
+  }
+  parse(e) {
+    this.renderer.parser = this;
+    let t = "";
+    for (let n = 0;n < e.length; n++) {
+      let r = e[n], s = this.options.extensions?.renderers;
+      if (s && Object.hasOwn(s, r.type) && s[r.type]) {
+        let i = r, a = s[i.type].call({ parser: this }, i);
+        if (a !== false || !["space", "hr", "heading", "code", "table", "blockquote", "list", "checkbox", "html", "def", "paragraph", "text"].includes(i.type)) {
+          t += a === false ? "" : a ?? "";
+          continue;
+        }
+      }
+      let o = r;
+      switch (o.type) {
+        case "space": {
+          t += this.renderer.space(o);
+          break;
+        }
+        case "hr": {
+          t += this.renderer.hr(o);
+          break;
+        }
+        case "heading": {
+          t += this.renderer.heading(o);
+          break;
+        }
+        case "code": {
+          t += this.renderer.code(o);
+          break;
+        }
+        case "table": {
+          t += this.renderer.table(o);
+          break;
+        }
+        case "blockquote": {
+          t += this.renderer.blockquote(o);
+          break;
+        }
+        case "list": {
+          t += this.renderer.list(o);
+          break;
+        }
+        case "checkbox": {
+          t += this.renderer.checkbox(o);
+          break;
+        }
+        case "html": {
+          t += this.renderer.html(o);
+          break;
+        }
+        case "def": {
+          t += this.renderer.def(o);
+          break;
+        }
+        case "paragraph": {
+          t += this.renderer.paragraph(o);
+          break;
+        }
+        case "text": {
+          t += this.renderer.text(o);
+          break;
+        }
+        default: {
+          let i = 'Token with "' + o.type + '" type was not found.';
+          if (this.options.silent)
+            return console.error(i), "";
+          throw new Error(i);
+        }
+      }
+    }
+    return t;
+  }
+  parseInline(e, t = this.renderer) {
+    this.renderer.parser = this;
+    let n = "";
+    for (let r = 0;r < e.length; r++) {
+      let s = e[r], o = this.options.extensions?.renderers;
+      if (o && Object.hasOwn(o, s.type) && o[s.type]) {
+        let a = o[s.type].call({ parser: this }, s);
+        if (a !== false || !["escape", "html", "link", "image", "checkbox", "strong", "em", "codespan", "br", "del", "text"].includes(s.type)) {
+          n += a === false ? "" : a ?? "";
+          continue;
+        }
+      }
+      let i = s;
+      switch (i.type) {
+        case "escape": {
+          n += t.text(i);
+          break;
+        }
+        case "html": {
+          n += t.html(i);
+          break;
+        }
+        case "link": {
+          n += t.link(i);
+          break;
+        }
+        case "image": {
+          n += t.image(i);
+          break;
+        }
+        case "checkbox": {
+          n += t.checkbox(i);
+          break;
+        }
+        case "strong": {
+          n += t.strong(i);
+          break;
+        }
+        case "em": {
+          n += t.em(i);
+          break;
+        }
+        case "codespan": {
+          n += t.codespan(i);
+          break;
+        }
+        case "br": {
+          n += t.br(i);
+          break;
+        }
+        case "del": {
+          n += t.del(i);
+          break;
+        }
+        case "text": {
+          n += t.text(i);
+          break;
+        }
+        default: {
+          let a = 'Token with "' + i.type + '" type was not found.';
+          if (this.options.silent)
+            return console.error(a), "";
+          throw new Error(a);
+        }
+      }
+    }
+    return n;
+  }
+};
+var z3 = class {
+  options;
+  block;
+  constructor(e) {
+    this.options = e || _3;
+  }
+  static passThroughHooks = new Set(["preprocess", "postprocess", "processAllTokens", "emStrongMask"]);
+  static passThroughHooksRespectAsync = new Set(["preprocess", "postprocess", "processAllTokens"]);
+  preprocess(e) {
+    return e;
+  }
+  postprocess(e) {
+    return e;
+  }
+  processAllTokens(e) {
+    return e;
+  }
+  emStrongMask(e) {
+    return e;
+  }
+  provideLexer(e = this.block) {
+    return e ? w3.lex : w3.lexInline;
+  }
+  provideParser(e = this.block) {
+    return e ? P2.parse : P2.parseInline;
+  }
+};
+function D3(l, e) {
+  if (Array.isArray(e))
+    for (let t = 0;t < e.length; t++)
+      l.push(e[t]);
+  else
+    l.push(e);
+}
+var ne = class {
+  defaults = G3();
+  options = this.setOptions;
+  parse = this.parseMarkdown(true);
+  parseInline = this.parseMarkdown(false);
+  Parser = P2;
+  Renderer = E3;
+  TextRenderer = M;
+  Lexer = w3;
+  Tokenizer = $2;
+  Hooks = z3;
+  constructor(...e) {
+    this.use(...e);
+  }
+  walkTokens(e, t) {
+    let n = [];
+    for (let r of e)
+      switch (D3(n, t.call(this, r)), r.type) {
+        case "table": {
+          let s = r;
+          for (let o of s.header)
+            D3(n, this.walkTokens(o.tokens, t));
+          for (let o of s.rows)
+            for (let i of o)
+              D3(n, this.walkTokens(i.tokens, t));
+          break;
+        }
+        case "list": {
+          let s = r;
+          D3(n, this.walkTokens(s.items, t));
+          break;
+        }
+        default: {
+          let s = r;
+          this.defaults.extensions?.childTokens?.[s.type] ? this.defaults.extensions.childTokens[s.type].forEach((o) => {
+            if (s[o]) {
+              let i = s[o].flat(1 / 0);
+              D3(n, this.walkTokens(i, t));
+            }
+          }) : s.tokens && D3(n, this.walkTokens(s.tokens, t));
+        }
+      }
+    return n;
+  }
+  use(...e) {
+    let t = this.defaults.extensions || { renderers: Object.create(null), childTokens: Object.create(null) };
+    return e.forEach((n) => {
+      let r = { ...n };
+      if (r.async = this.defaults.async || r.async || false, n.extensions && (n.extensions.forEach((s) => {
+        if (!s.name)
+          throw new Error("extension name required");
+        if ("renderer" in s) {
+          let o = t.renderers[s.name];
+          o ? t.renderers[s.name] = function(...i) {
+            let a = s.renderer.apply(this, i);
+            return a === false && (a = o.apply(this, i)), a;
+          } : t.renderers[s.name] = s.renderer;
+        }
+        if ("tokenizer" in s) {
+          if (!s.level || s.level !== "block" && s.level !== "inline")
+            throw new Error("extension level must be 'block' or 'inline'");
+          let o = t[s.level];
+          o ? o.unshift(s.tokenizer) : t[s.level] = [s.tokenizer], s.start && (s.level === "block" ? t.startBlock ? t.startBlock.push(s.start) : t.startBlock = [s.start] : s.level === "inline" && (t.startInline ? t.startInline.push(s.start) : t.startInline = [s.start]));
+        }
+        "childTokens" in s && s.childTokens && (t.childTokens[s.name] = s.childTokens);
+      }), r.extensions = t), n.renderer) {
+        let s = this.defaults.renderer || new E3(this.defaults);
+        for (let o in n.renderer) {
+          if (!(o in s))
+            throw new Error(`renderer '${o}' does not exist`);
+          if (["options", "parser"].includes(o))
+            continue;
+          let i = o, a = n.renderer[i], c = s[i];
+          s[i] = (...u) => {
+            let g = a.apply(s, u);
+            return g === false && (g = c.apply(s, u)), g === false ? "" : g ?? "";
+          };
+        }
+        r.renderer = s;
+      }
+      if (n.tokenizer) {
+        let s = this.defaults.tokenizer || new $2(this.defaults);
+        for (let o in n.tokenizer) {
+          if (!(o in s))
+            throw new Error(`tokenizer '${o}' does not exist`);
+          if (["options", "rules", "lexer"].includes(o))
+            continue;
+          let i = o, a = n.tokenizer[i], c = s[i];
+          s[i] = (...u) => {
+            let g = a.apply(s, u);
+            return g === false && (g = c.apply(s, u)), g;
+          };
+        }
+        r.tokenizer = s;
+      }
+      if (n.hooks) {
+        let s = this.defaults.hooks || new z3;
+        for (let o in n.hooks) {
+          if (!(o in s))
+            throw new Error(`hook '${o}' does not exist`);
+          if (["options", "block"].includes(o))
+            continue;
+          let i = o, a = n.hooks[i], c = s[i];
+          z3.passThroughHooks.has(o) ? s[i] = (u) => {
+            if (s.options.async && z3.passThroughHooksRespectAsync.has(o))
+              return (async () => {
+                let h = await a.call(s, u);
+                return c.call(s, h);
+              })();
+            let g = a.call(s, u);
+            return c.call(s, g);
+          } : s[i] = (...u) => {
+            if (s.options.async)
+              return (async () => {
+                let h = await a.apply(s, u);
+                return h === false && (h = await c.apply(s, u)), h;
+              })();
+            let g = a.apply(s, u);
+            return g === false && (g = c.apply(s, u)), g;
+          };
+        }
+        r.hooks = s;
+      }
+      if (n.walkTokens) {
+        let s = this.defaults.walkTokens, o = n.walkTokens;
+        r.walkTokens = function(i) {
+          let a = [];
+          return D3(a, o.call(this, i)), s && D3(a, s.call(this, i)), a;
+        };
+      }
+      this.defaults = { ...this.defaults, ...r };
+    }), this;
+  }
+  setOptions(e) {
+    return this.defaults = { ...this.defaults, ...e }, this;
+  }
+  lexer(e, t) {
+    return w3.lex(e, t ?? this.defaults);
+  }
+  parser(e, t) {
+    return P2.parse(e, t ?? this.defaults);
+  }
+  parseMarkdown(e) {
+    return (n, r) => {
+      let s = { ...r }, o = { ...this.defaults, ...s }, i = this.onError(!!o.silent, !!o.async);
+      if (this.defaults.async === true && s.async === false)
+        return i(new Error("marked(): The async option was set to true by an extension. Remove async: false from the parse options object to return a Promise."));
+      if (typeof n > "u" || n === null)
+        return i(new Error("marked(): input parameter is undefined or null"));
+      if (typeof n != "string")
+        return i(new Error("marked(): input parameter is of type " + Object.prototype.toString.call(n) + ", string expected"));
+      if (o.hooks && (o.hooks.options = o, o.hooks.block = e), o.async)
+        return (async () => {
+          let a = o.hooks ? await o.hooks.preprocess(n) : n, u = await (o.hooks ? await o.hooks.provideLexer(e) : e ? w3.lex : w3.lexInline)(a, o), g = o.hooks ? await o.hooks.processAllTokens(u) : u;
+          o.walkTokens && await Promise.all(this.walkTokens(g, o.walkTokens));
+          let p = await (o.hooks ? await o.hooks.provideParser(e) : e ? P2.parse : P2.parseInline)(g, o);
+          return o.hooks ? await o.hooks.postprocess(p) : p;
+        })().catch(i);
+      try {
+        o.hooks && (n = o.hooks.preprocess(n));
+        let c = (o.hooks ? o.hooks.provideLexer(e) : e ? w3.lex : w3.lexInline)(n, o);
+        o.hooks && (c = o.hooks.processAllTokens(c)), o.walkTokens && this.walkTokens(c, o.walkTokens);
+        let g = (o.hooks ? o.hooks.provideParser(e) : e ? P2.parse : P2.parseInline)(c, o);
+        return o.hooks && (g = o.hooks.postprocess(g)), g;
+      } catch (a) {
+        return i(a);
+      }
+    };
+  }
+  onError(e, t) {
+    return (n) => {
+      if (n.message += `
+Please report this to https://github.com/markedjs/marked.`, e) {
+        let r = "<p>An error occurred:</p><pre>" + y3(n.message + "", true) + "</pre>";
+        return t ? Promise.resolve(r) : r;
+      }
+      if (t)
+        return Promise.reject(n);
+      throw n;
+    };
+  }
+};
+var Z = new ne;
+function b(l, e) {
+  return Z.parse(l, e);
+}
+b.options = b.setOptions = function(l) {
+  return Z.setOptions(l), b.defaults = Z.defaults, pe(b.defaults), b;
+};
+b.getDefaults = G3;
+b.defaults = _3;
+function Yt(...l) {
+  return Z.use(...l), b.defaults = Z.defaults, pe(b.defaults), b;
+}
+b.use = Yt;
+b.walkTokens = function(l, e) {
+  return Z.walkTokens(l, e);
+};
+b.parseInline = Z.parseInline;
+b.Parser = P2;
+b.parser = P2.parse;
+b.Renderer = E3;
+b.TextRenderer = M;
+b.Lexer = w3;
+b.lexer = w3.lex;
+b.Tokenizer = $2;
+b.Hooks = z3;
+b.parse = b;
+var Gn = b.options;
+var Nn = b.setOptions;
+var Qn = b.walkTokens;
+var Wn = b.parseInline;
+var Kn = P2.parse;
+var Xn = w3.lex;
+
+// src/frontend/lib/markdown.ts
+function escapeHtml(text) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+var SAFE_URL = /^(https?:|mailto:)/i;
+function safeUrl(href) {
+  const trimmed = String(href ?? "").replace(/[\u0000-\u001f\u007f\s]+/g, "").trim();
+  return SAFE_URL.test(trimmed) ? String(href).trim() : null;
+}
+var marked = new ne({
+  gfm: true,
+  breaks: true,
+  async: false,
+  renderer: {
+    html({ text }) {
+      return escapeHtml(text);
+    },
+    link({ href, title, tokens }) {
+      const inner = this.parser.parseInline(tokens);
+      const url = safeUrl(href);
+      if (!url)
+        return inner;
+      const titleAttr = title ? ` title="${escapeHtml(title)}"` : "";
+      return `<a href="${escapeHtml(url)}"${titleAttr} target="_blank" rel="noopener noreferrer">${inner}</a>`;
+    },
+    image({ href, text }) {
+      const url = safeUrl(href);
+      const label = escapeHtml(text || "image");
+      return url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">[${label}]</a>` : `[${label}]`;
+    }
+  }
+});
+function markdownToHtml(text) {
+  return marked.parse(text ?? "", { async: false });
+}
+var hookInstalled = false;
+function installHook() {
+  if (hookInstalled)
+    return;
+  hookInstalled = true;
+  purify_default.addHook("afterSanitizeAttributes", (node) => {
+    if (node.tagName === "A") {
+      node.setAttribute("target", "_blank");
+      node.setAttribute("rel", "noopener noreferrer");
+    }
+  });
+}
+var PURIFY_CONFIG = {
+  ALLOWED_TAGS: [
+    "p",
+    "br",
+    "hr",
+    "strong",
+    "b",
+    "em",
+    "i",
+    "del",
+    "s",
+    "code",
+    "pre",
+    "blockquote",
+    "ul",
+    "ol",
+    "li",
+    "a",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "table",
+    "thead",
+    "tbody",
+    "tr",
+    "th",
+    "td",
+    "input",
+    "span"
+  ],
+  ALLOWED_ATTR: ["href", "title", "target", "rel", "class", "type", "checked", "disabled", "align", "start"],
+  ALLOW_DATA_ATTR: false
+};
+function purify(html) {
+  const instance = purify_default;
+  if (!instance.isSupported || typeof instance.sanitize !== "function")
+    return escapeHtml(html);
+  installHook();
+  return instance.sanitize(html, PURIFY_CONFIG);
+}
+var cache = new Map;
+var CACHE_LIMIT = 300;
+function renderMarkdown(text) {
+  const hit = cache.get(text);
+  if (hit !== undefined)
+    return hit;
+  const html = purify(markdownToHtml(text));
+  if (cache.size >= CACHE_LIMIT)
+    cache.delete(cache.keys().next().value);
+  cache.set(text, html);
+  return html;
+}
+function openLinkFromClick(event) {
+  const anchor = event.target?.closest?.("a[href]");
+  if (!anchor)
+    return;
+  event.preventDefault();
+  const url = safeUrl(anchor.getAttribute("href"));
+  if (url)
+    window.open(url, "_blank", "noopener,noreferrer");
+}
+
+// src/frontend/lib/reasoning.ts
+var CLOSED = /<(think|thinking)>([\s\S]*?)<\/\1>/i;
+var OPEN_ONLY = /<(think|thinking)>([\s\S]*)$/i;
+function splitReasoning(content, reasoning) {
+  const text = content ?? "";
+  if (reasoning && reasoning.trim())
+    return { content: text, reasoning: reasoning.trim() };
+  const closed = CLOSED.exec(text);
+  if (closed) {
+    return { content: (text.slice(0, closed.index) + text.slice(closed.index + closed[0].length)).trim(), reasoning: closed[2].trim() };
+  }
+  const open = OPEN_ONLY.exec(text);
+  if (open)
+    return { content: text.slice(0, open.index).trim(), reasoning: open[2].trim() };
+  return { content: text, reasoning: "" };
+}
+
+// src/frontend/components/message.tsx
+var formatTime = (timestamp) => new Date(timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+function Markdown({ text }) {
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-md",
+    onClick: openLinkFromClick,
+    dangerouslySetInnerHTML: { __html: renderMarkdown(text) }
+  }, undefined, false, undefined, this);
+}
+function MessageView({ msg, live, isLastAssistant, busy }) {
+  const controller = useController();
+  const [editing, setEditing] = d2(false);
+  const [draft, setDraft] = d2("");
+  const [copied, setCopied] = d2(false);
+  const area = T2(null);
+  const isUser = msg.role === "user";
+  const streaming = !!live;
+  const parts = splitReasoning(live ? live.content : msg.content, live ? live.reasoning : msg.reasoning);
+  const swipeTotal = msg.swipes?.length ?? 1;
+  const swipeIndex = msg.swipeIndex ?? 0;
+  const showSwipes = !isUser && (swipeTotal > 1 || isLastAssistant);
+  A2(() => {
+    const el = area.current;
+    if (!editing || !el)
+      return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 320)}px`;
+  }, [editing, draft]);
+  const startEdit = () => {
+    setDraft(msg.content);
+    setEditing(true);
+    setTimeout(() => area.current?.focus(), 0);
+  };
+  const save = async (regenerate) => {
+    const text = draft.trim();
+    if (!text)
+      return;
+    setEditing(false);
+    if (regenerate)
+      await controller.saveAndRegenerate(msg, text);
+    else if (text !== msg.content)
+      await controller.editMessage(msg.id, text);
+  };
+  const copy = async () => {
+    if (await copyText(msg.content)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    }
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: `lcp-msg ${isUser ? "lcp-user" : "lcp-assistant"}${msg.starred ? " lcp-starred" : ""}${streaming ? " lcp-streaming" : ""}`,
+    "data-id": msg.id,
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-bubble",
+        children: [
+          !isUser && parts.reasoning && /* @__PURE__ */ a2("details", {
+            class: "lcp-reasoning",
+            children: [
+              /* @__PURE__ */ a2("summary", {
+                children: streaming && !parts.content ? "Thinking..." : "Reasoning"
               }, undefined, false, undefined, this),
-              /* @__PURE__ */ a3("button", {
-                class: "lcp-btn",
-                onClick: () => run("fe-caps", async () => ctx.host?.capabilities),
-                children: "FE caps"
-              }, undefined, false, undefined, this),
-              /* @__PURE__ */ a3("button", {
-                class: "lcp-btn",
-                onClick: () => run("data", () => rpc.call("spike.data")),
-                children: "Data"
-              }, undefined, false, undefined, this),
-              /* @__PURE__ */ a3("button", {
-                class: "lcp-btn",
-                onClick: () => run("1MB", async () => (await rpc.call("spike.payload", { bytes: 1e6 }) ?? "").length),
-                children: "1 MB"
-              }, undefined, false, undefined, this),
-              /* @__PURE__ */ a3("button", {
-                class: "lcp-btn",
-                onClick: () => run("5MB", async () => (await rpc.call("spike.payload", { bytes: 5000000 }) ?? "").length),
-                children: "5 MB"
-              }, undefined, false, undefined, this),
-              busy ? /* @__PURE__ */ a3("button", {
-                class: "lcp-btn",
-                onClick: () => busy.abort(),
-                children: "Stop"
-              }, undefined, false, undefined, this) : /* @__PURE__ */ a3("button", {
-                class: "lcp-btn",
-                onClick: stream,
-                children: "Stream"
+              /* @__PURE__ */ a2(Markdown, {
+                text: parts.reasoning
               }, undefined, false, undefined, this)
             ]
           }, undefined, true, undefined, this),
-          /* @__PURE__ */ a3("pre", {
-            class: "lcp-stream",
-            children: streamText
+          editing ? /* @__PURE__ */ a2("div", {
+            class: "lcp-edit",
+            children: [
+              /* @__PURE__ */ a2("textarea", {
+                ref: area,
+                class: "lcp-input lcp-textarea",
+                value: draft,
+                onInput: (e) => setDraft(e.target.value),
+                onKeyDown: (e) => e.key === "Escape" && setEditing(false)
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("div", {
+                class: "lcp-edit-actions",
+                children: [
+                  /* @__PURE__ */ a2("button", {
+                    type: "button",
+                    class: "lcp-btn lcp-primary",
+                    onClick: () => void save(false),
+                    children: "Save"
+                  }, undefined, false, undefined, this),
+                  isUser && /* @__PURE__ */ a2("button", {
+                    type: "button",
+                    class: "lcp-btn",
+                    onClick: () => void save(true),
+                    disabled: busy,
+                    children: "Save & regenerate"
+                  }, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2("button", {
+                    type: "button",
+                    class: "lcp-btn lcp-ghostbtn",
+                    onClick: () => setEditing(false),
+                    children: "Cancel"
+                  }, undefined, false, undefined, this)
+                ]
+              }, undefined, true, undefined, this)
+            ]
+          }, undefined, true, undefined, this) : isUser ? /* @__PURE__ */ a2("div", {
+            class: "lcp-text",
+            children: msg.content
+          }, undefined, false, undefined, this) : parts.content ? /* @__PURE__ */ a2(Markdown, {
+            text: parts.content
+          }, undefined, false, undefined, this) : streaming ? /* @__PURE__ */ a2("div", {
+            class: "lcp-typing",
+            "aria-label": "Generating",
+            children: [
+              /* @__PURE__ */ a2("span", {}, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("span", {}, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("span", {}, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this) : !parts.reasoning && !msg.error ? /* @__PURE__ */ a2("div", {
+            class: "lcp-muted",
+            children: "(empty reply)"
+          }, undefined, false, undefined, this) : null,
+          streaming && parts.content && /* @__PURE__ */ a2("span", {
+            class: "lcp-cursor",
+            "aria-hidden": "true"
           }, undefined, false, undefined, this),
-          /* @__PURE__ */ a3("pre", {
-            class: "lcp-log",
-            children: log.join(`
-`)
+          msg.error && !streaming && /* @__PURE__ */ a2("div", {
+            class: "lcp-msg-error",
+            children: msg.error
           }, undefined, false, undefined, this)
         ]
       }, undefined, true, undefined, this),
-      /* @__PURE__ */ a3("div", {
+      !streaming && !editing && /* @__PURE__ */ a2("div", {
+        class: "lcp-msg-foot",
+        children: [
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-time",
+            children: formatTime(msg.timestamp)
+          }, undefined, false, undefined, this),
+          msg.usage && msg.usage.output > 0 && /* @__PURE__ */ a2("span", {
+            class: "lcp-time",
+            children: [
+              msg.usage.estimated ? "~" : "",
+              msg.usage.output,
+              " tokens"
+            ]
+          }, undefined, true, undefined, this),
+          showSwipes && /* @__PURE__ */ a2("span", {
+            class: "lcp-swipes",
+            children: [
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                class: "lcp-iconbtn lcp-small",
+                title: "Previous reply",
+                disabled: busy || swipeIndex <= 0,
+                onClick: () => void controller.stepSwipe(msg, -1),
+                children: /* @__PURE__ */ a2(Icon, {
+                  name: "chevronLeft",
+                  size: 14
+                }, undefined, false, undefined, this)
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("span", {
+                children: [
+                  swipeIndex + 1,
+                  "/",
+                  swipeTotal
+                ]
+              }, undefined, true, undefined, this),
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                class: "lcp-iconbtn lcp-small",
+                title: swipeIndex + 1 >= swipeTotal ? "Generate another reply" : "Next reply",
+                disabled: busy || swipeIndex + 1 >= swipeTotal && !isLastAssistant,
+                onClick: () => void controller.stepSwipe(msg, 1),
+                children: /* @__PURE__ */ a2(Icon, {
+                  name: "chevronRight",
+                  size: 14
+                }, undefined, false, undefined, this)
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-spacer"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-actions",
+            children: [
+              /* @__PURE__ */ a2(IconButton, {
+                icon: copied ? "check" : "copy",
+                size: 14,
+                title: "Copy",
+                class: "lcp-small",
+                onClick: () => void copy()
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2(IconButton, {
+                icon: "pencil",
+                size: 14,
+                title: "Edit",
+                class: "lcp-small",
+                disabled: busy,
+                onClick: startEdit
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2(IconButton, {
+                icon: "regen",
+                size: 14,
+                title: "Regenerate",
+                class: "lcp-small",
+                disabled: busy,
+                onClick: () => void controller.regenerateFrom(msg)
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2(IconButton, {
+                icon: msg.starred ? "starFill" : "star",
+                size: 14,
+                title: msg.starred ? "Remove star" : "Star",
+                class: `lcp-small${msg.starred ? " lcp-starred-btn" : ""}`,
+                onClick: () => void controller.toggleStar(msg)
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2(IconButton, {
+                icon: "trash",
+                size: 14,
+                title: "Delete",
+                class: "lcp-small",
+                danger: true,
+                disabled: busy,
+                onClick: () => void controller.deleteMessage(msg)
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+var Message = memo(MessageView);
+
+// src/frontend/components/message-list.tsx
+var STICK_THRESHOLD = 80;
+function MessageList() {
+  const state = useAppState();
+  const box = T2(null);
+  const stuck = T2(true);
+  const [away, setAway] = d2(false);
+  const session = state.bucket?.sessions.find((s) => s.id === state.bucket?.activeSessionId) ?? null;
+  const messages = session?.messages ?? [];
+  const stream = state.stream;
+  const lastAssistantId = [...messages].reverse().find((m) => m.role === "assistant")?.id;
+  const scrollToBottom = () => {
+    const el = box.current;
+    if (el)
+      el.scrollTop = el.scrollHeight;
+  };
+  A2(() => {
+    stuck.current = true;
+    setAway(false);
+    scrollToBottom();
+  }, [session?.id, state.chatId]);
+  F2(() => {
+    if (stuck.current)
+      scrollToBottom();
+  }, [messages.length, stream?.content, stream?.reasoning]);
+  const onScroll = () => {
+    const el = box.current;
+    if (!el)
+      return;
+    const isNear = el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_THRESHOLD;
+    stuck.current = isNear;
+    setAway((previous) => previous === !isNear ? previous : !isNear);
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-messages-wrap",
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-messages",
+        ref: box,
+        onScroll,
+        children: [
+          messages.length === 0 ? /* @__PURE__ */ a2("div", {
+            class: "lcp-empty",
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "bot",
+                size: 28
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("strong", {
+                children: "Ask about your story"
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("span", {
+                children: "Brainstorm, check continuity or plan the next scene. Nothing here is added to the roleplay."
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this) : messages.map((msg) => /* @__PURE__ */ a2(Message, {
+            msg,
+            live: stream && stream.messageId === msg.id ? stream : null,
+            isLastAssistant: msg.id === lastAssistantId,
+            busy: !!state.busy
+          }, msg.id, false, undefined, this)),
+          state.busy && !stream && /* @__PURE__ */ a2("div", {
+            class: "lcp-msg lcp-assistant",
+            children: /* @__PURE__ */ a2("div", {
+              class: "lcp-bubble",
+              children: /* @__PURE__ */ a2("div", {
+                class: "lcp-typing",
+                "aria-label": "Generating",
+                children: [
+                  /* @__PURE__ */ a2("span", {}, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2("span", {}, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2("span", {}, undefined, false, undefined, this)
+                ]
+              }, undefined, true, undefined, this)
+            }, undefined, false, undefined, this)
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      away && /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: "lcp-jump",
+        title: "Scroll to the latest message",
+        onClick: () => {
+          stuck.current = true;
+          scrollToBottom();
+          setAway(false);
+        },
+        children: /* @__PURE__ */ a2(Icon, {
+          name: "arrowDown",
+          size: 16
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/settings/fields.tsx
+var GENERATION_FIELDS = [
+  { key: "connectionProfileId", kind: "connection", label: "Connection", hint: "Which Lumiverse connection answers Copilot." },
+  { key: "maxTokens", kind: "number", label: "Max tokens", hint: "Upper limit for one reply.", min: 16, max: 200000 },
+  { key: "forceStreaming", kind: "streaming", label: "Stream replies", hint: "Show the reply as it is written." },
+  { key: "reasoningTrimStrings", kind: "textarea", label: "Reasoning trim strings", hint: "One per line; removed from replies before display.", rows: 3 }
+];
+var CONTEXT_FIELDS = [
+  { key: "contextDepth", kind: "number", label: "Context depth", hint: "Last roleplay messages sent to Copilot (0 = none).", min: 0, max: 9999 },
+  { key: "localHistoryLimit", kind: "number", label: "History limit", hint: "Copilot messages sent back as conversation history.", min: 1, max: 500 },
+  { key: "includeSystemPrompt", kind: "toggle", label: "Roleplay system prompt", hint: "Include the roleplay preset's system part." },
+  { key: "includeUserPersonality", kind: "toggle", label: "User persona", hint: "Include the active persona description." },
+  { key: "includeAlternateSwipes", kind: "toggle", label: "Alternate swipes", hint: "Include the last roleplay message's other swipes." },
+  { key: "includeHiddenMessages", kind: "toggle", label: "Hidden messages", hint: "Include roleplay messages that are hidden." },
+  { key: "includeStorySummary", kind: "toggle", label: "Story summary", hint: "Include Lumiverse's own story summary." },
+  { key: "applyRegexToContext", kind: "toggle", label: "Apply regex scripts", hint: "Clean roleplay messages with your regex scripts." }
+];
+var SYSTEM_PROMPT_FIELD = { key: "systemPrompt", kind: "systemPrompt", label: "System prompt", hint: "Instructions for Copilot itself.", rows: 8 };
+var OVERRIDE_FIELDS = [
+  CONTEXT_FIELDS[0],
+  CONTEXT_FIELDS[1],
+  GENERATION_FIELDS[0],
+  GENERATION_FIELDS[1],
+  GENERATION_FIELDS[2],
+  ...CONTEXT_FIELDS.slice(2),
+  GENERATION_FIELDS[3],
+  SYSTEM_PROMPT_FIELD
+];
+function connectionOptions(connections, current) {
+  const options = [{ value: "", label: "Current connection" }];
+  for (const connection of connections)
+    options.push({ value: connection.id, label: connection.model ? `${connection.name} (${connection.model})` : connection.name });
+  if (current && !connections.some((c) => c.id === current))
+    options.push({ value: current, label: "Unknown connection" });
+  return options;
+}
+var isInline = (kind) => kind !== "textarea" && kind !== "systemPrompt";
+function FieldControl(props) {
+  const { def, value, onChange } = props;
+  let control;
+  switch (def.kind) {
+    case "toggle":
+      control = /* @__PURE__ */ a2(Toggle, {
+        checked: value === true,
+        onChange
+      }, undefined, false, undefined, this);
+      break;
+    case "streaming":
+      control = /* @__PURE__ */ a2(Toggle, {
+        checked: value !== "off",
+        onChange: (on) => onChange(on ? "on" : "off")
+      }, undefined, false, undefined, this);
+      break;
+    case "number":
+      control = /* @__PURE__ */ a2(NumberField, {
+        value: Number(value) || 0,
+        min: def.min,
+        max: def.max,
+        onCommit: onChange
+      }, undefined, false, undefined, this);
+      break;
+    case "connection":
+      control = /* @__PURE__ */ a2(SelectField, {
+        value: String(value ?? ""),
+        options: connectionOptions(props.connections, String(value ?? "")),
+        onChange
+      }, undefined, false, undefined, this);
+      break;
+    case "textarea":
+      control = /* @__PURE__ */ a2(TextAreaField, {
+        value: String(value ?? ""),
+        rows: def.rows,
+        onCommit: onChange
+      }, undefined, false, undefined, this);
+      break;
+    case "systemPrompt":
+      control = /* @__PURE__ */ a2(TextAreaField, {
+        value: String(value ?? "") || DEFAULT_SYSTEM_PROMPT,
+        rows: def.rows,
+        onCommit: (text) => onChange(text === DEFAULT_SYSTEM_PROMPT ? "" : text)
+      }, undefined, false, undefined, this);
+      break;
+  }
+  return /* @__PURE__ */ a2(Field, {
+    label: def.label,
+    hint: def.hint,
+    stacked: !isInline(def.kind),
+    right: props.right,
+    children: control
+  }, undefined, false, undefined, this);
+}
+
+// src/frontend/components/settings/profiles-section.tsx
+function dirty(state) {
+  const { settings } = state;
+  try {
+    return isProfileDirty(settings.profiles[settings.activeProfile], snapshotProfile(settings));
+  } catch {
+    return false;
+  }
+}
+function ProfilesSection() {
+  const controller = useController();
+  const state = useAppState();
+  const { settings, chat, chatId } = state;
+  const names = Object.keys(settings.profiles);
+  const active = settings.activeProfile;
+  const hasActive = !!active && !!settings.profiles[active];
+  const isDirty = hasActive && dirty(state);
+  const charKey = controller.bindingKey("char");
+  const chatKey = controller.bindingKey("chat");
+  const binding = (key, scope, label) => {
+    const bound = key ? settings.profileBindings[key] : undefined;
+    return /* @__PURE__ */ a2("div", {
+      class: "lcp-binding",
+      children: [
+        /* @__PURE__ */ a2("span", {
+          class: "lcp-binding-text",
+          children: [
+            /* @__PURE__ */ a2("strong", {
+              children: label
+            }, undefined, false, undefined, this),
+            /* @__PURE__ */ a2("span", {
+              class: "lcp-muted",
+              children: !key ? "Not available" : bound ? `Uses "${bound}"` : "No profile bound"
+            }, undefined, false, undefined, this)
+          ]
+        }, undefined, true, undefined, this),
+        key && bound ? /* @__PURE__ */ a2("button", {
+          type: "button",
+          class: "lcp-btn",
+          onClick: () => controller.unbindProfile(scope),
+          children: "Unbind"
+        }, undefined, false, undefined, this) : /* @__PURE__ */ a2("button", {
+          type: "button",
+          class: "lcp-btn",
+          disabled: !key || !hasActive,
+          onClick: () => controller.bindProfile(scope),
+          children: [
+            'Bind "',
+            hasActive ? active : "...",
+            '"'
+          ]
+        }, undefined, true, undefined, this)
+      ]
+    }, undefined, true, undefined, this);
+  };
+  return /* @__PURE__ */ a2(Section, {
+    title: "Profiles",
+    children: [
+      /* @__PURE__ */ a2("p", {
+        class: "lcp-muted lcp-note",
+        children: "A profile stores the generation, context and prompt settings. Bind one to a character or chat to load it automatically."
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-profile-row",
+        children: /* @__PURE__ */ a2("div", {
+          class: "lcp-profile-select",
+          children: [
+            /* @__PURE__ */ a2(SelectField, {
+              value: hasActive ? active : "",
+              options: [{ value: "", label: names.length ? "No profile loaded" : "No profiles yet" }, ...names.map((name) => ({ value: name, label: name }))],
+              onChange: (name) => name && controller.selectProfile(name)
+            }, undefined, false, undefined, this),
+            isDirty && /* @__PURE__ */ a2("span", {
+              class: "lcp-dirty",
+              title: "Settings differ from the saved profile"
+            }, undefined, false, undefined, this)
+          ]
+        }, undefined, true, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-btn-row",
+        children: [
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-primary",
+            onClick: () => controller.saveActiveProfile(),
+            disabled: !hasActive && names.length > 0,
+            title: "Save the current settings into this profile",
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "save",
+                size: 14
+              }, undefined, false, undefined, this),
+              " Save"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            onClick: () => void controller.newProfile(),
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "plus",
+                size: 14
+              }, undefined, false, undefined, this),
+              " New"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            disabled: !hasActive,
+            onClick: () => void controller.renameProfile(),
+            children: "Rename"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            disabled: !hasActive,
+            onClick: () => controller.duplicateProfile(),
+            children: "Duplicate"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-danger",
+            disabled: !hasActive || names.length <= 1,
+            onClick: () => void controller.deleteProfile(),
+            children: "Delete"
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      binding(charKey, "char", chat?.characterName ? `Character: ${chat.characterName}` : "This character"),
+      binding(chatKey, "chat", chatId ? `This chat${chat?.chatName ? `: ${chat.chatName}` : ""}` : "This chat")
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/settings/prompt-section.tsx
+function PromptSection() {
+  const controller = useController();
+  const { settings, connections } = useAppState();
+  const [selected, setSelected] = d2("");
+  const presets = settings.promptPresets;
+  const names = Object.keys(presets);
+  const savePreset = async () => {
+    const text = settings.systemPrompt || DEFAULT_SYSTEM_PROMPT;
+    const result = await controller.ask({ title: "Save prompt preset", label: "Preset name", initial: selected || "My prompt", okLabel: "Save" });
+    const name = result?.value.trim();
+    if (!name)
+      return;
+    if (presets[name] !== undefined && name !== selected) {
+      const ok = await controller.env.confirm({ title: "Replace preset", message: `A preset named "${name}" exists. Replace it?`, confirmLabel: "Replace" });
+      if (!ok)
+        return;
+    }
+    controller.updateSettings({ promptPresets: { ...presets, [name]: text } });
+    setSelected(name);
+  };
+  const deletePreset = async () => {
+    if (!selected)
+      return;
+    const ok = await controller.env.confirm({ title: "Delete preset", message: `Delete the prompt preset "${selected}"?`, confirmLabel: "Delete", danger: true });
+    if (!ok)
+      return;
+    const next = { ...presets };
+    delete next[selected];
+    controller.updateSettings({ promptPresets: next });
+    setSelected("");
+  };
+  const load = (name) => {
+    setSelected(name);
+    if (name && presets[name] !== undefined)
+      controller.updateSettings({ systemPrompt: presets[name] === DEFAULT_SYSTEM_PROMPT ? "" : presets[name] });
+  };
+  return /* @__PURE__ */ a2(Section, {
+    title: "System prompt",
+    children: [
+      /* @__PURE__ */ a2(FieldControl, {
+        def: SYSTEM_PROMPT_FIELD,
+        value: settings.systemPrompt,
+        onChange: (v) => controller.updateSettings({ systemPrompt: v }),
+        connections
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-btn-row",
+        children: [
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            disabled: !settings.systemPrompt,
+            onClick: () => controller.updateSettings({ systemPrompt: "" }),
+            children: "Reset to default"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            onClick: () => void savePreset(),
+            children: "Save as preset"
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-profile-row",
+        children: [
+          /* @__PURE__ */ a2(SelectField, {
+            value: selected,
+            options: [{ value: "", label: names.length ? "Load a preset..." : "No saved presets" }, ...names.map((n) => ({ value: n, label: n }))],
+            onChange: load
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-danger",
+            disabled: !selected,
+            onClick: () => void deletePreset(),
+            children: "Delete"
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/settings/quick-prompts-section.tsx
+var clone2 = (prompts) => prompts.map((p) => ({ ...p }));
+function QuickPromptsSection() {
+  const controller = useController();
+  const { settings } = useAppState();
+  const prompts = settings.quickPrompts;
+  const sets = settings.quickPromptSets;
+  const setNames = Object.keys(sets);
+  const activeSet = settings.activeQuickPromptSet;
+  const hasSet = !!activeSet && !!sets[activeSet];
+  const write = (next) => controller.updateSettings({ quickPrompts: next });
+  const edit = (index, patch) => write(prompts.map((p, i) => i === index ? { ...p, ...patch } : p));
+  const move = (index, delta) => {
+    const next = [...prompts];
+    const target = index + delta;
+    if (target < 0 || target >= next.length)
+      return;
+    [next[index], next[target]] = [next[target], next[index]];
+    write(next);
+  };
+  const remove = async (index) => {
+    const ok = await controller.env.confirm({ title: "Delete quick prompt", message: `Delete "${prompts[index].label || "this prompt"}"?`, confirmLabel: "Delete", danger: true });
+    if (ok)
+      write(prompts.filter((_, i) => i !== index));
+  };
+  const add = () => write([...prompts, { id: `qp_${Date.now().toString(36)}`, label: "New prompt", icon: "", text: "" }]);
+  const loadSet = (name) => {
+    if (!name || !sets[name])
+      return controller.updateSettings({ activeQuickPromptSet: "" });
+    controller.updateSettings({ quickPrompts: clone2(sets[name]), activeQuickPromptSet: name });
+  };
+  const saveSetAs = async (forceAsk) => {
+    let name = hasSet && !forceAsk ? activeSet : "";
+    if (!name) {
+      const result = await controller.ask({ title: "Save quick prompt set", label: "Set name", initial: activeSet || "My prompts", okLabel: "Save" });
+      name = result?.value.trim() ?? "";
+    }
+    if (!name)
+      return;
+    controller.updateSettings({ quickPromptSets: { ...sets, [name]: clone2(prompts) }, activeQuickPromptSet: name });
+  };
+  const renameSet = async () => {
+    const result = await controller.ask({ title: "Rename set", label: "Set name", initial: activeSet, okLabel: "Rename" });
+    const name = result?.value.trim();
+    if (!name || name === activeSet)
+      return;
+    const next = {};
+    for (const [key, value] of Object.entries(sets))
+      next[key === activeSet ? name : key] = value;
+    controller.updateSettings({ quickPromptSets: next, activeQuickPromptSet: name });
+  };
+  const deleteSet = async () => {
+    const ok = await controller.env.confirm({ title: "Delete set", message: `Delete the set "${activeSet}"? The prompts in the list stay.`, confirmLabel: "Delete", danger: true });
+    if (!ok)
+      return;
+    const next = { ...sets };
+    delete next[activeSet];
+    controller.updateSettings({ quickPromptSets: next, activeQuickPromptSet: "" });
+  };
+  return /* @__PURE__ */ a2(Section, {
+    title: "Quick prompts",
+    actions: /* @__PURE__ */ a2("button", {
+      type: "button",
+      class: "lcp-btn",
+      onClick: add,
+      children: [
+        /* @__PURE__ */ a2(Icon, {
+          name: "plus",
+          size: 14
+        }, undefined, false, undefined, this),
+        " Add"
+      ]
+    }, undefined, true, undefined, this),
+    children: [
+      /* @__PURE__ */ a2("p", {
+        class: "lcp-muted lcp-note",
+        children: "Chips under the toolbar (lightning button). Clicking one sends its text."
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-qp-list",
+        children: [
+          prompts.length === 0 && /* @__PURE__ */ a2("div", {
+            class: "lcp-muted",
+            children: "No quick prompts."
+          }, undefined, false, undefined, this),
+          prompts.map((prompt, index) => /* @__PURE__ */ a2("div", {
+            class: "lcp-qp-item",
+            children: [
+              /* @__PURE__ */ a2("div", {
+                class: "lcp-qp-item-head",
+                children: [
+                  /* @__PURE__ */ a2(TextField, {
+                    class: "lcp-qp-icon-input",
+                    value: prompt.icon,
+                    maxLength: 4,
+                    placeholder: "Icon",
+                    onCommit: (icon) => edit(index, { icon })
+                  }, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2(TextField, {
+                    value: prompt.label,
+                    placeholder: "Label",
+                    onCommit: (label) => edit(index, { label })
+                  }, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2(IconButton, {
+                    icon: "arrowUp",
+                    size: 14,
+                    title: "Move up",
+                    class: "lcp-small",
+                    disabled: index === 0,
+                    onClick: () => move(index, -1)
+                  }, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2(IconButton, {
+                    icon: "arrowDown",
+                    size: 14,
+                    title: "Move down",
+                    class: "lcp-small",
+                    disabled: index === prompts.length - 1,
+                    onClick: () => move(index, 1)
+                  }, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2(IconButton, {
+                    icon: "trash",
+                    size: 14,
+                    title: "Delete",
+                    class: "lcp-small",
+                    danger: true,
+                    onClick: () => void remove(index)
+                  }, undefined, false, undefined, this)
+                ]
+              }, undefined, true, undefined, this),
+              /* @__PURE__ */ a2(TextAreaField, {
+                value: prompt.text,
+                rows: 2,
+                placeholder: "Text sent when the chip is clicked",
+                onCommit: (text) => edit(index, { text })
+              }, undefined, false, undefined, this)
+            ]
+          }, prompt.id, true, undefined, this))
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-profile-row",
+        children: /* @__PURE__ */ a2(SelectField, {
+          value: hasSet ? activeSet : "",
+          options: [{ value: "", label: setNames.length ? "Saved sets..." : "No saved sets" }, ...setNames.map((n) => ({ value: n, label: `${n} (${sets[n].length})` }))],
+          onChange: loadSet
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-btn-row",
+        children: [
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            onClick: () => void saveSetAs(false),
+            children: hasSet ? "Save set" : "Save as set"
+          }, undefined, false, undefined, this),
+          hasSet && /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            onClick: () => void saveSetAs(true),
+            children: "Save as..."
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            disabled: !hasSet,
+            onClick: () => void renameSet(),
+            children: "Rename"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-danger",
+            disabled: !hasSet,
+            onClick: () => void deleteSet(),
+            children: "Delete"
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/settings/window-section.tsx
+function HotkeyInput({ value, onChange }) {
+  const [recording, setRecording] = d2(false);
+  return /* @__PURE__ */ a2("input", {
+    class: "lcp-input lcp-hotkey",
+    type: "text",
+    readOnly: true,
+    value: recording ? "Press the keys..." : value,
+    title: "Click, then press the new shortcut",
+    onFocus: () => setRecording(true),
+    onBlur: () => setRecording(false),
+    onKeyDown: (event) => {
+      if (event.key === "Tab")
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      const next = hotkeyFromEvent(event);
+      if (next) {
+        onChange(next);
+        event.target.blur();
+      }
+    }
+  }, undefined, false, undefined, this);
+}
+function WindowSection() {
+  const controller = useController();
+  const { settings } = useAppState();
+  const set = (patch) => controller.updateSettings(patch);
+  return /* @__PURE__ */ a2(Section, {
+    title: "Window",
+    children: [
+      /* @__PURE__ */ a2(Field, {
+        stacked: true,
+        label: "Opacity",
+        hint: "Normal window opacity.",
+        children: /* @__PURE__ */ a2(Slider, {
+          value: settings.opacity,
+          min: 20,
+          max: 100,
+          suffix: "%",
+          onCommit: (opacity) => set({ opacity })
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(Field, {
+        stacked: true,
+        label: "Font size",
+        hint: "Scale of the text in the window.",
+        children: /* @__PURE__ */ a2(Slider, {
+          value: settings.fontScale,
+          min: 0.8,
+          max: 1.5,
+          step: 0.05,
+          suffix: "x",
+          onCommit: (fontScale) => set({ fontScale })
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(Field, {
+        stacked: true,
+        label: "Ghost opacity",
+        hint: "Opacity while ghost mode is on.",
+        children: /* @__PURE__ */ a2(Slider, {
+          value: settings.ghostModeOpacity,
+          min: 15,
+          max: 50,
+          suffix: "%",
+          onCommit: (ghostModeOpacity) => set({ ghostModeOpacity })
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(Field, {
+        stacked: true,
+        label: "Open / close hotkey",
+        right: /* @__PURE__ */ a2(Toggle, {
+          checked: settings.hotkeyEnabled,
+          onChange: (hotkeyEnabled) => set({ hotkeyEnabled })
+        }, undefined, false, undefined, this),
+        children: /* @__PURE__ */ a2(HotkeyInput, {
+          value: settings.hotkey,
+          onChange: (hotkey) => set({ hotkey })
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(Field, {
+        stacked: true,
+        label: "Ghost mode hotkey",
+        right: /* @__PURE__ */ a2(Toggle, {
+          checked: settings.ghostModeHotkeyEnabled,
+          onChange: (ghostModeHotkeyEnabled) => set({ ghostModeHotkeyEnabled })
+        }, undefined, false, undefined, this),
+        children: /* @__PURE__ */ a2(HotkeyInput, {
+          value: settings.ghostModeHotkey,
+          onChange: (ghostModeHotkey) => set({ ghostModeHotkey })
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/settings/global-tab.tsx
+var CHAR_FIELD_LABELS = [
+  ["name", "Name"],
+  ["description", "Description"],
+  ["personality", "Personality"],
+  ["scenario", "Scenario"],
+  ["first_mes", "First message"],
+  ["mes_example", "Example messages"],
+  ["alternate_greetings", "Alternate greetings"],
+  ["system_prompt", "Card system prompt"],
+  ["post_history_instructions", "Post-history instructions"],
+  ["depth_prompt", "Depth prompt"],
+  ["creator_notes", "Creator notes"],
+  ["tags", "Tags"]
+];
+function GlobalTab() {
+  const controller = useController();
+  const { settings, connections } = useAppState();
+  const value = (key) => settings[key];
+  const change = (key) => (next) => controller.updateSettings({ [key]: next });
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-settings-body",
+    children: [
+      /* @__PURE__ */ a2(ProfilesSection, {}, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(Section, {
+        title: "Connection and generation",
+        children: GENERATION_FIELDS.map((def) => /* @__PURE__ */ a2(FieldControl, {
+          def,
+          value: value(def.key),
+          onChange: change(def.key),
+          connections
+        }, def.key, false, undefined, this))
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(Section, {
+        title: "Context",
+        children: [
+          CONTEXT_FIELDS.map((def) => /* @__PURE__ */ a2(FieldControl, {
+            def,
+            value: value(def.key),
+            onChange: change(def.key),
+            connections
+          }, def.key, false, undefined, this)),
+          /* @__PURE__ */ a2(FieldControl, {
+            def: { key: "autoExpandMacros", kind: "toggle", label: "Expand macros", hint: "Expand {{char}}, {{user}} and other macros in what you type." },
+            value: settings.autoExpandMacros,
+            onChange: change("autoExpandMacros"),
+            connections
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2(Section, {
+        title: "Character fields",
+        children: [
+          /* @__PURE__ */ a2("p", {
+            class: "lcp-muted lcp-note",
+            children: "Which parts of the character card Copilot can see."
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-check-grid",
+            children: CHAR_FIELD_LABELS.map(([field, label]) => /* @__PURE__ */ a2(Toggle, {
+              label,
+              checked: settings.charEditFields[field] === true,
+              onChange: (checked) => controller.updateSettings({ charEditFields: { ...settings.charEditFields, [field]: checked } })
+            }, field, false, undefined, this))
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2(PromptSection, {}, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(QuickPromptsSection, {}, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(WindowSection, {}, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/settings/session-tab.tsx
+function SessionTab() {
+  const controller = useController();
+  const { settings, connections } = useAppState();
+  const session = controller.env.activeSession();
+  const globals = settings;
+  const overrides = session?.overrides;
+  const count = overrideCount(overrides, globals);
+  if (!session)
+    return /* @__PURE__ */ a2("div", {
+      class: "lcp-settings-body",
+      children: /* @__PURE__ */ a2("p", {
+        class: "lcp-muted",
+        children: "Open a chat to change this session's settings."
+      }, undefined, false, undefined, this)
+    }, undefined, false, undefined, this);
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-settings-body",
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-session-summary",
+        children: [
+          /* @__PURE__ */ a2("div", {
+            children: [
+              /* @__PURE__ */ a2("strong", {
+                children: session.name
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-muted",
+                children: count > 0 ? `${count} session override${count === 1 ? "" : "s"} active` : "Using the global settings"
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            disabled: count === 0 && !Object.keys(overrides ?? {}).length,
+            onClick: () => void controller.clearOverrides(),
+            children: "Reset all"
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("p", {
+        class: "lcp-muted lcp-note",
+        children: "Changes here apply to this session only. A value equal to the global one is not stored as an override."
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-section-body lcp-flat",
+        children: OVERRIDE_FIELDS.map((def) => {
+          const key = def.key;
+          const overridden = hasOverride(overrides, key) && !deepEqual(overrides[key], globals[key]);
+          const value = effectiveValue(globals, overrides, key);
+          return /* @__PURE__ */ a2("div", {
+            class: `lcp-override${overridden ? " lcp-overridden" : ""}`,
+            children: /* @__PURE__ */ a2(FieldControl, {
+              def,
+              value: key === "systemPrompt" && !value ? DEFAULT_SYSTEM_PROMPT : value,
+              connections,
+              onChange: (next) => void controller.setOverride(key, next),
+              right: overridden ? /* @__PURE__ */ a2("span", {
+                class: "lcp-override-tag",
+                children: [
+                  /* @__PURE__ */ a2("span", {
+                    class: "lcp-badge lcp-badge-accent",
+                    children: "overridden"
+                  }, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2(IconButton, {
+                    icon: "rotateCcw",
+                    size: 13,
+                    class: "lcp-small",
+                    title: "Back to the global value",
+                    onClick: () => void controller.clearOverride(key)
+                  }, undefined, false, undefined, this)
+                ]
+              }, undefined, true, undefined, this) : null
+            }, undefined, false, undefined, this)
+          }, key, false, undefined, this);
+        })
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/settings-panel.tsx
+function SettingsPanel() {
+  const controller = useController();
+  const state = useAppState();
+  const [tab, setTab] = d2("global");
+  const session = controller.env.activeSession();
+  const count = overrideCount(session?.overrides, state.settings);
+  A2(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape" && !state.dialog)
+        controller.setUi({ settingsOpen: false });
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [controller, state.dialog]);
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-settings",
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-settings-bar",
+        children: [
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-tabs",
+            role: "tablist",
+            children: [
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                role: "tab",
+                class: `lcp-tab${tab === "global" ? " lcp-active" : ""}`,
+                onClick: () => setTab("global"),
+                children: "Global"
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                role: "tab",
+                class: `lcp-tab${tab === "session" ? " lcp-active" : ""}`,
+                onClick: () => setTab("session"),
+                children: [
+                  "This session",
+                  count > 0 && /* @__PURE__ */ a2("span", {
+                    class: "lcp-badge lcp-badge-accent",
+                    children: count
+                  }, undefined, false, undefined, this)
+                ]
+              }, undefined, true, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-spacer"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(IconButton, {
+            icon: "x",
+            title: "Close settings",
+            onClick: () => controller.setUi({ settingsOpen: false })
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-settings-scroll",
+        children: tab === "global" ? /* @__PURE__ */ a2(GlobalTab, {}, undefined, false, undefined, this) : /* @__PURE__ */ a2(SessionTab, {}, undefined, false, undefined, this)
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/inspector.tsx
+function messageText(message) {
+  if (typeof message.content === "string")
+    return message.content;
+  return message.content.map((part) => part.type === "text" ? part.text : "[Image]").join(`
+`);
+}
+function openInspector(controller) {
+  const { ctx } = controller.env;
+  let modal;
+  try {
+    modal = ctx.ui.showModal({ title: "Payload inspector", width: 820, maxHeight: 720 });
+  } catch (error) {
+    controller.env.toast(`Could not open the inspector: ${errorMessage(error)}`);
+    return;
+  }
+  const root = modal.root;
+  root.classList.add("lcp-scope");
+  Q(/* @__PURE__ */ a2(Inspector, {
+    load: () => controller.previewPayload(controller.getDraft())
+  }, undefined, false, undefined, this), root);
+  modal.onDismiss(() => Q(null, root));
+}
+function Inspector({ load }) {
+  const [preview, setPreview] = d2(null);
+  const [error, setError] = d2(null);
+  const [tab, setTab] = d2("formatted");
+  const [copied, setCopied] = d2(false);
+  A2(() => {
+    load().then(setPreview, (e) => setError(errorMessage(e)));
+  }, []);
+  if (error)
+    return /* @__PURE__ */ a2("div", {
+      class: "lcp-inspector",
+      children: /* @__PURE__ */ a2("p", {
+        class: "lcp-error-text",
+        children: error
+      }, undefined, false, undefined, this)
+    }, undefined, false, undefined, this);
+  if (!preview)
+    return /* @__PURE__ */ a2("div", {
+      class: "lcp-inspector",
+      children: /* @__PURE__ */ a2("p", {
+        class: "lcp-muted",
+        children: "Building the payload..."
+      }, undefined, false, undefined, this)
+    }, undefined, false, undefined, this);
+  const json = JSON.stringify(preview.messages, null, 2);
+  const copy = async () => {
+    if (await copyText(tab === "json" ? json : preview.text)) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-inspector",
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-inspector-bar",
+        children: [
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-tabs",
+            role: "tablist",
+            children: [
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                class: `lcp-tab${tab === "formatted" ? " lcp-active" : ""}`,
+                onClick: () => setTab("formatted"),
+                children: "Formatted"
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                class: `lcp-tab${tab === "json" ? " lcp-active" : ""}`,
+                onClick: () => setTab("json"),
+                children: "JSON"
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-spacer"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-muted",
+            children: [
+              preview.messages.length,
+              " messages, ~",
+              preview.tokens.toLocaleString(),
+              " tokens"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            onClick: copy,
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: copied ? "check" : "copy",
+                size: 14
+              }, undefined, false, undefined, this),
+              " ",
+              copied ? "Copied" : "Copy"
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-inspector-body",
+        children: tab === "json" ? /* @__PURE__ */ a2("pre", {
+          class: "lcp-pre",
+          children: json
+        }, undefined, false, undefined, this) : preview.messages.map((message, index) => /* @__PURE__ */ a2("div", {
+          class: `lcp-payload lcp-payload-${message.role}`,
+          children: [
+            /* @__PURE__ */ a2("div", {
+              class: "lcp-payload-head",
+              children: [
+                message.role.toUpperCase(),
+                index > 0 ? ` #${index}` : ""
+              ]
+            }, undefined, true, undefined, this),
+            /* @__PURE__ */ a2("pre", {
+              class: "lcp-pre",
+              children: messageText(message)
+            }, undefined, false, undefined, this)
+          ]
+        }, index, true, undefined, this))
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/toolbar.tsx
+function Toolbar() {
+  const controller = useController();
+  const state = useAppState();
+  const { settings, chat, busy } = state;
+  const session = controller.env.activeSession();
+  const globals = settings;
+  const depth = contextDepthTarget(globals, session?.overrides);
+  const max = Math.max(1, chat?.messageCount ?? 0, depth.value);
+  const lastAssistant = [...session?.messages ?? []].reverse().find((m) => m.role === "assistant");
+  const canRegenerate = !busy && !!session && session.messages.length > 0;
+  const canContinue = !busy && !!lastAssistant && session.messages[session.messages.length - 1] === lastAssistant;
+  const setDepth = (value) => {
+    if (hasOverride(session?.overrides, "contextDepth"))
+      controller.setOverride("contextDepth", value);
+    else
+      controller.updateSettings({ contextDepth: value });
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-toolbar",
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: `lcp-ctx${depth.overridden ? " lcp-overridden" : ""}`,
+        children: [
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-ctx-label",
+            title: depth.overridden ? "Roleplay messages in context: overridden for this session" : "Roleplay messages sent as context (0 = none)",
+            children: "CTX"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(Slider, {
+            value: Math.min(depth.value, max),
+            min: 0,
+            max,
+            onCommit: setDepth,
+            class: "lcp-ctx-slider"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(NumberField, {
+            value: depth.value,
+            min: 0,
+            max: 9999,
+            onCommit: setDepth,
+            class: "lcp-ctx-number"
+          }, undefined, false, undefined, this),
+          depth.overridden && /* @__PURE__ */ a2(IconButton, {
+            icon: "rotateCcw",
+            size: 13,
+            title: "Use the global depth again",
+            class: "lcp-small",
+            onClick: () => void controller.clearOverride("contextDepth")
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("span", {
+        class: "lcp-spacer"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(IconButton, {
+        icon: "zap",
+        title: settings.quickPromptsVisible ? "Hide quick prompts" : "Show quick prompts",
+        active: settings.quickPromptsVisible,
+        onClick: () => controller.updateSettings({ quickPromptsVisible: !settings.quickPromptsVisible })
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(IconButton, {
+        icon: "eye",
+        title: "Inspect what will be sent",
+        disabled: !session,
+        onClick: () => openInspector(controller)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(IconButton, {
+        icon: "regen",
+        title: "Regenerate the last reply",
+        disabled: !canRegenerate,
+        onClick: () => void controller.regenerate()
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(IconButton, {
+        icon: "forward",
+        title: "Continue the last reply",
+        disabled: !canContinue,
+        onClick: () => void controller.continueReply()
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/app.tsx
+function Placeholder({ title, text, action }) {
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-placeholder",
+    children: [
+      /* @__PURE__ */ a2("strong", {
+        children: title
+      }, undefined, false, undefined, this),
+      text && /* @__PURE__ */ a2("span", {
+        class: "lcp-muted",
+        children: text
+      }, undefined, false, undefined, this),
+      action && /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: "lcp-btn",
+        onClick: action.run,
+        children: action.label
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function App(props) {
+  const controller = useController();
+  const state = useAppState();
+  const { settings } = state;
+  const opacity = (state.ghost ? settings.ghostModeOpacity : state.isMobile ? 100 : settings.opacity) / 100;
+  let body;
+  if (state.phase === "error") {
+    body = /* @__PURE__ */ a2(Placeholder, {
+      title: "Copilot could not start",
+      text: state.error ?? undefined,
+      action: { label: "Retry", run: () => void controller.init() }
+    }, undefined, false, undefined, this);
+  } else if (state.phase === "loading") {
+    body = /* @__PURE__ */ a2(Placeholder, {
+      title: "Starting Copilot..."
+    }, undefined, false, undefined, this);
+  } else if (!state.chatId) {
+    body = /* @__PURE__ */ a2(Placeholder, {
+      title: "Open a chat to use Copilot",
+      text: "Copilot works next to a roleplay chat and keeps its own conversation for each one."
+    }, undefined, false, undefined, this);
+  } else if (!state.bucket) {
+    body = /* @__PURE__ */ a2(Placeholder, {
+      title: state.chatLoading ? "Loading the chat..." : "Could not load this chat",
+      action: state.chatLoading ? undefined : { label: "Retry", run: () => void controller.setChat(state.chatId) }
+    }, undefined, false, undefined, this);
+  } else {
+    body = /* @__PURE__ */ a2($, {
+      children: [
+        /* @__PURE__ */ a2(Toolbar, {}, undefined, false, undefined, this),
+        /* @__PURE__ */ a2(MessageList, {}, undefined, false, undefined, this),
+        /* @__PURE__ */ a2(QuickPromptsBar, {}, undefined, false, undefined, this),
+        /* @__PURE__ */ a2(Composer, {}, undefined, false, undefined, this)
+      ]
+    }, undefined, true, undefined, this);
+  }
+  return /* @__PURE__ */ a2("div", {
+    class: `lcp-window lcp-scope${state.ghost ? " lcp-ghost" : ""}${state.isMobile ? " lcp-mobile" : ""}${settings.performanceMode ? " lcp-lowperf" : ""}`,
+    style: { opacity, ["--lcp-font-scale"]: String(settings.fontScale) },
+    children: [
+      /* @__PURE__ */ a2(Header, {
+        onClose: props.onClose,
+        onToggleGhost: props.onToggleGhost
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-content",
+        children: body
+      }, undefined, false, undefined, this),
+      state.settingsOpen && /* @__PURE__ */ a2(SettingsPanel, {}, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(DialogHost, {}, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(Toast, {}, undefined, false, undefined, this),
+      props.resizable && /* @__PURE__ */ a2("div", {
         class: "lcp-resize",
-        onPointerDown: startResize,
+        onPointerDown: props.onResizeStart,
         title: "Resize"
       }, undefined, false, undefined, this)
     ]
   }, undefined, true, undefined, this);
 }
 
-// src/frontend/styles.ts
-var STYLES = `
-.lcp-root { width: 100%; height: 100%; }
-.lcp-window {
-    position: relative; display: flex; flex-direction: column; width: 100%; height: 100%;
-    box-sizing: border-box; overflow: hidden;
-    background: var(--lumiverse-bg-elevated, #1e1e24); color: var(--lumiverse-text, #eee);
-    border: 1px solid var(--lumiverse-border, #444); border-radius: var(--lumiverse-radius, 10px);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
-    font-family: var(--lumiverse-font-family, inherit); font-size: calc(13px * var(--lumiverse-font-scale, 1));
-}
-.lcp-window.lcp-ghost { opacity: 0.35; pointer-events: none; }
-.lcp-window.lcp-ghost .lcp-header { pointer-events: auto; }
-.lcp-header {
-    display: flex; align-items: center; gap: 6px; padding: 6px 8px; cursor: move; user-select: none;
-    border-bottom: 1px solid var(--lumiverse-border, #444); background: var(--lumiverse-fill-subtle, transparent);
-}
-.lcp-title { flex: 1; font-weight: 600; }
-.lcp-body { flex: 1; display: flex; flex-direction: column; gap: 6px; padding: 8px; min-height: 0; overflow: auto; }
-.lcp-row { display: flex; flex-wrap: wrap; gap: 4px; }
-.lcp-btn {
-    padding: 3px 8px; border-radius: 6px; cursor: pointer; font: inherit;
-    background: var(--lumiverse-fill, #333); color: inherit; border: 1px solid var(--lumiverse-border, #444);
-}
-.lcp-btn:hover { border-color: var(--lumiverse-primary, #8af); }
-.lcp-stream, .lcp-log { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 0.9em; }
-.lcp-stream { max-height: 30%; overflow: auto; color: var(--lumiverse-text-muted, #aaa); }
-.lcp-resize {
-    position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize;
-    background: linear-gradient(135deg, transparent 50%, var(--lumiverse-border, #666) 50%);
-}
-`;
-
-// src/frontend/index.tsx
-var DEFAULT_SIZE = { width: 420, height: 560 };
-var MIN_SIZE = { width: 300, height: 260 };
+// src/frontend/window-manager.tsx
+var DEFAULT_SIZE = { width: 440, height: 600 };
+var MIN_SIZE = { width: 320, height: 300 };
 var GEOMETRY_KEY = "lumi_copilot.window";
 function loadGeometry() {
   try {
-    const raw = localStorage.getItem(GEOMETRY_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+    const raw = JSON.parse(localStorage.getItem(GEOMETRY_KEY) ?? "null");
+    if (raw && [raw.x, raw.y, raw.width, raw.height].every((n) => typeof n === "number" && Number.isFinite(n)))
+      return raw;
+  } catch {}
+  return null;
 }
 function saveGeometry(geometry) {
   try {
     localStorage.setItem(GEOMETRY_KEY, JSON.stringify(geometry));
   } catch {}
 }
-function setup(ctx) {
+var clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max));
+function createWindowManager(ctx, controller) {
+  const { store } = controller;
+  const isMobile = store.get().isMobile;
   const cleanups = [];
-  const rpc = createRpcClient(ctx);
-  cleanups.push(() => rpc.dispose());
-  cleanups.push(ctx.dom.addStyle(STYLES));
   let widget = null;
   let size = { ...DEFAULT_SIZE };
+  let ghostTargets = [];
+  const isVisible = () => !!widget && widget.isVisible();
+  function collectGhostTargets(root) {
+    const wrapper = root.closest('[class*="_widget_"]');
+    return [root, root.parentElement, wrapper].filter((el, index, all) => !!el && all.indexOf(el) === index);
+  }
+  function setGhost(on) {
+    for (const el of ghostTargets)
+      el.style.pointerEvents = on ? "none" : "";
+    if (store.get().ghost !== on)
+      controller.setUi({ ghost: on });
+  }
+  function remember() {
+    if (!widget || isMobile)
+      return;
+    saveGeometry({ ...widget.getPosition(), ...size });
+  }
+  function startResize(event) {
+    if (!widget)
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    const start = { x: event.clientX, y: event.clientY, ...size };
+    const move = (e) => {
+      size = {
+        width: clamp(start.width + e.clientX - start.x, MIN_SIZE.width, window.innerWidth - 8),
+        height: clamp(start.height + e.clientY - start.y, MIN_SIZE.height, window.innerHeight - 8)
+      };
+      widget?.setSize(size.width, size.height);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      remember();
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
   function ensureWidget() {
     if (widget)
       return widget;
-    const saved = loadGeometry();
-    size = saved ? { width: saved.width, height: saved.height } : { ...DEFAULT_SIZE };
-    const initialPosition = saved ? { x: saved.x, y: saved.y } : { x: Math.max(12, window.innerWidth - size.width - 24), y: 80 };
-    widget = ctx.ui.createFloatWidget({ ...size, initialPosition, chromeless: true, tooltip: "Copilot" });
-    widget.root.classList.add("lcp-root");
+    if (isMobile) {
+      widget = ctx.ui.createFloatWidget({ fullscreen: true, chromeless: true, tooltip: "Copilot" });
+    } else {
+      const saved = loadGeometry();
+      size = saved ? { width: clamp(saved.width, MIN_SIZE.width, window.innerWidth - 8), height: clamp(saved.height, MIN_SIZE.height, window.innerHeight - 8) } : { ...DEFAULT_SIZE };
+      const initialPosition = saved ? { x: clamp(saved.x, 0, window.innerWidth - 80), y: clamp(saved.y, 0, window.innerHeight - 60) } : { x: Math.max(12, window.innerWidth - size.width - 24), y: 80 };
+      widget = ctx.ui.createFloatWidget({ ...size, initialPosition, chromeless: true, tooltip: "Copilot" });
+    }
+    const handle = widget;
+    handle.root.classList.add("lcp-root");
+    ghostTargets = collectGhostTargets(handle.root);
     for (const type of ["pointerdown", "mousedown", "touchstart"]) {
-      widget.root.addEventListener(type, (event) => {
+      handle.root.addEventListener(type, (event) => {
         if (!event.target?.closest?.("[data-drag-handle]"))
           event.stopPropagation();
       });
     }
-    const remember = () => {
-      if (!widget)
-        return;
-      saveGeometry({ ...widget.getPosition(), ...size });
-    };
-    cleanups.push(widget.onDragEnd(remember));
-    Q(/* @__PURE__ */ a3(SpikePanel, {
-      rpc,
-      ctx,
-      onClose: () => widget?.setVisible(false),
-      onResize: (width, height) => {
-        size = { width: Math.max(MIN_SIZE.width, width), height: Math.max(MIN_SIZE.height, height) };
-        widget?.setSize(size.width, size.height);
-      },
-      onResizeEnd: remember,
-      getSize: () => size
-    }, undefined, false, undefined, this), widget.root);
-    cleanups.push(() => {
-      if (widget)
-        Q(null, widget.root);
-      widget?.destroy();
-      widget = null;
-    });
-    return widget;
+    cleanups.push(handle.onDragEnd(remember));
+    Q(/* @__PURE__ */ a2(ControllerContext.Provider, {
+      value: controller,
+      children: /* @__PURE__ */ a2(App, {
+        resizable: !isMobile,
+        onClose: hide,
+        onToggleGhost: toggleGhost,
+        onResizeStart: startResize
+      }, undefined, false, undefined, this)
+    }, undefined, false, undefined, this), handle.root);
+    controller.setUi({ visible: true });
+    controller.refreshChatInfo(0);
+    return handle;
+  }
+  function show() {
+    if (!store.get().settings.enabled)
+      return;
+    if (!widget)
+      ensureWidget();
+    else if (!widget.isVisible()) {
+      widget.setVisible(true);
+      controller.setUi({ visible: true });
+      controller.refreshChatInfo(0);
+    }
+  }
+  function hide() {
+    if (!widget)
+      return;
+    setGhost(false);
+    widget.setVisible(false);
+    controller.setUi({ visible: false, settingsOpen: false });
+    controller.flushSettings();
   }
   function toggle() {
-    if (!widget) {
-      ensureWidget();
-      return;
-    }
-    widget.setVisible(!widget.isVisible());
+    if (isVisible())
+      hide();
+    else
+      show();
   }
-  const action = ctx.ui.registerInputBarAction({ id: "lumi_copilot_open", label: "Copilot", subtitle: "Alt+Shift+C" });
-  cleanups.push(action.onClick(toggle));
-  cleanups.push(() => action.destroy());
+  function toggleGhost() {
+    if (!isVisible())
+      return;
+    setGhost(!store.get().ghost);
+  }
+  if (!isMobile) {
+    const onResize = () => {
+      if (!widget)
+        return;
+      const { x, y } = widget.getPosition();
+      const nx = clamp(x, 0, window.innerWidth - 80);
+      const ny = clamp(y, 0, window.innerHeight - 60);
+      if (nx !== x || ny !== y)
+        widget.moveTo(nx, ny);
+    };
+    window.addEventListener("resize", onResize);
+    cleanups.push(() => window.removeEventListener("resize", onResize));
+  }
+  cleanups.push(store.subscribe(() => {
+    if (!store.get().settings.enabled && isVisible())
+      hide();
+  }));
+  function destroy() {
+    for (const cleanup of cleanups.splice(0)) {
+      try {
+        cleanup();
+      } catch {}
+    }
+    for (const el of ghostTargets)
+      el.style.pointerEvents = "";
+    if (widget) {
+      Q(null, widget.root);
+      widget.destroy();
+      widget = null;
+    }
+  }
+  return { show, hide, toggle, toggleGhost, isVisible, destroy, getWidget: () => widget };
+}
+
+// src/frontend/index.tsx
+var LOG = "[lumi-copilot]";
+function setup(ctx) {
+  const cleanups = [];
+  const track = (cleanup) => cleanups.push(cleanup);
+  const rpc = createRpcClient(ctx);
+  track(() => rpc.dispose());
+  track(ctx.dom.addStyle(STYLES));
+  const controller = createController(ctx, rpc);
+  track(() => controller.dispose());
+  const manager = createWindowManager(ctx, controller);
+  track(() => manager.destroy());
+  controller.start();
+  const settings = () => controller.store.get().settings;
+  try {
+    const action = ctx.ui.registerInputBarAction({
+      id: "lumi_copilot_open",
+      label: "Copilot",
+      subtitle: settings().hotkeyEnabled ? settings().hotkey : undefined,
+      iconSvg: BOT_SVG,
+      enabled: settings().enabled
+    });
+    track(action.onClick(() => manager.toggle()));
+    track(() => action.destroy());
+    let shown = "";
+    track(controller.store.subscribe(() => {
+      const { enabled, hotkey, hotkeyEnabled } = settings();
+      const key = `${enabled}|${hotkey}|${hotkeyEnabled}`;
+      if (key === shown)
+        return;
+      shown = key;
+      action.setEnabled(enabled);
+      action.setSubtitle(hotkeyEnabled ? hotkey : undefined);
+    }));
+  } catch (error) {
+    console.warn(`${LOG} could not register the input bar action:`, error);
+  }
   const onKey = (event) => {
-    if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.code === "KeyC") {
+    const current = settings();
+    if (!current.enabled)
+      return;
+    if (current.hotkeyEnabled && matchesHotkey(event, parseHotkey(current.hotkey))) {
       event.preventDefault();
-      toggle();
+      manager.toggle();
+    } else if (current.ghostModeHotkeyEnabled && manager.isVisible() && matchesHotkey(event, parseHotkey(current.ghostModeHotkey))) {
+      event.preventDefault();
+      manager.toggleGhost();
     }
   };
   document.addEventListener("keydown", onKey);
-  cleanups.push(() => document.removeEventListener("keydown", onKey));
-  window.__lumiCopilot = { ctx, rpc, toggle, getWidget: () => widget };
-  cleanups.push(() => delete window.__lumiCopilot);
+  track(() => document.removeEventListener("keydown", onKey));
+  if (typeof ctx.ui.registerSettingsTab === "function") {
+    try {
+      const tab = ctx.ui.registerSettingsTab({
+        id: "lumi_copilot",
+        title: "Copilot",
+        shortName: "Copilot",
+        iconSvg: BOT_SVG,
+        description: "Out-of-character assistant window for brainstorming and questions about your story.",
+        keywords: ["copilot", "assistant", "ooc", "brainstorm"]
+      });
+      Q(/* @__PURE__ */ a2(ControllerContext.Provider, {
+        value: controller,
+        children: /* @__PURE__ */ a2(HostSettingsTab, {
+          openWindow: () => manager.show()
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this), tab.root);
+      track(() => {
+        Q(null, tab.root);
+        tab.destroy();
+      });
+    } catch (error) {
+      console.warn(`${LOG} could not register the settings tab:`, error);
+    }
+  }
+  const debug = {
+    ctx,
+    rpc,
+    controller,
+    toggle: () => manager.toggle(),
+    show: () => manager.show(),
+    getWidget: () => manager.getWidget(),
+    getState: () => controller.getSnapshot()
+  };
+  window.__lumiCopilot = debug;
+  track(() => {
+    if (window.__lumiCopilot === debug)
+      delete window.__lumiCopilot;
+  });
+  const onHide = () => void controller.flushSettings();
+  window.addEventListener("pagehide", onHide);
+  track(() => window.removeEventListener("pagehide", onHide));
   return () => {
     for (const cleanup of cleanups.reverse()) {
       try {

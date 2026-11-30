@@ -1,0 +1,167 @@
+// Generation (send, regenerate, continue, stop), streaming into the store, and per-message actions.
+import type { GenerationChunk, GenerationResult } from '../../shared/api';
+import { errorMessage, isAbortError } from '../../shared/rpc';
+import type { Bucket, CopilotMessage } from '../../shared/types';
+import type { ApiCallOptions } from '../api';
+import type { Env, GenerationKind } from './types';
+
+const PENDING_RETRY_MS = 250;
+const PENDING_RETRIES = 6;
+
+export function createGenerationActions(env: Env) {
+    const { store, api } = env;
+    let abortController: AbortController | null = null;
+
+    const activeMessages = () => env.activeSession()?.messages ?? [];
+
+    function hasPending(bucket: Bucket): boolean {
+        const session = bucket.sessions.find((s) => s.id === bucket.activeSessionId);
+        return !!session?.messages.some((m) => m.pending);
+    }
+
+    /** Re-read the bucket after an abort or error: the backend keeps the partial text with an error. */
+    async function refetchBucket(chatId: string): Promise<void> {
+        for (let attempt = 0; attempt < PENDING_RETRIES; attempt += 1) {
+            try {
+                const bucket = await api.call('bucket.get', { chatId });
+                if (store.get().chatId !== chatId) return;
+                env.applyBucket(chatId, bucket);
+                // The abort may reach the backend after this read; give it a moment to finalize the message.
+                if (!hasPending(bucket)) return;
+            } catch {
+                return;
+            }
+            await new Promise((resolve) => setTimeout(resolve, PENDING_RETRY_MS));
+        }
+    }
+
+    function onChunk(chatId: string, kind: GenerationKind, chunk: GenerationChunk): void {
+        if (store.get().chatId !== chatId) return;
+        if (chunk.type === 'start') {
+            const session = chunk.bucket.sessions.find((s) => s.id === chunk.bucket.activeSessionId);
+            const pending = session?.messages.find((m) => m.id === chunk.messageId);
+            // Continue appends to the existing text; everything else starts from an empty live message.
+            const base = kind === 'continue' ? pending?.content ?? '' : '';
+            const reasoning = kind === 'continue' ? pending?.reasoning ?? '' : '';
+            store.set({ bucket: chunk.bucket, stream: { messageId: chunk.messageId, content: base, reasoning } });
+            return;
+        }
+        const stream = store.get().stream;
+        if (!stream) return;
+        if (chunk.type === 'token') store.set({ stream: { ...stream, content: stream.content + chunk.text } }, { throttle: true });
+        else if (chunk.type === 'reasoning') store.set({ stream: { ...stream, reasoning: stream.reasoning + chunk.text } }, { throttle: true });
+    }
+
+    async function run(kind: GenerationKind, call: (target: { chatId: string; sessionId: string }, options: ApiCallOptions) => Promise<GenerationResult>): Promise<void> {
+        const target = env.target();
+        if (!target || store.get().busy) return;
+        const controller = new AbortController();
+        abortController = controller;
+        store.set({ busy: kind, stream: null });
+        try {
+            const result = await call(target, {
+                signal: controller.signal,
+                onChunk: (chunk) => onChunk(target.chatId, kind, chunk),
+            });
+            if (store.get().chatId === target.chatId) env.applyBucket(target.chatId, result.bucket);
+        } catch (error) {
+            if (!(isAbortError(error) || (error as { aborted?: boolean })?.aborted)) env.toast(errorMessage(error));
+            await refetchBucket(target.chatId);
+        } finally {
+            if (abortController === controller) abortController = null;
+            // A chat switch already reset the state for the new chat.
+            if (store.get().chatId === target.chatId || !store.get().chatId) store.set({ busy: null, stream: null });
+        }
+    }
+
+    const abortGeneration = () => abortController?.abort();
+
+    // ---- generation entry points ------------------------------------------------------------------------------
+
+    function send(text: string): Promise<void> {
+        const trimmed = text.trim();
+        if (!trimmed) return Promise.resolve();
+        return run('send', (t, options) => api.call('generate.send', { ...t, text: trimmed }, options));
+    }
+
+    function regenerate(messageId?: string): Promise<void> {
+        return run('regenerate', (t, options) => api.call('generate.regenerate', { ...t, messageId }, options));
+    }
+
+    function continueReply(messageId?: string): Promise<void> {
+        return run('continue', (t, options) => api.call('generate.continue', { ...t, messageId }, options));
+    }
+
+    /** Regenerate from a user message drops what follows it; ask first when more than its reply would go. */
+    async function regenerateFrom(message: CopilotMessage): Promise<void> {
+        if (store.get().busy) return;
+        if (message.role === 'user') {
+            const messages = activeMessages();
+            const later = messages.slice(messages.findIndex((m) => m.id === message.id) + 1);
+            const risky = later.length > 1 || (later.length === 1 && later[0].role !== 'assistant');
+            if (risky) {
+                const ok = await env.confirm({
+                    title: 'Regenerate reply',
+                    message: `This removes the ${later.length} messages after it and generates a new reply.`,
+                    confirmLabel: 'Regenerate',
+                    danger: true,
+                });
+                if (!ok) return;
+            }
+        }
+        await regenerate(message.id);
+    }
+
+    // ---- message actions ----------------------------------------------------------------------------------------
+
+    async function messageCall(action: (t: { chatId: string; sessionId: string }) => Promise<Bucket>): Promise<boolean> {
+        const target = env.target();
+        if (!target) return false;
+        try {
+            env.applyBucket(target.chatId, await action(target));
+            return true;
+        } catch (error) {
+            env.toast(errorMessage(error));
+            return false;
+        }
+    }
+
+    const editMessage = (messageId: string, content: string) =>
+        messageCall((t) => api.call('message.update', { ...t, messageId, patch: { content } }));
+
+    const toggleStar = (message: CopilotMessage) =>
+        messageCall((t) => api.call('message.update', { ...t, messageId: message.id, patch: { starred: !message.starred } }));
+
+    async function deleteMessage(message: CopilotMessage): Promise<void> {
+        if (store.get().busy) return;
+        const ok = await env.confirm({ title: 'Delete message', message: 'Delete this message?', confirmLabel: 'Delete', danger: true });
+        if (ok) await messageCall((t) => api.call('message.delete', { ...t, messageId: message.id }));
+    }
+
+    async function saveAndRegenerate(message: CopilotMessage, content: string): Promise<void> {
+        if (store.get().busy) return;
+        if (await editMessage(message.id, content)) await regenerate(message.id);
+    }
+
+    /** ‹ › on a message: move between swipes; › past the last one generates a new swipe. */
+    async function stepSwipe(message: CopilotMessage, direction: -1 | 1): Promise<void> {
+        if (store.get().busy) return;
+        const total = message.swipes?.length ?? 1;
+        const current = message.swipeIndex ?? 0;
+        const next = current + direction;
+        if (next < 0) return;
+        if (next >= total) {
+            if (direction === 1) await regenerate(message.id);
+            return;
+        }
+        await messageCall((t) => api.call('message.selectSwipe', { ...t, messageId: message.id, index: next }));
+    }
+
+    async function previewPayload(draft: string) {
+        const target = env.target();
+        if (!target) throw new Error('Open a chat to use Copilot.');
+        return api.call('generate.preview', { ...target, draft });
+    }
+
+    return { send, regenerate, continueReply, regenerateFrom, stop: abortGeneration, abortGeneration, editMessage, toggleStar, deleteMessage, saveAndRegenerate, stepSwipe, previewPayload };
+}
