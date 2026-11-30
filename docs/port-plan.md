@@ -29,7 +29,7 @@ Reference docs in this folder:
 
 ## Deviations from the original (need the user's OK)
 
-D1–D12 were approved with this plan. D15–D21 (lorebooks) and D22–D30 (characters and chat edits) were approved on 2026-11-30. D31–D43 (tools, memory and hidden preset blocks) were approved on 2026-11-30. D44–D52 (extras and polish) were approved on 2026-12-01.
+D1–D12 were approved with this plan, and D13–D14 were approved too (confirmed on 2026-12-01). D15–D21 (lorebooks) and D22–D30 (characters and chat edits) were approved on 2026-11-30. D31–D43 (tools, memory and hidden preset blocks) were approved on 2026-11-30. D44–D52 (extras and polish) were approved on 2026-12-01.
 
 | # | Original feature | In the port | Why |
 |---|---|---|---|
