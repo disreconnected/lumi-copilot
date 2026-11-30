@@ -2381,6 +2381,8 @@ var BASE_CSS = `
 .lcp-root { width: 100%; height: 100%; }
 .lcp-scope {
     --lcp-bg: var(--lumiverse-bg-elevated, #1c1c22);
+    /* Lumiverse's surface colours are translucent; lay them over its opaque base so only the opacity setting shows the chat through. */
+    --lcp-surface: linear-gradient(var(--lcp-bg), var(--lcp-bg)), var(--lumiverse-bg-opaque, #16141c);
     --lcp-text: var(--lumiverse-text, #e9e9ee);
     --lcp-muted: var(--lumiverse-text-muted, color-mix(in srgb, var(--lcp-text) 58%, transparent));
     --lcp-border: var(--lumiverse-border, rgba(255, 255, 255, 0.12));
@@ -2401,7 +2403,7 @@ var BASE_CSS = `
 
 .lcp-window {
     position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden;
-    background: var(--lcp-bg); border: 1px solid var(--lcp-border); border-radius: var(--lcp-radius);
+    background: var(--lcp-surface); border: 1px solid var(--lcp-border); border-radius: var(--lcp-radius);
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
 }
 .lcp-window.lcp-mobile { border-radius: 0; border: 0; padding-top: env(safe-area-inset-top, 0); padding-bottom: env(safe-area-inset-bottom, 0); }
@@ -2494,7 +2496,7 @@ var BASE_CSS = `
 
 .lcp-overlay { position: absolute; inset: 0; z-index: 25; }
 .lcp-dialog-overlay { display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.5); }
-.lcp-dialog { width: min(340px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 12px; background: var(--lcp-bg); border: 1px solid var(--lcp-border); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); }
+.lcp-dialog { width: min(340px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 12px; background: var(--lcp-surface); border: 1px solid var(--lcp-border); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); }
 .lcp-dialog h3 { margin: 0; font-size: 1.05em; }
 .lcp-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
@@ -2516,7 +2518,7 @@ var CHAT_CSS = `
 .lcp-sess-name { min-width: 0; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lcp-sess-panel {
     position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; width: 310px; max-width: calc(100vw - 32px); display: flex; flex-direction: column;
-    border-radius: 12px; background: var(--lcp-bg); border: 1px solid var(--lcp-border); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); cursor: default;
+    border-radius: 12px; background: var(--lcp-surface); border: 1px solid var(--lcp-border); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); cursor: default;
 }
 .lcp-sess-list { max-height: 240px; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
 .lcp-sess-empty { padding: 12px; text-align: center; color: var(--lcp-muted); }
@@ -2616,7 +2618,7 @@ var CHAT_CSS = `
 
 // src/frontend/css/settings.ts
 var SETTINGS_CSS = `
-.lcp-settings { position: absolute; inset: 0; z-index: 15; display: flex; flex-direction: column; background: var(--lcp-bg); border-radius: inherit; }
+.lcp-settings { position: absolute; inset: 0; z-index: 15; display: flex; flex-direction: column; background: var(--lcp-surface); border-radius: inherit; }
 .lcp-settings-bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; min-height: 46px; border-bottom: 1px solid var(--lcp-border); }
 .lcp-settings-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; user-select: text; }
 .lcp-settings-body { display: flex; flex-direction: column; gap: 14px; padding: 12px 12px 28px; }
@@ -2665,7 +2667,7 @@ var SETTINGS_CSS = `
 .lcp-inspector { display: flex; flex-direction: column; gap: 10px; min-height: 0; max-height: 640px; }
 .lcp-inspector-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .lcp-inspector-body { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; padding-right: 2px; }
-.lcp-payload { border-radius: 9px; border: 1px solid var(--lcp-border); overflow: hidden; }
+.lcp-payload { flex: none; border-radius: 9px; border: 1px solid var(--lcp-border); overflow: hidden; }
 .lcp-payload-head { padding: 4px 10px; font-size: 0.78em; font-weight: 700; letter-spacing: 0.07em; color: var(--lcp-muted); background: var(--lcp-fill-2); }
 .lcp-payload-system .lcp-payload-head { color: var(--lcp-accent); }
 .lcp-payload .lcp-pre { padding: 9px 11px; max-height: 360px; overflow: auto; }
@@ -7548,10 +7550,27 @@ function MessageList() {
     if (stuck.current)
       scrollToBottom();
   }, [messages.length, stream?.content, stream?.reasoning]);
+  const savedTop = T2(0);
+  A2(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === "undefined")
+      return;
+    const observer = new ResizeObserver(() => {
+      if (el.clientHeight === 0)
+        return;
+      if (stuck.current)
+        scrollToBottom();
+      else
+        el.scrollTop = savedTop.current;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const onScroll = () => {
     const el = box.current;
-    if (!el)
+    if (!el || el.clientHeight === 0)
       return;
+    savedTop.current = el.scrollTop;
     const isNear = el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_THRESHOLD;
     stuck.current = isNear;
     setAway((previous) => previous === !isNear ? previous : !isNear);

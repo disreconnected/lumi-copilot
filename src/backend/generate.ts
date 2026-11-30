@@ -13,7 +13,7 @@ import type { GenerationRequestDTO, LlmMessageDTO, LlmMessagePartDTO } from 'lum
 import type { GenerationChunk, GenerationResult } from '../shared/api';
 import { estimateTokens, formatPayloadAsText, joinContinuation, applyTrimStrings } from '../shared/context';
 import { CONTINUE_PROMPT } from '../shared/prompts';
-import { addMessage, addSwipe, replaceSession, truncateAfter, updateMessage } from '../shared/session-ops';
+import { addMessage, addSwipe, deleteMessage, replaceSession, truncateAfter, updateMessage } from '../shared/session-ops';
 import { effectiveSettings, type EffectiveSettings } from '../shared/settings';
 import type { Bucket, CopilotMessage, LlmMessage, Session, Usage } from '../shared/types';
 import { buildMessages, resolveMacros, type Deps } from './gather';
@@ -48,6 +48,7 @@ interface Outcome {
     reasoning: string;
     usage?: Usage;
     error?: string;
+    aborted?: boolean;
 }
 
 function errText(error: unknown): string {
@@ -285,6 +286,8 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
         const reasoning = outcome.reasoning || undefined;
 
         if (plan.mode === 'new') {
+            // Stopped before anything arrived: drop the empty reply, as ST-Copilot does.
+            if (outcome.aborted && !hasText && !reasoning) return deleteMessage(session, message.id);
             return updateMessage(session, message.id, {
                 content: outcome.content,
                 reasoning,
@@ -414,6 +417,7 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
                     content: acc.content,
                     reasoning: acc.reasoning,
                     error: signal.aborted ? 'Stopped' : errText(error),
+                    aborted: signal.aborted,
                 };
             }
 

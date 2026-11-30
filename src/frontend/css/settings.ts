@@ -1,6 +1,6 @@
 // Settings overlay, payload inspector, host settings tab.
 export const SETTINGS_CSS = `
-.lcp-settings { position: absolute; inset: 0; z-index: 15; display: flex; flex-direction: column; background: var(--lcp-bg); border-radius: inherit; }
+.lcp-settings { position: absolute; inset: 0; z-index: 15; display: flex; flex-direction: column; background: var(--lcp-surface); border-radius: inherit; }
 .lcp-settings-bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px; min-height: 46px; border-bottom: 1px solid var(--lcp-border); }
 .lcp-settings-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; user-select: text; }
 .lcp-settings-body { display: flex; flex-direction: column; gap: 14px; padding: 12px 12px 28px; }
@@ -49,7 +49,7 @@ export const SETTINGS_CSS = `
 .lcp-inspector { display: flex; flex-direction: column; gap: 10px; min-height: 0; max-height: 640px; }
 .lcp-inspector-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .lcp-inspector-body { overflow-y: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; padding-right: 2px; }
-.lcp-payload { border-radius: 9px; border: 1px solid var(--lcp-border); overflow: hidden; }
+.lcp-payload { flex: none; border-radius: 9px; border: 1px solid var(--lcp-border); overflow: hidden; }
 .lcp-payload-head { padding: 4px 10px; font-size: 0.78em; font-weight: 700; letter-spacing: 0.07em; color: var(--lcp-muted); background: var(--lcp-fill-2); }
 .lcp-payload-system .lcp-payload-head { color: var(--lcp-accent); }
 .lcp-payload .lcp-pre { padding: 9px 11px; max-height: 360px; overflow: auto; }

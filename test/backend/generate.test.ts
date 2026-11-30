@@ -228,6 +228,21 @@ describe('failure paths', () => {
         expect(sessionOf(saved, sessionId).messages.at(-1)!.error).toBe('Stopped');
     });
 
+    test('stop before any text removes the empty reply and keeps the question (ST parity)', async () => {
+        const { h, sessionId } = await setup();
+        const gate = deferred();
+        h.setScript([{ wait: gate.promise }, 'never']);
+        const controller = new AbortController();
+        const run = h.stream('generate.send', { chatId: CHAT, sessionId, text: 'hi' }, { signal: controller.signal });
+        await sleep(30);
+        controller.abort();
+        const { error } = await run;
+        expect((error as Error).name).toBe('AbortError');
+
+        const messages = sessionOf(await h.call('bucket.get', { chatId: CHAT }), sessionId).messages;
+        expect(messages.map((m) => [m.role, m.content])).toEqual([['user', 'hi']]);
+    });
+
     test('a model error keeps partial text, stores the message and throws it', async () => {
         const { h, sessionId } = await setup();
         h.setScript(['Half', { error: 'provider exploded' }]);

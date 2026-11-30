@@ -3,6 +3,8 @@ export const BASE_CSS = `
 .lcp-root { width: 100%; height: 100%; }
 .lcp-scope {
     --lcp-bg: var(--lumiverse-bg-elevated, #1c1c22);
+    /* Lumiverse's surface colours are translucent; lay them over its opaque base so only the opacity setting shows the chat through. */
+    --lcp-surface: linear-gradient(var(--lcp-bg), var(--lcp-bg)), var(--lumiverse-bg-opaque, #16141c);
     --lcp-text: var(--lumiverse-text, #e9e9ee);
     --lcp-muted: var(--lumiverse-text-muted, color-mix(in srgb, var(--lcp-text) 58%, transparent));
     --lcp-border: var(--lumiverse-border, rgba(255, 255, 255, 0.12));
@@ -23,7 +25,7 @@ export const BASE_CSS = `
 
 .lcp-window {
     position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden;
-    background: var(--lcp-bg); border: 1px solid var(--lcp-border); border-radius: var(--lcp-radius);
+    background: var(--lcp-surface); border: 1px solid var(--lcp-border); border-radius: var(--lcp-radius);
     box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
 }
 .lcp-window.lcp-mobile { border-radius: 0; border: 0; padding-top: env(safe-area-inset-top, 0); padding-bottom: env(safe-area-inset-bottom, 0); }
@@ -116,7 +118,7 @@ export const BASE_CSS = `
 
 .lcp-overlay { position: absolute; inset: 0; z-index: 25; }
 .lcp-dialog-overlay { display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.5); }
-.lcp-dialog { width: min(340px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 12px; background: var(--lcp-bg); border: 1px solid var(--lcp-border); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); }
+.lcp-dialog { width: min(340px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 12px; background: var(--lcp-surface); border: 1px solid var(--lcp-border); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); }
 .lcp-dialog h3 { margin: 0; font-size: 1.05em; }
 .lcp-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 

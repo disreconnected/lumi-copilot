@@ -1368,6 +1368,8 @@ function createGenerator(deps, store, options = {}) {
     const hasText = outcome.content.length > 0;
     const reasoning = outcome.reasoning || undefined;
     if (plan.mode === "new") {
+      if (outcome.aborted && !hasText && !reasoning)
+        return deleteMessage(session, message.id);
       return updateMessage(session, message.id, {
         content: outcome.content,
         reasoning,
@@ -1476,7 +1478,8 @@ function createGenerator(deps, store, options = {}) {
         outcome = {
           content: acc.content,
           reasoning: acc.reasoning,
-          error: signal.aborted ? "Stopped" : errText2(error)
+          error: signal.aborted ? "Stopped" : errText2(error),
+          aborted: signal.aborted
         };
       }
       const finalBucket = await finalize(userId, chatId, sessionId, plan, outcome);

@@ -90,3 +90,41 @@ client, viewport about 814 x 1197).
   Mobile (`isMobile`) falls back to a dock panel (not tested yet; no mobile client available).
 - Permissions stay as in `spindle.json`; `app_manipulation` is dropped from the plan.
 - Stats: use provider `usage` when present, otherwise estimate.
+
+## Phase 1 test in Lumiverse (2026-11-30, chat "Cocolia")
+
+Passed:
+
+- **Ask:** the answer streams into the window and uses the roleplay context. The first token came after about 6 s,
+  then tokens flowed steadily.
+- **Stop:** stops the stream and keeps partial text with the "Stopped" note. If nothing had arrived yet, the
+  empty reply is removed and the question stays (ST-Copilot parity).
+- **Nothing leaks into the roleplay chat:** it still has 41 messages, none created or changed during the test.
+- **Persistence:** sessions and messages survive a page reload. A changed setting (CTX) survives a reload too.
+- **Sessions:** creating a temporary session works. Leaving it asks for confirmation, then deletes it.
+- **Replies:** regenerate adds a swipe (2/2) and the previous/next arrows work. Continue appends to the shown
+  swipe, using the original join rule.
+- **Inspector:** the payload inspector shows system, `<roleplay_context>` user, acknowledgement, history and the
+  question.
+- **Ghost mode:** the body clicks through and the header stays clickable. Dragging works only by the header.
+- **Chat switch:** switching to another chat loads that chat's sessions. A profile bound to the character is
+  applied when that chat opens.
+
+Fixed during the test:
+
+- Lumiverse's surface colours are translucent (`--lumiverse-bg-elevated` has alpha 0.9), so the chat showed
+  through the window and its dropdowns. They now use `--lcp-surface`: the theme colour over
+  `--lumiverse-bg-opaque`. Only the opacity setting lets the chat through now. `backdrop-filter` had no visible
+  effect inside the float widget, so it is not used.
+- A hidden float widget is taken out of the page, which reset the message list to the top. The list now goes back
+  to the bottom, or to the saved position if the user had scrolled up.
+- Inspector cards shrank to their header in the flex column (`flex: none` fixes it).
+
+Not tested yet: export/import, editing and deleting messages, reasoning blocks (this connection sends none), quick
+prompts, mobile layout.
+
+Notes:
+
+- Opening a chat writes an empty session file for it. ST-Copilot does the same (spec Part 2, storage load step 8).
+- Lumiverse shows "Extension update available: Copilot" while the installed clone differs from GitHub. Run
+  `git -C "G:/Lumiverse Data/extensions/lumi_copilot/repo" checkout -- dist` before using Lumiverse's Update.

@@ -10,7 +10,7 @@ export const CHAT_CSS = `
 .lcp-sess-name { min-width: 0; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lcp-sess-panel {
     position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; width: 310px; max-width: calc(100vw - 32px); display: flex; flex-direction: column;
-    border-radius: 12px; background: var(--lcp-bg); border: 1px solid var(--lcp-border); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); cursor: default;
+    border-radius: 12px; background: var(--lcp-surface); border: 1px solid var(--lcp-border); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5); cursor: default;
 }
 .lcp-sess-list { max-height: 240px; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
 .lcp-sess-empty { padding: 12px; text-align: center; color: var(--lcp-muted); }

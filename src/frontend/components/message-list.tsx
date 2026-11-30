@@ -32,9 +32,24 @@ export function MessageList() {
         if (stuck.current) scrollToBottom();
     }, [messages.length, stream?.content, stream?.reasoning]);
 
+    // Lumiverse takes a hidden float widget out of the page, which resets scrollTop; restore it when the list is laid out again.
+    const savedTop = useRef(0);
+    useEffect(() => {
+        const el = box.current;
+        if (!el || typeof ResizeObserver === 'undefined') return;
+        const observer = new ResizeObserver(() => {
+            if (el.clientHeight === 0) return;
+            if (stuck.current) scrollToBottom();
+            else el.scrollTop = savedTop.current;
+        });
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
+
     const onScroll = () => {
         const el = box.current;
-        if (!el) return;
+        if (!el || el.clientHeight === 0) return;
+        savedTop.current = el.scrollTop;
         const isNear = el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_THRESHOLD;
         stuck.current = isNear;
         setAway((previous) => (previous === !isNear ? previous : !isNear));

@@ -74,6 +74,8 @@ Each phase ends installed in Lumiverse and checked in the browser pane. The step
 
 ### Phase 1: working Copilot (vertical slice)
 
+**Status: done and tested in Lumiverse on 2026-11-30** (see `runtime-findings.md`, "Phase 1 test").
+
 This phase alone already answers the original request.
 
 1. Context builder (backend): Copilot system prompt, character card fields, persona, main preset prompt, last N

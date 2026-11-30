@@ -1,10 +1,13 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, test } from 'bun:test';
 import * as ours from '../../src/shared/prompts';
 
-const ORIGINAL_DIR = 'G:/SillyTavern/public/scripts/extensions/third-party/ST-Copilot/src';
-const constants = (await import(`${ORIGINAL_DIR}/constants.js`)) as Record<string, unknown>;
-const sessionSource = await Bun.file(`${ORIGINAL_DIR}/session.js`).text();
-const apiSource = await Bun.file(`${ORIGINAL_DIR}/api.js`).text();
+// Compares against an ST-Copilot checkout; skipped where there is none. Set ST_COPILOT_SRC to its src folder.
+const ORIGINAL_DIR = process.env.ST_COPILOT_SRC ?? 'G:/SillyTavern/public/scripts/extensions/third-party/ST-Copilot/src';
+const available = existsSync(`${ORIGINAL_DIR}/constants.js`);
+const constants = (available ? await import(`${ORIGINAL_DIR}/constants.js`) : {}) as Record<string, unknown>;
+const sessionSource = available ? await Bun.file(`${ORIGINAL_DIR}/session.js`).text() : '';
+const apiSource = available ? await Bun.file(`${ORIGINAL_DIR}/api.js`).text() : '';
 
 const PROMPT_KEYS = [
     'DEFAULT_LB_MANAGE_PROMPT',
@@ -29,7 +32,7 @@ function extractQuoted(source: string, anchor: string, fromEnd = false): string 
     return match[1].replace(/\\'/g, "'").replace(/\\\\/g, '\\');
 }
 
-describe('prompt constants match the original constants.js', () => {
+describe.skipIf(!available)('prompt constants match the original constants.js', () => {
     test('DEFAULT_SYSTEM_PROMPT only renames the extension and the host app', () => {
         const expected = (constants.DEFAULT_SYSTEM_PROMPT as string)
             .replaceAll('ST-Copilot', 'Copilot')
@@ -48,7 +51,7 @@ describe('prompt constants match the original constants.js', () => {
     });
 });
 
-describe('other ported strings', () => {
+describe.skipIf(!available)('other ported strings', () => {
     test('DEFAULT_QUICK_PROMPTS match session.js', () => {
         const start = sessionSource.indexOf('quickPrompts: [');
         const startBracket = sessionSource.indexOf('[', start);
