@@ -324,6 +324,24 @@ export class Store {
         });
     }
 
+    /**
+     * Forget the chat's bucket (cache and pending save) and delete its file, after everything queued before it on the
+     * chat. Returns whether a file was deleted. Used for chats that no longer exist.
+     */
+    dropBucket(userId: string, chatId: string): Promise<boolean> {
+        const k = key(userId, chatId);
+        return this.enqueue(k, async () => {
+            const entry = this.dirty.get(k);
+            if (entry?.timer) clearTimeout(entry.timer);
+            this.dirty.delete(k);
+            this.buckets.delete(k);
+            const path = bucketPath(chatId);
+            if (!(await this.storage.exists(path, userId))) return false;
+            await this.storage.delete(path, userId);
+            return true;
+        });
+    }
+
     /** Flush every pending write (best effort). */
     async flushAll(): Promise<void> {
         await Promise.all(

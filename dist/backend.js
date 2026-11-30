@@ -2162,6 +2162,21 @@ class Store {
       this.dirty.delete(k);
     });
   }
+  dropBucket(userId, chatId) {
+    const k = key(userId, chatId);
+    return this.enqueue(k, async () => {
+      const entry = this.dirty.get(k);
+      if (entry?.timer)
+        clearTimeout(entry.timer);
+      this.dirty.delete(k);
+      this.buckets.delete(k);
+      const path = bucketPath(chatId);
+      if (!await this.storage.exists(path, userId))
+        return false;
+      await this.storage.delete(path, userId);
+      return true;
+    });
+  }
   async flushAll() {
     await Promise.all([...this.dirty.values()].map((d) => this.flush(d.userId, d.chatId).catch((e) => this.log("error", String(e)))));
   }
@@ -2178,6 +2193,12 @@ var IMAGE_BODY = /^data:image\//;
 var FILE_NAME = /^(att_\d+_[a-z0-9]{1,10})\.txt$/;
 function attachmentDir(chatId) {
   return `attachments/${checkChatId(chatId)}/`;
+}
+function listedPath(entry, prefix) {
+  let path = String(entry).replace(/\\/g, "/");
+  if (path.startsWith(prefix))
+    path = path.slice(prefix.length);
+  return path.replace(/^\/+/, "");
 }
 function attachmentPath(chatId, id) {
   const dir = attachmentDir(chatId);
@@ -2295,10 +2316,7 @@ function createAttachments(storage, log, now = Date.now) {
       const used = referencedIds(bucket);
       let removed = 0;
       for (const entry of Array.isArray(listed) ? listed : []) {
-        let path = String(entry).replace(/\\/g, "/");
-        if (path.startsWith(dir))
-          path = path.slice(dir.length);
-        path = path.replace(/^\/+/, "");
+        const path = listedPath(entry, dir);
         const match = FILE_NAME.exec(path);
         if (!match || used.has(match[1]))
           continue;
@@ -4015,9 +4033,124 @@ function createChatEditHandlers(deps, store) {
   };
 }
 
+// src/backend/cleanup.ts
+var CLEANUP_DELAY_MS = 60000;
+var SESSIONS_DIR = "sessions/";
+var ATTACHMENTS_DIR = "attachments/";
+var SESSION_FILE = /^([^/]+)\.json$/;
+function validChatId(id) {
+  try {
+    return checkChatId(id);
+  } catch {
+    return null;
+  }
+}
+function errText3(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+function createChatCleanup(deps, store, storage, options = {}) {
+  const { spindle: spindle2, log } = deps;
+  const delayMs = options.delayMs === undefined ? CLEANUP_DELAY_MS : options.delayMs;
+  const started = new Set;
+  const running = new Set;
+  async function listed(prefix, userId) {
+    try {
+      const entries = await storage.list(prefix, userId);
+      return Array.isArray(entries) ? entries.map((entry) => listedPath(entry, prefix)) : [];
+    } catch (error) {
+      log("warn", `cleanup: could not list ${prefix}: ${errText3(error)}`);
+      return [];
+    }
+  }
+  async function chatIdsWithFiles(userId) {
+    const ids = new Set;
+    for (const path of await listed(SESSIONS_DIR, userId)) {
+      const id = SESSION_FILE.exec(path)?.[1];
+      if (id && validChatId(id))
+        ids.add(id);
+    }
+    const attachmentFiles = new Map;
+    for (const path of await listed(ATTACHMENTS_DIR, userId)) {
+      const slash = path.indexOf("/");
+      if (slash <= 0)
+        continue;
+      const id = path.slice(0, slash);
+      if (!validChatId(id))
+        continue;
+      ids.add(id);
+      attachmentFiles.set(id, [...attachmentFiles.get(id) ?? [], `${ATTACHMENTS_DIR}${path}`]);
+    }
+    return { ids, attachmentFiles };
+  }
+  async function lookupWorks(userId) {
+    const page = await spindle2.chats.list({ limit: 1, userId });
+    const first = page?.data?.[0];
+    if (!first?.id)
+      return false;
+    return await spindle2.chats.get(first.id, userId) !== null;
+  }
+  async function removeChat(userId, chatId, files) {
+    await store.dropBucket(userId, chatId);
+    for (const path of files)
+      await storage.delete(path, userId);
+    if (files.length) {
+      try {
+        await storage.delete(`${ATTACHMENTS_DIR}${chatId}`, userId);
+      } catch {}
+    }
+  }
+  async function run(userId) {
+    const { ids, attachmentFiles } = await chatIdsWithFiles(userId);
+    if (!ids.size)
+      return [];
+    if (!await lookupWorks(userId)) {
+      log("warn", "cleanup skipped: the chat lookup did not find a chat the host lists, so nothing was removed.");
+      return [];
+    }
+    const removed = [];
+    for (const chatId of ids) {
+      let chat;
+      try {
+        chat = await spindle2.chats.get(chatId, userId);
+      } catch (error) {
+        log("warn", `cleanup: chat ${chatId} could not be looked up (${errText3(error)}); its files are kept.`);
+        continue;
+      }
+      if (chat !== null)
+        continue;
+      try {
+        await removeChat(userId, chatId, attachmentFiles.get(chatId) ?? []);
+        removed.push(chatId);
+      } catch (error) {
+        log("warn", `cleanup: files of deleted chat ${chatId} could not all be removed: ${errText3(error)}`);
+      }
+    }
+    if (removed.length)
+      log("info", `cleanup: removed Copilot files of ${removed.length} deleted chat(s).`);
+    return removed;
+  }
+  return {
+    run,
+    schedule(userId) {
+      if (delayMs === null || !userId || started.has(userId))
+        return;
+      started.add(userId);
+      const timer = setTimeout(() => {
+        const done = run(userId).catch((error) => log("warn", `cleanup failed, nothing more was removed: ${errText3(error)}`));
+        running.add(done);
+        done.then(() => running.delete(done));
+      }, delayMs);
+      timer.unref?.();
+    },
+    async settle() {
+      await Promise.all([...running]);
+    }
+  };
+}
+
 // src/backend/characters.ts
 var EVENTS = ["CHARACTER_EDITED", "CHARACTER_DELETED", "PERSONA_CHANGED"];
-function errText3(error) {
+function errText4(error) {
   return error instanceof Error ? error.message : String(error);
 }
 function requireString2(value, name) {
@@ -4076,7 +4209,7 @@ function createCharacterHandlers(deps, store, options = {}) {
     try {
       options.onChanged?.(userId, characterId);
     } catch (error) {
-      log("warn", `character.changed broadcast failed: ${errText3(error)}`);
+      log("warn", `character.changed broadcast failed: ${errText4(error)}`);
     }
   };
   if (typeof spindle2.on === "function") {
@@ -4097,7 +4230,7 @@ function createCharacterHandlers(deps, store, options = {}) {
           notify(userId, characterIdFromPayload(event, payload));
         });
       } catch (error) {
-        log("warn", `could not subscribe to ${event}: ${errText3(error)}`);
+        log("warn", `could not subscribe to ${event}: ${errText4(error)}`);
       }
     }
   }
@@ -4221,7 +4354,7 @@ function createCharacterHandlers(deps, store, options = {}) {
         const fresh = await readCharacter(userId, characterId);
         work = { character: fresh, values: toCharValues(fresh), persona, personaDescription: persona?.description ?? "" };
       } catch (error) {
-        log("warn", `character ${characterId} could not be read: ${errText3(error)}`);
+        log("warn", `character ${characterId} could not be read: ${errText4(error)}`);
       }
       const results = [];
       const applied = [];
@@ -4244,8 +4377,8 @@ function createCharacterHandlers(deps, store, options = {}) {
           applied.push(change);
           results.push({ ok: true });
         } catch (error) {
-          log("warn", `character change (${change?.action} "${change?.field}") failed: ${errText3(error)}`);
-          results.push({ ok: false, error: errText3(error) });
+          log("warn", `character change (${change?.action} "${change?.field}") failed: ${errText4(error)}`);
+          results.push({ ok: false, error: errText4(error) });
           failed.push(change);
         }
       }
@@ -4763,7 +4896,7 @@ function callsOf(text) {
 function isAskUser(result) {
   return !!result && typeof result === "object" && result.__ask_user === true;
 }
-function errText4(error) {
+function errText5(error) {
   if (error instanceof Error)
     return error.message;
   return typeof error === "string" ? error : String(error);
@@ -5054,7 +5187,7 @@ function createGenerator(deps, store, options = {}, hooks = {}) {
     try {
       return await store.getMemories(userId);
     } catch (error) {
-      log("warn", `could not read memories: ${errText4(error)}`);
+      log("warn", `could not read memories: ${errText5(error)}`);
       return [];
     }
   }
@@ -5067,7 +5200,7 @@ function createGenerator(deps, store, options = {}, hooks = {}) {
     try {
       return await applyReplyMemory(deps, store, userId, chatId, sessionId, updates);
     } catch (error) {
-      log("warn", `memory update failed: ${errText4(error)}`);
+      log("warn", `memory update failed: ${errText5(error)}`);
       return [];
     }
   }
@@ -5082,7 +5215,7 @@ function createGenerator(deps, store, options = {}, hooks = {}) {
     try {
       await store.flush(userId, chatId);
     } catch (error) {
-      log("error", `could not save chat ${chatId} after generation: ${errText4(error)}`);
+      log("error", `could not save chat ${chatId} after generation: ${errText5(error)}`);
     }
     return bucket;
   }
@@ -5222,7 +5355,7 @@ function createGenerator(deps, store, options = {}, hooks = {}) {
           } catch (error) {
             if (signal.aborted)
               throw makeAbortError();
-            result = { error: errText4(error) };
+            result = { error: errText5(error) };
           }
           record.result = resultText(result);
           record.status = isErrorResult(result) ? "error" : "done";
@@ -5264,7 +5397,7 @@ function createGenerator(deps, store, options = {}, hooks = {}) {
         outcome = {
           content: joinRounds([...rounds, tools.length ? closeOpenFence(acc.content) : acc.content]),
           reasoning: joinRounds([...reasonings, acc.reasoning]),
-          error: signal.aborted ? "Stopped" : errText4(error),
+          error: signal.aborted ? "Stopped" : errText5(error),
           aborted: signal.aborted
         };
       }
@@ -5317,7 +5450,7 @@ function createGenerator(deps, store, options = {}, hooks = {}) {
       const chat = await spindle2.chats.get(chatId, userId);
       return await resolveMacros(deps, userId, chatId, chat?.character_id || undefined, text);
     } catch (error) {
-      log("warn", `macro expansion failed: ${errText4(error)}`);
+      log("warn", `macro expansion failed: ${errText5(error)}`);
       return text;
     }
   }
@@ -5373,7 +5506,7 @@ var CACHE_TTL_MS = 30000;
 var PAGE_SIZE = 1000;
 var MAX_PAGES = 500;
 var EVENTS2 = ["WORLD_BOOK_CHANGED", "WORLD_BOOK_DELETED", "WORLD_BOOK_ENTRY_CHANGED", "WORLD_BOOK_ENTRY_DELETED"];
-function errText5(error) {
+function errText6(error) {
   return error instanceof Error ? error.message : String(error);
 }
 function stringList(value) {
@@ -5515,7 +5648,7 @@ function createLorebooks(deps, options = {}) {
     try {
       return await fn();
     } catch (error) {
-      log("warn", `${label} failed: ${errText5(error)}`);
+      log("warn", `${label} failed: ${errText6(error)}`);
       return fallback;
     }
   }
@@ -5580,11 +5713,11 @@ function createLorebooks(deps, options = {}) {
           try {
             options.onChanged?.(userId, bookId);
           } catch (error) {
-            log("warn", `lorebook.changed broadcast failed: ${errText5(error)}`);
+            log("warn", `lorebook.changed broadcast failed: ${errText6(error)}`);
           }
         });
       } catch (error) {
-        log("warn", `could not subscribe to ${event}: ${errText5(error)}`);
+        log("warn", `could not subscribe to ${event}: ${errText6(error)}`);
       }
     }
   }
@@ -5592,7 +5725,7 @@ function createLorebooks(deps, options = {}) {
 }
 
 // src/backend/lorebook-handlers.ts
-function errText6(error) {
+function errText7(error) {
   return error instanceof Error ? error.message : String(error);
 }
 function requireString3(value, name) {
@@ -5939,8 +6072,8 @@ function createLorebookHandlers(deps, store, lorebooks) {
           applied.push(done);
           results.push(done.note ? { ok: true, note: done.note } : { ok: true });
         } catch (error) {
-          log("warn", `lorebook change (${change?.action} "${change?.name ?? change?.uid ?? "?"}") failed: ${errText6(error)}`);
-          results.push({ ok: false, error: errText6(error) });
+          log("warn", `lorebook change (${change?.action} "${change?.name ?? change?.uid ?? "?"}") failed: ${errText7(error)}`);
+          results.push({ ok: false, error: errText7(error) });
           failed.push(change);
         }
       }
@@ -6148,7 +6281,7 @@ function isValidTimeZone(timeZone) {
     return false;
   }
 }
-function errText7(error) {
+function errText8(error) {
   return error instanceof Error ? error.message : String(error);
 }
 function createStats(storage, deps, options = {}) {
@@ -6209,7 +6342,7 @@ function createStats(storage, deps, options = {}) {
       clearTimeout(timer);
     timers.set(userId, setTimeout(() => {
       timers.delete(userId);
-      enqueue(userId, () => write(userId)).catch((error) => log("error", `stats save failed: ${errText7(error)}`));
+      enqueue(userId, () => write(userId)).catch((error) => log("error", `stats save failed: ${errText8(error)}`));
     }, debounceMs));
   }
   async function characterOf(userId, chatId) {
@@ -6224,11 +6357,11 @@ function createStats(storage, deps, options = {}) {
       try {
         recent = await fetchMessages(deps, chatId, 30);
       } catch (error) {
-        log("warn", `stats: chat.getMessages failed: ${errText7(error)}`);
+        log("warn", `stats: chat.getMessages failed: ${errText8(error)}`);
       }
       characterId = detectGroup(chat, recent).isGroup ? null : chat.character_id || null;
     } catch (error) {
-      log("warn", `stats: chat ${chatId} could not be read: ${errText7(error)}`);
+      log("warn", `stats: chat ${chatId} could not be read: ${errText8(error)}`);
     }
     scopes.set(key, { characterId, at: Date.now() });
     return characterId;
@@ -6247,7 +6380,7 @@ function createStats(storage, deps, options = {}) {
           file.c[characterId] = addStat(file.c[characterId] ?? newMap(), key, metric, value);
         file.ch[chatId] = addStat(file.ch[chatId] ?? newMap(), key, metric, value);
         markDirty(userId);
-      }).catch((error) => log("warn", `stats: could not record ${metric}: ${errText7(error)}`));
+      }).catch((error) => log("warn", `stats: could not record ${metric}: ${errText8(error)}`));
       pending.add(done);
       done.then(() => pending.delete(done));
     },
@@ -6281,7 +6414,7 @@ function createStats(storage, deps, options = {}) {
       });
     },
     async flushAll() {
-      await Promise.all([...dirty].map((userId) => enqueue(userId, () => write(userId)).catch((error) => log("error", `stats save failed: ${errText7(error)}`))));
+      await Promise.all([...dirty].map((userId) => enqueue(userId, () => write(userId)).catch((error) => log("error", `stats save failed: ${errText8(error)}`))));
     },
     async settle() {
       await Promise.all([...pending]);
@@ -6342,6 +6475,7 @@ function createBackend(spindle2, options) {
   const stats = createStats(spindle2.userStorage, deps, { debounceMs: options.statsDebounceMs });
   const attachments = createAttachments(spindle2.userStorage, log);
   const sounds = createSounds(spindle2.userStorage, store, log);
+  const cleanup = createChatCleanup(deps, store, spindle2.userStorage, { delayMs: options.cleanupDelayMs });
   const background = new Set;
   const prunedChats = new Set;
   function schedulePrune(userId, chatId) {
@@ -6361,7 +6495,10 @@ function createBackend(spindle2, options) {
   const lorebookHandlers = createLorebookHandlers(deps, store, lorebooks);
   const handlers = {
     ping: () => ({ version: options.version }),
-    "settings.get": (_params, ctx) => store.getSettings(ctx.userId),
+    "settings.get": (_params, ctx) => {
+      cleanup.schedule(ctx.userId);
+      return store.getSettings(ctx.userId);
+    },
     "settings.set": (params, ctx) => store.setSettings(ctx.userId, params?.settings),
     "chat.info": (params, ctx) => getChatInfo(deps, ctx.userId, requireString4(params?.chatId, "chatId")),
     "bucket.get": async (params, ctx) => {
@@ -6532,6 +6669,7 @@ function createBackend(spindle2, options) {
   return {
     handlers: wrapped,
     store,
+    cleanup,
     setBroadcast(fn) {
       broadcast = fn;
     },
@@ -6541,6 +6679,7 @@ function createBackend(spindle2, options) {
     async settle() {
       await Promise.all([...background]);
       await stats.settle();
+      await cleanup.settle();
     }
   };
 }

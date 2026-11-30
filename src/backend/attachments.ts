@@ -19,6 +19,13 @@ function attachmentDir(chatId: string): string {
     return `attachments/${checkChatId(chatId)}/`;
 }
 
+/** A `storage.list(prefix)` entry as a '/'-separated path relative to the prefix ('\' on Windows; a full path is tolerated). */
+export function listedPath(entry: unknown, prefix: string): string {
+    let path = String(entry).replace(/\\/g, '/');
+    if (path.startsWith(prefix)) path = path.slice(prefix.length);
+    return path.replace(/^\/+/, '');
+}
+
 /** The body's path; throws 'File not available.' for an id that is not an attachment id. */
 export function attachmentPath(chatId: string, id: string): string {
     const dir = attachmentDir(chatId);
@@ -163,10 +170,7 @@ export function createAttachments(storage: UserStorage, log: LogFn, now: () => n
             const used = referencedIds(bucket);
             let removed = 0;
             for (const entry of Array.isArray(listed) ? listed : []) {
-                // Paths come back relative to the prefix, with '\' on Windows; a full path is tolerated too.
-                let path = String(entry).replace(/\\/g, '/');
-                if (path.startsWith(dir)) path = path.slice(dir.length);
-                path = path.replace(/^\/+/, '');
+                const path = listedPath(entry, dir);
                 const match = FILE_NAME.exec(path);
                 if (!match || used.has(match[1])) continue;
                 const full = `${dir}${path}`;

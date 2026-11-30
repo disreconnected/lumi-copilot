@@ -24,6 +24,7 @@ import { keepMatchingRecords } from '../shared/tools';
 import type { Bucket, CopilotMessage, Session } from '../shared/types';
 import { createAttachments } from './attachments';
 import { createChatEditHandlers } from './chat-edits';
+import { createChatCleanup } from './cleanup';
 import { createCharacterHandlers } from './characters';
 import { clipText, createDebugLog } from './debug-log';
 import { createGenerator, type GenerateOptions } from './generate';
@@ -42,6 +43,8 @@ export interface BackendOptions extends GenerateOptions {
     debounceMs?: number;
     /** Debounce before changed stats are written (default 2000 ms). */
     statsDebounceMs?: number;
+    /** Delay before a user's deleted-chat cleanup runs (default 60 s); null turns it off. */
+    cleanupDelayMs?: number | null;
     /** Override the logger (default: spindle.log with the "[lumi_copilot]" prefix). */
     log?: LogFn;
 }
@@ -108,6 +111,7 @@ export function createBackend(spindle: SpindleAPI, options: BackendOptions) {
     const stats = createStats(spindle.userStorage, deps, { debounceMs: options.statsDebounceMs });
     const attachments = createAttachments(spindle.userStorage, log);
     const sounds = createSounds(spindle.userStorage, store, log);
+    const cleanup = createChatCleanup(deps, store, spindle.userStorage, { delayMs: options.cleanupDelayMs });
 
     /** Background work (attachment cleanup) still running; settle() waits for it. */
     const background = new Set<Promise<unknown>>();
@@ -144,7 +148,11 @@ export function createBackend(spindle: SpindleAPI, options: BackendOptions) {
     const handlers: TypedHandlers = {
         ping: () => ({ version: options.version }),
 
-        'settings.get': (_params, ctx) => store.getSettings(ctx.userId),
+        'settings.get': (_params, ctx) => {
+            // The first request of each page load: start this user's deleted-chat cleanup (once per backend run).
+            cleanup.schedule(ctx.userId);
+            return store.getSettings(ctx.userId);
+        },
         'settings.set': (params, ctx) => store.setSettings(ctx.userId, params?.settings),
 
         'chat.info': (params, ctx) => getChatInfo(deps, ctx.userId, requireString(params?.chatId, 'chatId')),
@@ -334,6 +342,7 @@ export function createBackend(spindle: SpindleAPI, options: BackendOptions) {
     return {
         handlers: wrapped,
         store,
+        cleanup,
         /** Wire the RPC server's broadcast in once it exists (events go to every frontend of that user). */
         setBroadcast(fn: (name: keyof ApiEvents, data: unknown, userId: string | undefined) => void) {
             broadcast = fn;
@@ -345,6 +354,7 @@ export function createBackend(spindle: SpindleAPI, options: BackendOptions) {
         async settle(): Promise<void> {
             await Promise.all([...background]);
             await stats.settle();
+            await cleanup.settle();
         },
     };
 }

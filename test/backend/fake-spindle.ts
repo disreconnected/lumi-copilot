@@ -39,6 +39,14 @@ export interface FakeOptions {
     readMissingAsEmpty?: boolean;
     /** Like a host whose mkdir is not recursive: write needs the parent folder, mkdir fails for an existing or parentless folder. */
     strictDirs?: boolean;
+    /** Chat ids chats.get and chats.list know besides `chat`. */
+    existingChats?: string[];
+    /** Chat ids whose chats.get throws. */
+    chatLookupErrors?: string[];
+    /** chats.list returns no chats ('empty') or throws ('throw'). */
+    chatsList?: 'empty' | 'throw';
+    /** chats.get returns null for every id (like a lookup made for the wrong user). */
+    chatGetAlwaysNull?: boolean;
 }
 
 export interface StreamCall {
@@ -256,7 +264,15 @@ export function createFakeSpindle(options: FakeOptions = {}) {
         },
         chats: {
             async get(id: string) {
-                return chat && id === chat.id ? chat : null;
+                if (options.chatGetAlwaysNull) return null;
+                if (options.chatLookupErrors?.includes(id)) throw new Error('lookup failed');
+                if (chat && id === chat.id) return chat;
+                return options.existingChats?.includes(id) ? { id } : null;
+            },
+            async list(opts?: { limit?: number }) {
+                if (options.chatsList === 'throw') throw new Error('list failed');
+                const ids = options.chatsList === 'empty' ? [] : [...(chat ? [chat.id] : []), ...(options.existingChats ?? [])];
+                return { data: ids.slice(0, opts?.limit ?? ids.length).map((id) => ({ id })), total: ids.length };
             },
             async update(id: string, input: Record<string, unknown>) {
                 calls.chatOps.push({ op: 'chats.update', id, input });
@@ -515,10 +531,10 @@ export interface CallOptions {
 /** A backend on top of a fake spindle. Several harnesses may share one `files` map to simulate a restart. */
 export function createHarness(
     options: FakeOptions = {},
-    backendOptions: { debounceMs?: number; coalesceMs?: number; syncMs?: number; askTimeoutMs?: number; statsDebounceMs?: number } = {},
+    backendOptions: { debounceMs?: number; coalesceMs?: number; syncMs?: number; askTimeoutMs?: number; statsDebounceMs?: number; cleanupDelayMs?: number | null } = {},
 ) {
     const fake = createFakeSpindle(options);
-    const backend = createBackend(fake.spindle, { version: 'test', debounceMs: 20, statsDebounceMs: 20, coalesceMs: 0, syncMs: 0, ...backendOptions });
+    const backend = createBackend(fake.spindle, { version: 'test', debounceMs: 20, statsDebounceMs: 20, coalesceMs: 0, syncMs: 0, cleanupDelayMs: null, ...backendOptions });
     const events: Array<{ name: string; data: unknown; userId: string | undefined }> = [];
     backend.setBroadcast((name, data, userId) => events.push({ name, data, userId }));
 

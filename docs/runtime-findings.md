@@ -267,3 +267,15 @@ Fixed after the test and the code review:
 - Editing a message kept records its fences no longer matched (D42).
 - Cards opened while a regenerated swipe streamed closed when it finished (keys are now the record ids).
 - The frontend removed memory blocks before splitting cards, so an unterminated block before a fence hid the fence.
+
+## Deleted-chat cleanup (2026-12-01, scratch chats, deleted afterwards)
+
+- `chats.get(id, userId)` returns `null` for a deleted chat and for an id that never existed, and the chat for one
+  that exists. With a user id that does not own the chat it also returns `null`, so `null` alone cannot prove a
+  deletion: the cleanup first looks up a chat from `chats.list({ limit: 1, userId })` and stops if that returns `null`.
+- Without a user id, `chats.get` and `chats.list` throw "userId is required for operator-scoped extensions".
+- `userStorage.list('sessions/')` returns bare file names; `userStorage.delete('attachments/<chatId>')` removes the
+  emptied folder.
+- Live run: a scratch chat with a session and an attachment was deleted in Lumiverse; about 60 s after the next page
+  load its session file, attachment and folder were gone, as were the session files of two chats deleted in earlier
+  phases. The files of the two existing chats were byte-identical afterwards.
