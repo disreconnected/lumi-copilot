@@ -45,6 +45,13 @@ Reference docs in this folder:
 | D14 | "Include ST system prompt" (dead in the original) | "Include roleplay system prompt": the system part of a Lumiverse dry-run assembly, off by default. | Lumiverse presets spread the prompt over many blocks (runtime-findings). |
 | D11 | Chat-edit delete removes two messages (double splice), custom key leaks into logs and exports, settings keys that are never read | Fixed or dropped. | Bugs and dead code in the original. |
 | D12 | Uploaded completion sounds | Built-in sounds plus upload, stored per user. | The original's uploads can't play. |
+| D15 | Lorebooks and overrides keyed by name; numeric entry uids | Ids everywhere (selected/excluded books, overrides, `uid` in prompts and proposals). | Lumiverse book names are not unique; ids are UUIDs. |
+| D16 | Keyword scan is a plain case-insensitive substring match; secondary keys are OR alternatives | Honours each entry's case-sensitive, whole-word, regex and secondary-key logic flags. | Matches what the roleplay itself activates. |
+| D17 | No size limit on the lorebook block | `lorebookMaxEntries` (default 150, 0 = none), cut by priority. | A selected 1500-entry book would flood the prompt. |
+| D18 | Failed proposal changes are marked applied; Apply All applies invalid items; validation turns keyless entries constant | Fixed. | Bugs in the original. |
+| D19 | Embedded character book | Dropped. | Lumiverse imports card books as normal books. |
+| D20 | New books bound as extra ST character books | Created with `world_books.create` and appended to the character's `extensions.world_book_ids`. | Lumiverse's binding model. |
+| D21 | Outlets (ST position 7) | Read and expanded inside Copilot; proposals may create them, with a note that the roleplay does not use them. | No outlet support documented in Lumiverse. |
 
 ## Phases
 
@@ -96,6 +103,8 @@ This phase alone already answers the original request.
    → verify: a changed setting survives a reload; a profile bound to a character applies when you open that chat.
 
 ### Phase 2: lorebooks
+
+Design and contracts: `docs/phase2-design.md`.
 
 1. Lorebook selection and scanner: books from global, character, persona and chat sources; three-state book toggle;
    per-entry always/never overrides; keyword scan with secondary keys and logic, case sensitivity, whole words,

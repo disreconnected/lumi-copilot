@@ -5,6 +5,8 @@ export type CopilotRole = 'user' | 'assistant' | 'system';
 export interface Swipe {
     content: string;
     reasoning?: string;
+    /** Proposal outcomes recorded under this reply (spec 3.5.5), sent back to the model as a system notification. */
+    historyLines?: string[];
 }
 
 export interface Usage {
@@ -29,6 +31,8 @@ export interface CopilotMessage {
     starred?: boolean;
     /** true while the reply is still streaming (never persisted as true after a finished request). */
     pending?: boolean;
+    /** Proposal outcomes for a message without swipes (otherwise they live on the active swipe). */
+    historyLines?: string[];
 }
 
 export interface Session {
@@ -89,4 +93,46 @@ export interface RoleplayMessage {
     /** Texts of all swipes; swipes[swipeId] === content before regex. */
     swipes: string[];
     swipeId: number;
+}
+
+// ---- Lorebooks (phase 2, docs/phase2-design.md) ----
+
+export type BookSource = 'character' | 'persona' | 'chat' | 'global';
+
+/** The world book entry fields Copilot reads (a subset of Lumiverse's WorldBookEntryDTO). */
+export interface LbEntry {
+    id: string;
+    world_book_id: string;
+    key: string[];
+    keysecondary: string[];
+    content: string;
+    comment: string;
+    position: number;
+    order_value: number;
+    selective: boolean;
+    selective_logic: number;
+    constant: boolean;
+    disabled: boolean;
+    case_sensitive: boolean;
+    match_whole_words: boolean;
+    use_regex: boolean;
+    automation_id: string | null;
+    group_name: string;
+    extensions: Record<string, unknown>;
+}
+
+export interface LbBook {
+    id: string;
+    name: string;
+    source: BookSource;
+    entries: LbEntry[];
+}
+
+/** An entry that made it into the last lorebook context block (spec `lastActiveEntries`). */
+export interface ActiveEntry {
+    bookId: string;
+    bookName: string;
+    entryId: string;
+    entryName: string;
+    outlet: boolean;
 }

@@ -3,7 +3,8 @@
 // (handler ctx.emit / call option onChunk) before resolving; aborting the call (AbortSignal) stops generation.
 import type { CopilotSettings } from './settings';
 import type { SessionExport } from './session-ops';
-import type { Bucket, CopilotMessage, LlmMessage } from './types';
+import type { LbChange } from './lb-changes';
+import type { ActiveEntry, BookSource, Bucket, CopilotMessage, LbEntry, LlmMessage } from './types';
 
 export interface ChatInfo {
     chatId: string;
@@ -14,6 +15,31 @@ export interface ChatInfo {
     /** Number of roleplay messages (max for the context-depth slider). */
     messageCount: number;
 }
+
+export interface LbBookInfo {
+    id: string;
+    name: string;
+    source: BookSource;
+    entryCount: number;
+}
+
+/** Result of checking one proposed lorebook change against the real books (proposal card). */
+export interface LbValidation {
+    /** false: the card shows `error` and disables Apply for this change. */
+    ok: boolean;
+    /** 'Lorebook not found', 'Entry not found', 'ANCHOR not found: "<first 40>..."' */
+    error?: string;
+    bookId?: string;
+    bookName?: string;
+    entryId?: string;
+    originalName?: string;
+    originalKeys?: string[];
+    originalContent?: string;
+    /** add into a book name that no active book matches: the book will be created and bound (D20). */
+    willCreateBook?: boolean;
+}
+
+export type LbEntryPatch = Partial<Pick<LbEntry, 'key' | 'keysecondary' | 'content' | 'comment' | 'constant' | 'disabled'>>;
 
 export type GenerationChunk =
     /** Sent once before any token: the bucket with the user message (if any) and the pending assistant message. */
@@ -76,6 +102,27 @@ export interface Api {
         params: { chatId: string; sessionId: string; draft: string };
         result: { messages: LlmMessage[]; text: string; tokens: number };
     };
+
+    /** Active books for the chat, and the entries Copilot's own scan puts in context right now. */
+    'lorebook.overview': {
+        params: { chatId: string; sessionId: string };
+        result: { books: LbBookInfo[]; active: ActiveEntry[]; omitted: number };
+    };
+    'lorebook.entries': { params: { bookId: string }; result: LbEntry[] };
+    /** Create an entry when entryId is absent (comment defaults to 'New Entry'), otherwise update only `patch`. */
+    'lorebook.saveEntry': { params: { bookId: string; entryId?: string; patch: LbEntryPatch }; result: LbEntry };
+    'lorebook.deleteEntry': { params: { entryId: string }; result: { ok: true } };
+    /** Resolve targets and dry-run patches for a proposal card (spec 3.5.1). One result per change. */
+    'lorebook.validate': { params: { chatId: string; changes: LbChange[] }; result: LbValidation[] };
+    /**
+     * Resolve a proposal card: apply `apply` in order, record history lines for applied, rejected and dismissed
+     * changes on the message's active swipe, and rewrite the message's lorebook block to hold `keep` plus the
+     * applied changes that failed. `results` lines up with `apply`.
+     */
+    'lorebook.resolve': {
+        params: { chatId: string; sessionId: string; messageId: string; apply: LbChange[]; reject: LbChange[]; dismiss: LbChange[]; keep: LbChange[] };
+        result: { bucket: Bucket; results: { ok: boolean; error?: string }[] };
+    };
 }
 
 export type ApiMethod = keyof Api;
@@ -87,4 +134,6 @@ export interface ApiEvents {
     /** Another frontend (tab) changed this chat's bucket. */
     'bucket.changed': { chatId: string; bucket: Bucket };
     'settings.changed': { settings: CopilotSettings };
+    /** A world book changed in Lumiverse (null = unknown which). */
+    'lorebook.changed': { bookId: string | null };
 }

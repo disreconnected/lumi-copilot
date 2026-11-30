@@ -77,13 +77,18 @@ export interface CopilotSettings {
     profileBindings: Record<string, string>;
     // Later phases (defaults only for now; filled in by the phase that uses them)
     lorebookAutoKeyword: boolean;
+    /** Book ids (D15). */
     lorebookSelectedBooks: string[];
+    /** Book ids (D15). */
     lorebookExcludedBooks: string[];
+    /** Entry id -> force on (true) / force off (false) (D15). */
     lorebookEntryOverrides: Record<string, boolean>;
     lorebookAIManageEnabled: boolean;
     lorebookManagePrompt: string; // '' = default
     lorebookSTScanDepth: number;
     lorebookCopilotScanDepth: number;
+    /** Most entries in the Copilot lorebook block (0 = no limit). Port addition, D17. */
+    lorebookMaxEntries: number;
     charEditAIEnabled: boolean;
     charEditPrompt: string; // '' = default
     chatEditAIEnabled: boolean;
@@ -162,6 +167,7 @@ export const DEFAULT_SETTINGS: CopilotSettings = {
     lorebookManagePrompt: '',
     lorebookSTScanDepth: 5,
     lorebookCopilotScanDepth: 6,
+    lorebookMaxEntries: 150,
     charEditAIEnabled: true,
     charEditPrompt: '',
     chatEditAIEnabled: true,
@@ -201,6 +207,7 @@ export const PROFILE_KEYS = [
     'lorebookManagePrompt',
     'lorebookSTScanDepth',
     'lorebookCopilotScanDepth',
+    'lorebookMaxEntries',
     'chatEditAIEnabled',
     'chatEditPrompt',
     'charEditFields',
@@ -244,6 +251,7 @@ const NUMBER_RANGES: Record<string, [number, number]> = {
     localHistoryLimit: [1, 500],
     lorebookSTScanDepth: [0, 200],
     lorebookCopilotScanDepth: [0, 200],
+    lorebookMaxEntries: [0, 5000],
     toolsMaxRounds: [1, 10],
     completionSoundVolume: [0, 100],
     pickerPreviewLines: [1, 20],
