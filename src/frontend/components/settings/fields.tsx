@@ -1,4 +1,5 @@
 // Field definitions shared by the Global and "This session" settings tabs.
+import { DEFAULT_HIDDEN_BLOCK_TAGS } from '../../../shared/hidden-blocks';
 import type { CopilotSettings } from '../../../shared/settings';
 import {
     DEFAULT_CHAR_EDIT_DIRECTIVE,
@@ -42,6 +43,20 @@ export const CONTEXT_FIELDS: FieldDef[] = [
     { key: 'includeHiddenMessages', kind: 'toggle', label: 'Hidden messages', hint: 'Include roleplay messages that are hidden.' },
     { key: 'includeStorySummary', kind: 'toggle', label: 'Story summary', hint: "Include Lumiverse's own story summary." },
     { key: 'applyRegexToContext', kind: 'toggle', label: 'Apply regex scripts', hint: 'Clean roleplay messages with your regex scripts.' },
+    {
+        key: 'stripHiddenBlocks',
+        kind: 'toggle',
+        label: 'Hide preset author blocks',
+        hint: "Remove the blocks your preset writes for the AI only (hidden truths, scene plans, plotlines, …) so Copilot answers from the story you've seen, without spoilers. Turn off to plan with them.",
+    },
+    {
+        key: 'hiddenBlockTags',
+        kind: 'defaultText',
+        label: 'Author block tags',
+        hint: 'Tags removed when the switch above is on, comma separated. Empty uses the default list.',
+        rows: 3,
+        defaultText: DEFAULT_HIDDEN_BLOCK_TAGS,
+    },
 ];
 
 export const LOREBOOK_FIELDS: FieldDef[] = [

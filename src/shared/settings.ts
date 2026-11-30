@@ -57,6 +57,10 @@ export interface CopilotSettings {
     /** Include Lumiverse's own story summary (chat metadata loom_summary). Replaces the Summaryception integration. */
     includeStorySummary: boolean;
     applyRegexToContext: boolean;
+    /** Remove preset author blocks (hidden truths, scene plans, …) from roleplay messages before Copilot reads them. */
+    stripHiddenBlocks: boolean;
+    /** The block tags removed when stripHiddenBlocks is on (comma separated); '' = DEFAULT_HIDDEN_BLOCK_TAGS. */
+    hiddenBlockTags: string;
     autoExpandMacros: boolean;
     systemPrompt: string; // '' = DEFAULT_SYSTEM_PROMPT
     promptPresets: Record<string, string>;
@@ -132,6 +136,8 @@ export const DEFAULT_SETTINGS: CopilotSettings = {
     includeHiddenMessages: false,
     includeStorySummary: true,
     applyRegexToContext: true,
+    stripHiddenBlocks: true,
+    hiddenBlockTags: '',
     autoExpandMacros: false,
     systemPrompt: '',
     promptPresets: {},
@@ -198,6 +204,8 @@ export const PROFILE_KEYS = [
     'includeAlternateSwipes',
     'includeStorySummary',
     'applyRegexToContext',
+    'stripHiddenBlocks',
+    'hiddenBlockTags',
     'reasoningTrimStrings',
     'systemPrompt',
     'charEditAIEnabled',
@@ -227,6 +235,8 @@ export const OVERRIDE_KEYS = [
     'includeHiddenMessages',
     'includeStorySummary',
     'applyRegexToContext',
+    'stripHiddenBlocks',
+    'hiddenBlockTags',
     'charEditAIEnabled',
     'charEditPrompt',
     'lorebookAIManageEnabled',

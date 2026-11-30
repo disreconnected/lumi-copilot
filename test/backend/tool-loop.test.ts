@@ -378,3 +378,30 @@ describe('records and swipes', () => {
         expect(reply.toolCalls).toEqual(before);
     });
 });
+
+describe('preset author blocks (stripHiddenBlocks)', () => {
+    const secretMessages = [
+        raw(0, 'assistant', 'RP-ZERO the tavern is quiet.\n<truths>\n- [Secret] the baker is the thief\n</truths>'),
+        raw(1, 'user', 'RP-ONE I walk in.'),
+    ];
+    const SEARCH_SECRET = { name: 'search_chat', input: { query: 'thief' } };
+
+    test('on by default: the context and the search tool never see the blocks', async () => {
+        const { h, sessionId } = await setup({ messages: secretMessages });
+        const preview = await h.call('generate.preview', { chatId: CHAT, sessionId, draft: 'x' });
+        expect(preview.text).toContain('RP-ZERO the tavern is quiet.');
+        expect(preview.text).not.toContain('thief');
+        h.queueScripts([fence(SEARCH_SECRET)], ['done']);
+        const { result } = await h.stream('generate.send', { chatId: CHAT, sessionId, text: 'q' });
+        expect(JSON.parse(lastReply(result!.bucket, sessionId).toolCalls![0].result!).found).toBe(0);
+    });
+
+    test('switched off: the blocks are read as before', async () => {
+        const { h, sessionId } = await setup({ messages: secretMessages }, {}, { stripHiddenBlocks: false });
+        const preview = await h.call('generate.preview', { chatId: CHAT, sessionId, draft: 'x' });
+        expect(preview.text).toContain('the baker is the thief');
+        h.queueScripts([fence(SEARCH_SECRET)], ['done']);
+        const { result } = await h.stream('generate.send', { chatId: CHAT, sessionId, text: 'q' });
+        expect(JSON.parse(lastReply(result!.bucket, sessionId).toolCalls![0].result!).found).toBe(1);
+    });
+});

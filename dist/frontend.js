@@ -1561,6 +1561,8 @@ var DEFAULT_SETTINGS = {
   includeHiddenMessages: false,
   includeStorySummary: true,
   applyRegexToContext: true,
+  stripHiddenBlocks: true,
+  hiddenBlockTags: "",
   autoExpandMacros: false,
   systemPrompt: "",
   promptPresets: {},
@@ -1625,6 +1627,8 @@ var PROFILE_KEYS = [
   "includeAlternateSwipes",
   "includeStorySummary",
   "applyRegexToContext",
+  "stripHiddenBlocks",
+  "hiddenBlockTags",
   "reasoningTrimStrings",
   "systemPrompt",
   "charEditAIEnabled",
@@ -1652,6 +1656,8 @@ var OVERRIDE_KEYS = [
   "includeHiddenMessages",
   "includeStorySummary",
   "applyRegexToContext",
+  "stripHiddenBlocks",
+  "hiddenBlockTags",
   "charEditAIEnabled",
   "charEditPrompt",
   "lorebookAIManageEnabled",
@@ -12265,6 +12271,9 @@ function MessageList() {
   }, undefined, true, undefined, this);
 }
 
+// src/shared/hidden-blocks.ts
+var DEFAULT_HIDDEN_BLOCK_TAGS = "truths, hidden_truths, scene_plan, scene_reasoning, plotlines, meanwhile, undercurrents, momentum, momentum_engine, " + "scratchpad, phi_scratchpad, cyoa, threads, story_threads, psych, psychological_states, diary, diaries, conflict, ooc";
+
 // src/frontend/components/settings/fields.tsx
 var GENERATION_FIELDS = [
   { key: "connectionProfileId", kind: "connection", label: "Connection", hint: "Which Lumiverse connection answers Copilot." },
@@ -12280,7 +12289,21 @@ var CONTEXT_FIELDS = [
   { key: "includeAlternateSwipes", kind: "toggle", label: "Alternate swipes", hint: "Include the last roleplay message's other swipes." },
   { key: "includeHiddenMessages", kind: "toggle", label: "Hidden messages", hint: "Include roleplay messages that are hidden." },
   { key: "includeStorySummary", kind: "toggle", label: "Story summary", hint: "Include Lumiverse's own story summary." },
-  { key: "applyRegexToContext", kind: "toggle", label: "Apply regex scripts", hint: "Clean roleplay messages with your regex scripts." }
+  { key: "applyRegexToContext", kind: "toggle", label: "Apply regex scripts", hint: "Clean roleplay messages with your regex scripts." },
+  {
+    key: "stripHiddenBlocks",
+    kind: "toggle",
+    label: "Hide preset author blocks",
+    hint: "Remove the blocks your preset writes for the AI only (hidden truths, scene plans, plotlines, …) so Copilot answers from the story you've seen, without spoilers. Turn off to plan with them."
+  },
+  {
+    key: "hiddenBlockTags",
+    kind: "defaultText",
+    label: "Author block tags",
+    hint: "Tags removed when the switch above is on, comma separated. Empty uses the default list.",
+    rows: 3,
+    defaultText: DEFAULT_HIDDEN_BLOCK_TAGS
+  }
 ];
 var LOREBOOK_FIELDS = [
   { key: "lorebookAutoKeyword", kind: "toggle", label: "Auto-keywords", hint: "Also send entries whose keys appear in recent messages. Off: only selected books and forced entries." },

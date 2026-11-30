@@ -914,6 +914,8 @@ var DEFAULT_SETTINGS = {
   includeHiddenMessages: false,
   includeStorySummary: true,
   applyRegexToContext: true,
+  stripHiddenBlocks: true,
+  hiddenBlockTags: "",
   autoExpandMacros: false,
   systemPrompt: "",
   promptPresets: {},
@@ -981,6 +983,8 @@ var OVERRIDE_KEYS = [
   "includeHiddenMessages",
   "includeStorySummary",
   "applyRegexToContext",
+  "stripHiddenBlocks",
+  "hiddenBlockTags",
   "charEditAIEnabled",
   "charEditPrompt",
   "lorebookAIManageEnabled",
@@ -2565,6 +2569,34 @@ function expandOutlets(text, books, depth = 0) {
   return result;
 }
 
+// src/shared/hidden-blocks.ts
+var DEFAULT_HIDDEN_BLOCK_TAGS = "truths, hidden_truths, scene_plan, scene_reasoning, plotlines, meanwhile, undercurrents, momentum, momentum_engine, " + "scratchpad, phi_scratchpad, cyoa, threads, story_threads, psych, psychological_states, diary, diaries, conflict, ooc";
+function parseBlockTags(list) {
+  const seen = new Set;
+  for (const part of String(list ?? "").split(/[\s,]+/)) {
+    const tag = part.trim().replace(/^<\/?|>$/g, "").toLowerCase();
+    if (/^[a-z][\w-]*$/.test(tag))
+      seen.add(tag);
+  }
+  return [...seen];
+}
+function escapeRegex(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function stripHiddenBlocks(text, tags) {
+  if (!text || !tags.length)
+    return text;
+  const names = tags.map(escapeRegex).join("|");
+  const closed = new RegExp(`<(${names})\\b[^>]*>[\\s\\S]*?<\\/\\1\\s*>`, "gi");
+  const open = new RegExp(`<(?:${names})\\b[^>]*>[\\s\\S]*?(?=^[ \\t]*<(?!\\/|summary\\b|details\\b)|(?![\\s\\S]))`, "gim");
+  const stripped = text.replace(closed, "").replace(open, "");
+  if (stripped === text)
+    return text;
+  return stripped.replace(/\n{3,}/g, `
+
+`).trim();
+}
+
 // src/shared/memory.ts
 var SCOPES = ["global", "character", "chat", "session"];
 function normalizeScope(value) {
@@ -3022,14 +3054,20 @@ function toRoleplayMessage(m, content) {
     swipeId: typeof m.swipe_id === "number" ? m.swipe_id : 0
   };
 }
-async function collectRoleplay(raw, picks, regex) {
+function hiddenTagsOf(settings) {
+  return settings.stripHiddenBlocks ? parseBlockTags(String(settings.hiddenBlockTags || DEFAULT_HIDDEN_BLOCK_TAGS)) : [];
+}
+async function collectRoleplay(raw, picks, regex, hiddenTags) {
   const lastIndex = raw.reduce((max, m) => Math.max(max, m.index_in_chat), -1);
   const chosen = (picks ? raw.filter((m) => picks.has(m.index_in_chat)) : raw.slice()).sort((a, b) => a.index_in_chat - b.index_in_chat);
   const out = [];
   for (const m of chosen) {
     const original = typeof m.content === "string" ? m.content : "";
     const content = regex ? await regex.apply(original, m.is_user ? "user_input" : "ai_output", lastIndex - m.index_in_chat) : original;
-    out.push(toRoleplayMessage(m, content));
+    const message = toRoleplayMessage(m, stripHiddenBlocks(content, hiddenTags));
+    if (hiddenTags.length)
+      message.swipes = message.swipes.map((swipe) => stripHiddenBlocks(swipe, hiddenTags));
+    out.push(message);
   }
   return out;
 }
@@ -3048,7 +3086,7 @@ async function collectScanMessages(deps, input, depth) {
     return collected.messages.slice(-depth);
   const regex = input.regex !== undefined ? input.regex : await makeRegex(deps, userId, chatId, chat, settings);
   const raw = await fetchMessages(deps, chatId, picks ? undefined : depth);
-  return collectRoleplay(raw, picks, regex);
+  return collectRoleplay(raw, picks, regex, hiddenTagsOf(settings));
 }
 async function buildLorebookState(deps, input) {
   const { settings } = input;
@@ -3095,7 +3133,7 @@ async function buildMessages(deps, input) {
   const { isGroup, characterIds } = detectGroup(chat, raw);
   const characters = await loadCharacters(deps, userId, characterIds);
   const regex = scripts.length ? createRegexRunner(scripts, (text) => resolveMacros(deps, userId, chatId, chat.character_id || undefined, text)) : null;
-  const roleplayMessages = await collectRoleplay(raw, picks, regex);
+  const roleplayMessages = await collectRoleplay(raw, picks, regex, hiddenTagsOf(settings));
   const lorebook = await safe(deps, "lorebook context", () => buildLorebookState(deps, {
     userId,
     chatId,
@@ -4077,7 +4115,7 @@ function createMemoryHandlers(deps, store) {
 
 // src/backend/tools.ts
 var NO_DATA = { rows: [], books: [], character: null, names: { user: "", char: "" } };
-async function loadToolData(deps, userId, chatId) {
+async function loadToolData(deps, userId, chatId, hiddenTags = []) {
   const chat = await readChat(deps, userId, chatId);
   const [raw, { characters }, persona] = await Promise.all([
     fetchMessages(deps, chatId),
@@ -4090,7 +4128,7 @@ async function loadToolData(deps, userId, chatId) {
     index: m.index_in_chat,
     isUser: m.is_user === true && !isSystemRow(m),
     name: m.name ?? "",
-    content: typeof m.content === "string" ? m.content : ""
+    content: stripHiddenBlocks(typeof m.content === "string" ? m.content : "", hiddenTags)
   }));
   return {
     rows,
@@ -4099,14 +4137,14 @@ async function loadToolData(deps, userId, chatId) {
     names: { user: persona?.name?.trim() || "", char: main?.name?.trim() || "" }
   };
 }
-function createToolRunner(deps, userId, chatId, enabled) {
+function createToolRunner(deps, userId, chatId, enabled, hiddenTags = []) {
   let data = null;
   return {
     async run(name, input) {
       const needsData = name !== "ask_user" && enabled.some((def) => def.name === name);
       if (!needsData)
         return executeTool(name, input, NO_DATA, enabled);
-      data ??= loadToolData(deps, userId, chatId);
+      data ??= loadToolData(deps, userId, chatId, hiddenTags);
       return executeTool(name, input, await data, enabled);
     }
   };
@@ -4569,7 +4607,7 @@ function createGenerator(deps, store, options = {}) {
         };
         await runModel(messages, true);
         if (tools.length) {
-          const runner = createToolRunner(deps, userId, chatId, tools);
+          const runner = createToolRunner(deps, userId, chatId, tools, hiddenTagsOf(settings));
           const maxRounds = Math.max(1, Math.floor(Number(settings.toolsMaxRounds)) || 5);
           const turns = [];
           for (let round = 1;round <= maxRounds; round++) {

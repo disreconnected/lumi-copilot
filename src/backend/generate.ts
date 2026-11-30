@@ -25,7 +25,7 @@ import { effectiveSettings, type EffectiveSettings } from '../shared/settings';
 import { isErrorResult } from '../shared/tool-exec';
 import { closeOpenFence, enabledTools, formatToolResults, outsideToolFences, resultText, toolFenceSegments, type ParsedCall } from '../shared/tools';
 import type { AppliedMemory, Bucket, CopilotMessage, LlmMessage, Memory, Session, ToolCallRecord, Usage } from '../shared/types';
-import { buildMessages, resolveMacros, resolveProposalNames, type Deps } from './gather';
+import { buildMessages, hiddenTagsOf, resolveMacros, resolveProposalNames, type Deps } from './gather';
 import { applyReplyMemory } from './memory';
 import type { HandlerContext } from './rpc-server';
 import type { Store } from './store';
@@ -586,7 +586,7 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
                 await runModel(messages, true);
 
                 if (tools.length) {
-                    const runner = createToolRunner(deps, userId, chatId, tools);
+                    const runner = createToolRunner(deps, userId, chatId, tools, hiddenTagsOf(settings));
                     const maxRounds = Math.max(1, Math.floor(Number(settings.toolsMaxRounds)) || 5);
                     // D40: the first call's messages plus the round turns; nothing temporary goes into the session.
                     const turns: LlmMessage[] = [];

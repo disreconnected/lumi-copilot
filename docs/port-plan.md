@@ -75,6 +75,7 @@ D1–D12 were approved with this plan. D15–D21 (lorebooks) and D22–D30 (char
 | D40 | Each round rebuilds the prompt with temporary session messages | The first prompt plus the round turns. | The temporary messages could leak. |
 | D41 | Tool data from ST | From Lumiverse (chat rows, active books, card fields as in D22; main character in groups). | Host differences. |
 | D42 | An edited message keeps tool calls that no longer match its fences | Only the records still matching their fences are kept; the rest show "Not run". | Cards showed another call's result. |
+| D43 | Roleplay messages are read with every block the preset makes the model write | On by default, preset author blocks (hidden truths, scene plans, plotlines, meanwhile, undercurrents, …; tag list in settings) are removed from roleplay messages before Copilot reads them, in the context, the keyword scan and the tools. A switch turns it off. | Copilot spoiled hidden plot; chosen by the user on 2026-11-30. |
 
 ## Phases
 

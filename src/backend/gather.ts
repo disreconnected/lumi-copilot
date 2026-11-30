@@ -6,6 +6,7 @@ import { buildChatEditInstructions } from '../shared/chat-changes';
 import { buildCharEditInstructions } from '../shared/char-changes';
 import { assembleMessages } from '../shared/context';
 import { buildLorebookContext, buildLorebookInstructions, buildScanText, expandOutlets } from '../shared/lorebook';
+import { DEFAULT_HIDDEN_BLOCK_TAGS, parseBlockTags, stripHiddenBlocks } from '../shared/hidden-blocks';
 import { buildMemoryContextBlock, buildMemoryInstructions, visibleMemories } from '../shared/memory';
 import type { EffectiveSettings } from '../shared/settings';
 import { buildToolsInstructions } from '../shared/tools';
@@ -310,11 +311,20 @@ function toRoleplayMessage(m: RawMessage, content: string): RoleplayMessage {
     };
 }
 
-/** The roleplay messages Copilot should see: the last `contextDepth`, or the picked ones, regex applied by depth. */
+/** The block tags to remove from roleplay text (stripHiddenBlocks), or [] when nothing is removed. */
+export function hiddenTagsOf(settings: Pick<EffectiveSettings, 'stripHiddenBlocks' | 'hiddenBlockTags'>): string[] {
+    return settings.stripHiddenBlocks ? parseBlockTags(String(settings.hiddenBlockTags || DEFAULT_HIDDEN_BLOCK_TAGS)) : [];
+}
+
+/**
+ * The roleplay messages Copilot should see: the last `contextDepth`, or the picked ones, regex applied by depth, then
+ * the preset's author blocks removed (`hiddenTags`), swipes included.
+ */
 async function collectRoleplay(
     raw: RawMessage[],
     picks: Set<number> | null,
     regex: RegexRunner | null,
+    hiddenTags: string[],
 ): Promise<RoleplayMessage[]> {
     const lastIndex = raw.reduce((max, m) => Math.max(max, m.index_in_chat), -1);
     const chosen = (picks ? raw.filter((m) => picks.has(m.index_in_chat)) : raw.slice()).sort((a, b) => a.index_in_chat - b.index_in_chat);
@@ -322,7 +332,9 @@ async function collectRoleplay(
     for (const m of chosen) {
         const original = typeof m.content === 'string' ? m.content : '';
         const content = regex ? await regex.apply(original, m.is_user ? 'user_input' : 'ai_output', lastIndex - m.index_in_chat) : original;
-        out.push(toRoleplayMessage(m, content));
+        const message = toRoleplayMessage(m, stripHiddenBlocks(content, hiddenTags));
+        if (hiddenTags.length) message.swipes = message.swipes.map((swipe) => stripHiddenBlocks(swipe, hiddenTags));
+        out.push(message);
     }
     return out;
 }
@@ -373,7 +385,7 @@ async function collectScanMessages(deps: Deps, input: LorebookStateInput, depth:
     if (!picks && collected && !collected.picked && collected.depth >= depth) return collected.messages.slice(-depth);
     const regex = input.regex !== undefined ? input.regex : await makeRegex(deps, userId, chatId, chat, settings);
     const raw = await fetchMessages(deps, chatId, picks ? undefined : depth);
-    return collectRoleplay(raw, picks, regex);
+    return collectRoleplay(raw, picks, regex, hiddenTagsOf(settings));
 }
 
 /**
@@ -442,7 +454,7 @@ export async function buildMessages(deps: Deps, input: GatherInput): Promise<Llm
     const regex = scripts.length
         ? createRegexRunner(scripts, (text) => resolveMacros(deps, userId, chatId, chat.character_id || undefined, text))
         : null;
-    const roleplayMessages = await collectRoleplay(raw, picks, regex);
+    const roleplayMessages = await collectRoleplay(raw, picks, regex, hiddenTagsOf(settings));
 
     const lorebook = await safe(
         deps,
