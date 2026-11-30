@@ -40,7 +40,9 @@ Reference docs in this folder:
 | D7 | Group chats: edit any member's card | Limited: Copilot knows that a chat is a group, and works on the characters it can identify from the messages. | Spindle has almost no group API. |
 | D8 | Lorebook activation | Copilot's own keyword scanner over the same books and entries (global, character, persona, chat). | Lumiverse can't run activation over arbitrary text. |
 | D9 | Inserting messages mid-chat, changing a message's role | Only if this Lumiverse build has `runtime-state-v1` (checked in phase 0); otherwise the proposal card says it can't be applied. | API limit. |
-| D10 | Macros: `{{char}}`/`{{user}}` are left unexpanded in Copilot's prompts and directives | Fixed: everything goes through `spindle.macros.resolve`. | Bug in the original. |
+| D10 | Macros: `{{char}}`/`{{user}}` are left unexpanded in Copilot's prompts and directives | Kept as in the original (revised in phase 1): the default system prompt defines `{{user}}` and `{{char}}` as roles for the model, so expanding them would change its meaning. Your own messages are expanded through `spindle.macros.resolve` when "auto-expand macros" is on. | Not a bug after all. |
+| D13 | Summaryception summary in the roleplay context | Lumiverse's own story summary (chat `loom_summary`), on by default. | Same purpose, native source. |
+| D14 | "Include ST system prompt" (dead in the original) | "Include roleplay system prompt": the system part of a Lumiverse dry-run assembly, off by default. | Lumiverse presets spread the prompt over many blocks (runtime-findings). |
 | D11 | Chat-edit delete removes two messages (double splice), custom key leaks into logs and exports, settings keys that are never read | Fixed or dropped. | Bugs and dead code in the original. |
 | D12 | Uploaded completion sounds | Built-in sounds plus upload, stored per user. | The original's uploads can't play. |
 

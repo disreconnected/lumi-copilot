@@ -234,31 +234,133 @@ export const OVERRIDE_KEYS = [
 /** Effective settings = globals, then the active session's overrides (shallow, as in the original). */
 export type EffectiveSettings = CopilotSettings & Record<string, unknown>;
 
+/** Inclusive [min, max] ranges for every numeric setting; integers unless noted. */
+const NUMBER_RANGES: Record<string, [number, number]> = {
+    opacity: [20, 100],
+    fontScale: [0.8, 1.5], // not rounded
+    ghostModeOpacity: [15, 50],
+    maxTokens: [16, 200000],
+    contextDepth: [0, 1000],
+    localHistoryLimit: [1, 500],
+    lorebookSTScanDepth: [0, 200],
+    lorebookCopilotScanDepth: [0, 200],
+    toolsMaxRounds: [1, 10],
+    completionSoundVolume: [0, 100],
+    pickerPreviewLines: [1, 20],
+    pickerPreviewLastLines: [0, 20],
+};
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+    const proto = Object.getPrototypeOf(value);
+    return proto === Object.prototype || proto === null;
+}
+
 /** Fill missing keys with defaults (deep for charEditFields), clamp numbers, drop unknown types. */
 export function normalizeSettings(raw: unknown): CopilotSettings {
-    throw new Error('TODO(phase1-shared): normalizeSettings');
+    if (!isPlainObject(raw)) return structuredClone(DEFAULT_SETTINGS);
+
+    const defaults = DEFAULT_SETTINGS as unknown as Record<string, unknown>;
+    const out = structuredClone(DEFAULT_SETTINGS) as unknown as Record<string, unknown>;
+
+    for (const key of Object.keys(defaults)) {
+        if (!(key in raw)) continue;
+        const value = raw[key];
+        const def = defaults[key];
+
+        if (key === 'charEditFields') {
+            if (!isPlainObject(value)) continue;
+            const fields = out.charEditFields as Record<string, boolean>;
+            for (const field of Object.keys(DEFAULT_SETTINGS.charEditFields)) {
+                if (typeof value[field] === 'boolean') fields[field] = value[field] as boolean;
+            }
+            continue;
+        }
+        if (key === 'forceStreaming') continue; // handled below
+
+        if (Array.isArray(def)) {
+            if (Array.isArray(value)) out[key] = structuredClone(value);
+            continue;
+        }
+        if (isPlainObject(def)) {
+            if (isPlainObject(value)) out[key] = structuredClone(value);
+            continue;
+        }
+        if (typeof value !== typeof def) continue;
+
+        if (typeof def === 'number') {
+            if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+            const range = NUMBER_RANGES[key];
+            let n = range ? Math.min(range[1], Math.max(range[0], value)) : value;
+            if (key !== 'fontScale') n = Math.round(n);
+            out[key] = n;
+            continue;
+        }
+        out[key] = value;
+    }
+
+    // Legacy `true`/`'auto'` mean 'on'; 'off' is the only way to force non-streaming.
+    out.forceStreaming = raw.forceStreaming === 'off' ? 'off' : 'on';
+
+    return out as unknown as CopilotSettings;
 }
 
 export function effectiveSettings(globals: CopilotSettings, overrides: Record<string, unknown> | undefined): EffectiveSettings {
-    throw new Error('TODO(phase1-shared): effectiveSettings');
+    return { ...globals, ...(overrides ?? {}) };
 }
 
 /** spec Part 4 §4.1.2: charMgrFieldOverrides[charId][field] ?? settings['charField_'+field] ?? charEditFields[field]. */
 export function isCharFieldIncluded(settings: EffectiveSettings, characterId: string, field: CharField): boolean {
-    throw new Error('TODO(phase1-shared): isCharFieldIncluded');
+    const perChar = settings.charMgrFieldOverrides?.[characterId]?.[field];
+    if (typeof perChar === 'boolean') return perChar;
+    const override = settings['charField_' + field];
+    if (typeof override === 'boolean') return override;
+    return !!settings.charEditFields?.[field];
 }
 
 /** Copy a profile's keys into the globals (keys that are undefined in the profile keep the global value). */
 export function applyProfile(globals: CopilotSettings, profile: ConfigProfile): CopilotSettings {
-    throw new Error('TODO(phase1-shared): applyProfile');
+    const out = { ...globals } as unknown as Record<string, unknown>;
+    for (const key of PROFILE_KEYS) {
+        const value = profile[key];
+        if (value === undefined) continue;
+        if (key === 'charEditFields') {
+            if (!isPlainObject(value)) continue;
+            const merged = structuredClone(globals.charEditFields) as Record<string, unknown>;
+            for (const field of Object.keys(value)) {
+                const v = value[field];
+                if (typeof v === 'boolean') merged[field] = v;
+            }
+            out.charEditFields = merged;
+            continue;
+        }
+        out[key] = structuredClone(value);
+    }
+    return out as unknown as CopilotSettings;
 }
 
 /** Snapshot the current globals' PROFILE_KEYS into a profile object (deep copies). */
 export function snapshotProfile(globals: CopilotSettings): ConfigProfile {
-    throw new Error('TODO(phase1-shared): snapshotProfile');
+    const source = globals as unknown as Record<string, unknown>;
+    const profile: ConfigProfile = {};
+    for (const key of PROFILE_KEYS) profile[key] = structuredClone(source[key]);
+    return profile;
 }
 
 /** Remove overrides whose value equals the global value (spec `_pruneMatchingOverrides`). */
 export function pruneOverrides(globals: CopilotSettings, overrides: Record<string, unknown>): Record<string, unknown> {
-    throw new Error('TODO(phase1-shared): pruneOverrides');
+    const result: Record<string, unknown> = {};
+    const source = globals as unknown as Record<string, unknown>;
+    for (const [key, value] of Object.entries(overrides)) {
+        const globalValue = key.startsWith('charField_')
+            ? globals.charEditFields?.[key.slice('charField_'.length) as CharField] !== false
+            : source[key];
+        const same = typeof globalValue === 'boolean'
+            ? value === globalValue
+            : isPlainObject(value) || isPlainObject(globalValue)
+              ? JSON.stringify(value) === JSON.stringify(globalValue)
+              : String(value) === String(globalValue);
+        if (!same) result[key] = value;
+    }
+    return result;
 }

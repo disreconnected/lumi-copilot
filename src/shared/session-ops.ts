@@ -1,21 +1,113 @@
 // Pure operations on a Bucket (all sessions of one roleplay chat). Port of ST-Copilot src/session.js:414-512
 // (MIT, Copyright (c) 2026 Quaren). Every function returns a NEW bucket/session; inputs are never mutated.
-import type { Bucket, CopilotMessage, CopilotRole, Session } from './types';
+import type { Bucket, CopilotMessage, CopilotRole, Session, Swipe } from './types';
 
 export const MAX_SESSION_MESSAGES = 400;
 
 /** `${prefix}_${Date.now()}_${5 random base36 chars}` */
 export function genId(prefix: string): string {
-    throw new Error('TODO(phase1-shared): genId');
+    return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
 export function emptyBucket(chatId: string): Bucket {
-    throw new Error('TODO(phase1-shared): emptyBucket');
+    return { version: 1, chatId, activeSessionId: null, sessions: [], updatedAt: Date.now() };
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeSwipe(raw: unknown): Swipe | null {
+    if (typeof raw === 'string') return { content: raw };
+    if (!isObject(raw) || typeof raw.content !== 'string') return null;
+    const swipe: Swipe = { content: raw.content };
+    if (typeof raw.reasoning === 'string') swipe.reasoning = raw.reasoning;
+    return swipe;
+}
+
+function normalizeMessage(raw: unknown): CopilotMessage | null {
+    if (!isObject(raw)) return null;
+    if (typeof raw.id !== 'string' || !raw.id) return null;
+    if (raw.role !== 'user' && raw.role !== 'assistant' && raw.role !== 'system') return null;
+    if (typeof raw.content !== 'string') return null;
+
+    const message: CopilotMessage = {
+        id: raw.id,
+        role: raw.role,
+        content: raw.content,
+        timestamp: typeof raw.timestamp === 'number' ? raw.timestamp : Date.now(),
+    };
+    if (typeof raw.reasoning === 'string') message.reasoning = raw.reasoning;
+    if (typeof raw.error === 'string') message.error = raw.error;
+    if (typeof raw.starred === 'boolean') message.starred = raw.starred;
+    if (typeof raw.pending === 'boolean') message.pending = raw.pending;
+    if (isObject(raw.usage) && typeof raw.usage.input === 'number' && typeof raw.usage.output === 'number') {
+        message.usage = { input: raw.usage.input, output: raw.usage.output, estimated: raw.usage.estimated === true };
+    }
+    if (Array.isArray(raw.swipes)) {
+        const swipes = raw.swipes.map(normalizeSwipe).filter((s): s is Swipe => s !== null);
+        if (swipes.length) {
+            message.swipes = swipes;
+            const index = typeof raw.swipeIndex === 'number' ? raw.swipeIndex : 0;
+            message.swipeIndex = Math.min(swipes.length - 1, Math.max(0, Math.floor(index)));
+        }
+    }
+    return message;
+}
+
+function normalizeSession(raw: unknown): Session | null {
+    if (!isObject(raw)) return null;
+    if (typeof raw.id !== 'string' || !raw.id) return null;
+    if (!Array.isArray(raw.messages)) return null;
+
+    const session: Session = {
+        id: raw.id,
+        name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : 'Session',
+        created: typeof raw.created === 'number' ? raw.created : Date.now(),
+        messages: raw.messages.map(normalizeMessage).filter((m): m is CopilotMessage => m !== null),
+        isTemporary: raw.isTemporary === true,
+        overrides: isObject(raw.overrides) ? structuredClone(raw.overrides) : {},
+    };
+    if (Array.isArray(raw.pickedChatIndices)) {
+        session.pickedChatIndices = raw.pickedChatIndices.filter((i): i is number => typeof i === 'number');
+    }
+    return session;
 }
 
 /** Validate/repair a stored bucket (unknown shape) for chatId; returns an empty bucket for garbage. */
 export function normalizeBucket(raw: unknown, chatId: string): Bucket {
-    throw new Error('TODO(phase1-shared): normalizeBucket');
+    if (!isObject(raw)) return emptyBucket(chatId);
+
+    const sessions = Array.isArray(raw.sessions)
+        ? raw.sessions.map(normalizeSession).filter((s): s is Session => s !== null)
+        : [];
+    const activeSessionId = typeof raw.activeSessionId === 'string' && sessions.some((s) => s.id === raw.activeSessionId)
+        ? raw.activeSessionId
+        : null;
+
+    return {
+        version: 1,
+        chatId,
+        activeSessionId,
+        sessions,
+        updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : Date.now(),
+    };
+}
+
+function findSession(bucket: Bucket, sessionId: string): Session | undefined {
+    return bucket.sessions.find((s) => s.id === sessionId);
+}
+
+function withSessions(bucket: Bucket, sessions: Session[], activeSessionId: string | null = bucket.activeSessionId): Bucket {
+    return { ...bucket, sessions, activeSessionId };
+}
+
+function updateSession(bucket: Bucket, sessionId: string, fn: (session: Session) => Session): Bucket {
+    const index = bucket.sessions.findIndex((s) => s.id === sessionId);
+    if (index === -1) return bucket;
+    const sessions = bucket.sessions.slice();
+    sessions[index] = fn(bucket.sessions[index]);
+    return withSessions(bucket, sessions);
 }
 
 /**
@@ -26,45 +118,87 @@ export function createSession(
     bucket: Bucket,
     opts?: { name?: string; isTemporary?: boolean; dropActiveTemporary?: boolean },
 ): { bucket: Bucket; session: Session } {
-    throw new Error('TODO(phase1-shared): createSession');
+    const session: Session = {
+        id: genId('sess'),
+        name: opts?.name || `Session ${bucket.sessions.length + 1}`,
+        created: Date.now(),
+        messages: [],
+        isTemporary: opts?.isTemporary === true,
+        overrides: {},
+    };
+
+    let sessions = bucket.sessions;
+    if (opts?.dropActiveTemporary) {
+        const active = bucket.activeSessionId ? findSession(bucket, bucket.activeSessionId) : undefined;
+        if (active?.isTemporary) sessions = sessions.filter((s) => s.id !== active.id);
+    }
+
+    const next = withSessions(bucket, [...sessions, session], session.id);
+    return { bucket: next, session };
 }
 
 /** Active session; when none exists and autoCreate, creates a permanent `Session N` (no temp drop). */
 export function getActiveSession(bucket: Bucket, autoCreate: true): { bucket: Bucket; session: Session };
 export function getActiveSession(bucket: Bucket, autoCreate: false): { bucket: Bucket; session: Session | null };
 export function getActiveSession(bucket: Bucket, autoCreate: boolean): { bucket: Bucket; session: Session | null } {
-    throw new Error('TODO(phase1-shared): getActiveSession');
+    const active = bucket.activeSessionId ? findSession(bucket, bucket.activeSessionId) : undefined;
+    if (active) return { bucket, session: active };
+    if (!autoCreate) return { bucket, session: null };
+    return createSession(bucket);
 }
 
 /** Unknown id: unchanged. If the previous active session is temporary and differs, it is deleted. */
 export function setActiveSession(bucket: Bucket, sessionId: string): Bucket {
-    throw new Error('TODO(phase1-shared): setActiveSession');
+    if (!findSession(bucket, sessionId)) return bucket;
+    const previous = bucket.activeSessionId ? findSession(bucket, bucket.activeSessionId) : undefined;
+    if (previous?.isTemporary && previous.id !== sessionId) {
+        return withSessions(bucket, bucket.sessions.filter((s) => s.id !== previous.id), sessionId);
+    }
+    return withSessions(bucket, bucket.sessions, sessionId);
 }
 
 /** Remove the active session; the last remaining session becomes active (or null). */
 export function deleteActiveSession(bucket: Bucket): Bucket {
-    throw new Error('TODO(phase1-shared): deleteActiveSession');
+    const sessions = bucket.sessions.filter((s) => s.id !== bucket.activeSessionId);
+    return withSessions(bucket, sessions, sessions.length ? sessions[sessions.length - 1].id : null);
 }
 
 export function renameSession(bucket: Bucket, sessionId: string, name: string): Bucket {
-    throw new Error('TODO(phase1-shared): renameSession');
+    return updateSession(bucket, sessionId, (s) => ({ ...s, name }));
 }
 
 export function setTemporary(bucket: Bucket, sessionId: string, isTemporary: boolean): Bucket {
-    throw new Error('TODO(phase1-shared): setTemporary');
+    return updateSession(bucket, sessionId, (s) => ({ ...s, isTemporary }));
 }
 
 export function setOverride(bucket: Bucket, sessionId: string, key: string, value: unknown): Bucket {
-    throw new Error('TODO(phase1-shared): setOverride (undefined/null deletes the key)');
+    return updateSession(bucket, sessionId, (s) => {
+        const overrides = { ...s.overrides };
+        if (value === undefined || value === null) delete overrides[key];
+        else overrides[key] = value;
+        return { ...s, overrides };
+    });
 }
 
 export function clearOverrides(bucket: Bucket, sessionId: string): Bucket {
-    throw new Error('TODO(phase1-shared): clearOverrides');
+    return updateSession(bucket, sessionId, (s) => ({ ...s, overrides: {} }));
 }
 
 /** Replace one session (by id) inside the bucket. */
 export function replaceSession(bucket: Bucket, session: Session): Bucket {
-    throw new Error('TODO(phase1-shared): replaceSession');
+    const index = bucket.sessions.findIndex((s) => s.id === session.id);
+    if (index === -1) return bucket;
+    const sessions = bucket.sessions.slice();
+    sessions[index] = session;
+    return withSessions(bucket, sessions);
+}
+
+function capMessages(messages: CopilotMessage[]): CopilotMessage[] {
+    return messages.length > MAX_SESSION_MESSAGES ? messages.slice(-MAX_SESSION_MESSAGES) : messages;
+}
+
+function makeMessage(role: CopilotRole, content: string, extra?: Partial<CopilotMessage>): CopilotMessage {
+    return { id: genId('msg'), role, content, timestamp: Date.now(), ...extra };
 }
 
 /** Append a message, keeping only the last MAX_SESSION_MESSAGES. */
@@ -74,7 +208,8 @@ export function addMessage(
     content: string,
     extra?: Partial<CopilotMessage>,
 ): { session: Session; message: CopilotMessage } {
-    throw new Error('TODO(phase1-shared): addMessage');
+    const message = makeMessage(role, content, extra);
+    return { session: { ...session, messages: capMessages([...session.messages, message]) }, message };
 }
 
 /** Insert after afterId (append when not found), keeping the cap. */
@@ -85,36 +220,91 @@ export function insertMessageAfter(
     content: string,
     extra?: Partial<CopilotMessage>,
 ): { session: Session; message: CopilotMessage } {
-    throw new Error('TODO(phase1-shared): insertMessageAfter');
+    const message = makeMessage(role, content, extra);
+    const messages = session.messages.slice();
+    const index = afterId ? messages.findIndex((m) => m.id === afterId) : -1;
+    if (index === -1) messages.push(message);
+    else messages.splice(index + 1, 0, message);
+    return { session: { ...session, messages: capMessages(messages) }, message };
+}
+
+function updateMessageAt(session: Session, messageId: string, fn: (m: CopilotMessage) => CopilotMessage): Session {
+    const index = session.messages.findIndex((m) => m.id === messageId);
+    if (index === -1) return session;
+    const messages = session.messages.slice();
+    messages[index] = fn(session.messages[index]);
+    return { ...session, messages };
 }
 
 /** Shallow-merge a patch into one message. Keeps swipes[swipeIndex] in sync when content/reasoning change. */
 export function updateMessage(session: Session, messageId: string, patch: Partial<CopilotMessage>): Session {
-    throw new Error('TODO(phase1-shared): updateMessage');
+    return updateMessageAt(session, messageId, (message) => {
+        const next = { ...message, ...patch };
+        if (message.swipes?.length) {
+            const swipes = message.swipes.slice();
+            const index = Math.min(swipes.length - 1, Math.max(0, message.swipeIndex ?? 0));
+            const swipe: Swipe = { ...swipes[index] };
+            if ('content' in patch && typeof patch.content === 'string') swipe.content = patch.content;
+            if ('reasoning' in patch) {
+                if (typeof patch.reasoning === 'string') swipe.reasoning = patch.reasoning;
+                else delete swipe.reasoning;
+            }
+            swipes[index] = swipe;
+            next.swipes = swipes;
+            next.swipeIndex = index;
+        }
+        return next;
+    });
 }
 
 export function deleteMessage(session: Session, messageId: string): Session {
-    throw new Error('TODO(phase1-shared): deleteMessage');
+    const index = session.messages.findIndex((m) => m.id === messageId);
+    if (index === -1) return session;
+    const messages = session.messages.slice();
+    messages.splice(index, 1);
+    return { ...session, messages };
 }
 
 /** Remove everything after messageId (keep it). */
 export function truncateAfter(session: Session, messageId: string): Session {
-    throw new Error('TODO(phase1-shared): truncateAfter');
+    const index = session.messages.findIndex((m) => m.id === messageId);
+    if (index === -1) return session;
+    return { ...session, messages: session.messages.slice(0, index + 1) };
 }
 
 /** Remove messageId and everything after it. */
 export function truncateFrom(session: Session, messageId: string): Session {
-    throw new Error('TODO(phase1-shared): truncateFrom');
+    const index = session.messages.findIndex((m) => m.id === messageId);
+    if (index === -1) return session;
+    return { ...session, messages: session.messages.slice(0, index) };
 }
 
 /** Add a swipe to an assistant message and select it (creates swipes[0] from the current content first). */
 export function addSwipe(session: Session, messageId: string, content: string, reasoning?: string): Session {
-    throw new Error('TODO(phase1-shared): addSwipe');
+    return updateMessageAt(session, messageId, (message) => {
+        const swipes = message.swipes?.length
+            ? message.swipes.map((s) => ({ ...s }))
+            : [{ content: message.content, ...(typeof message.reasoning === 'string' ? { reasoning: message.reasoning } : {}) }];
+        swipes.push(reasoning === undefined ? { content } : { content, reasoning });
+        const swipeIndex = swipes.length - 1;
+        const next: CopilotMessage = { ...message, swipes, swipeIndex, content };
+        if (reasoning === undefined) delete next.reasoning;
+        else next.reasoning = reasoning;
+        return next;
+    });
 }
 
 /** Select swipe `index` (clamped); content/reasoning follow it. */
 export function selectSwipe(session: Session, messageId: string, index: number): Session {
-    throw new Error('TODO(phase1-shared): selectSwipe');
+    return updateMessageAt(session, messageId, (message) => {
+        if (!message.swipes?.length) return message;
+        const swipeIndex = Math.min(message.swipes.length - 1, Math.max(0, Math.floor(index)));
+        const swipe = message.swipes[swipeIndex];
+        const next: CopilotMessage = { ...message, swipes: message.swipes.slice(), swipeIndex, content: swipe.content };
+        if (typeof swipe.reasoning === 'string') next.reasoning = swipe.reasoning;
+        else delete next.reasoning;
+        return next;
+    });
 }
 
 /** Session export file (spec Part 1 §2.2 Export), without secrets. */
@@ -126,10 +316,33 @@ export interface SessionExport {
 }
 
 export function exportSession(session: Session, charName: string): SessionExport {
-    throw new Error('TODO(phase1-shared): exportSession');
+    return {
+        version: 1,
+        exported: new Date().toISOString(),
+        charName,
+        session: structuredClone(session),
+    };
 }
 
 /** Validate an imported file; returns a copy with a fresh id, name '<name> (imported)', isTemporary false. Throws 'Invalid session file.' */
 export function importSession(data: unknown): Session {
-    throw new Error('TODO(phase1-shared): importSession');
+    const raw = isObject(data) ? data.session : undefined;
+    if (
+        !isObject(raw) ||
+        typeof raw.id !== 'string' ||
+        !raw.id ||
+        !Array.isArray(raw.messages)
+    ) {
+        throw new Error('Invalid session file.');
+    }
+    const session = normalizeSession(raw);
+    if (!session) throw new Error('Invalid session file.');
+    const name = typeof raw.name === 'string' ? raw.name : '';
+    return {
+        ...session,
+        id: genId('sess'),
+        name: `${name || 'Imported'} (imported)`,
+        isTemporary: false,
+        overrides: session.overrides ?? {},
+    };
 }
