@@ -29,7 +29,7 @@ Reference docs in this folder:
 
 ## Deviations from the original (need the user's OK)
 
-D1–D12 were approved with this plan. D15–D21 (lorebooks) were approved on 2026-11-30. D22–D30 (phase 3) are pending.
+D1–D12 were approved with this plan. D15–D21 (lorebooks) and D22–D30 (characters and chat edits) were approved on 2026-11-30.
 
 | # | Original feature | In the port | Why |
 |---|---|---|---|
