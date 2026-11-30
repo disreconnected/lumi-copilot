@@ -1,0 +1,281 @@
+// An in-memory stand-in for the parts of the `spindle` global the backend uses, plus a harness that calls handlers the
+// way the RPC server does (userId, abort signal, emit).
+import type { SpindleAPI } from 'lumiverse-spindle-types';
+import type { ApiMethod, ApiParams, ApiResult } from '../../src/shared/api';
+import type { RawMessage } from '../../src/backend/gather';
+import { createBackend } from '../../src/backend/handlers';
+
+export type Step =
+    | string
+    | { reasoning: string }
+    | { done?: { content?: string; reasoning?: string; usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number } } }
+    | { wait: Promise<void> }
+    | { error: string }
+    | { delay: number };
+
+export interface FakeOptions {
+    chat?: Record<string, unknown> | null;
+    character?: Record<string, unknown> | null;
+    characters?: Record<string, Record<string, unknown>>;
+    messages?: RawMessage[];
+    persona?: { name: string; description: string } | null;
+    scripts?: unknown[];
+    capabilities?: Record<string, number> | null;
+    /** Make getMessages throw whenever it is called with options. */
+    failTail?: boolean;
+    dryRun?: (input: unknown) => unknown;
+    tokens?: boolean;
+    files?: Map<string, string>;
+    streamDelayMs?: number;
+}
+
+export interface StreamCall {
+    kind: 'quietStream' | 'rawStream' | 'quiet' | 'raw';
+    request: any;
+}
+
+export function raw(index: number, role: 'user' | 'assistant', content: string, extra: Partial<RawMessage> = {}): RawMessage {
+    return {
+        id: `m${index}`,
+        index_in_chat: index,
+        is_user: role === 'user',
+        name: role === 'user' ? 'Sam' : 'Alice',
+        role,
+        content,
+        hidden: false,
+        swipes: [content],
+        swipe_id: 0,
+        extra: { character_id: role === 'user' ? undefined : 'char1' },
+        ...extra,
+    };
+}
+
+function abortError(): Error {
+    const error = new Error('Aborted');
+    error.name = 'AbortError';
+    return error;
+}
+
+function whenAborted(signal: AbortSignal | undefined): Promise<never> {
+    return new Promise((_resolve, reject) => {
+        if (!signal) return;
+        if (signal.aborted) reject(abortError());
+        signal.addEventListener('abort', () => reject(abortError()), { once: true });
+    });
+}
+
+export function createFakeSpindle(options: FakeOptions = {}) {
+    const files = options.files ?? new Map<string, string>();
+    const calls = {
+        setJson: [] as Array<{ path: string; userId?: string }>,
+        getJson: [] as string[],
+        stream: [] as StreamCall[],
+        getMessages: [] as unknown[],
+        dryRun: 0,
+        macros: [] as string[],
+        writes: [] as string[], // anything that would change the roleplay chat
+        logs: [] as string[],
+    };
+    let script: Step[] = ['ok'];
+    let getJsonDelay = 0;
+    let failReads = false;
+
+    const fileKey = (path: string, userId?: string) => `${userId ?? ''}:${path}`;
+    const chat = options.chat === null ? null : { id: 'chat1', character_id: 'char1', name: 'The chat', metadata: {}, ...(options.chat ?? {}) };
+    const character =
+        options.character === null
+            ? null
+            : { id: 'char1', name: 'Alice', description: 'A baker.', personality: '', scenario: '', first_mes: '', mes_example: '', creator_notes: '', system_prompt: '', post_history_instructions: '', tags: ['cozy'], alternate_greetings: [], extensions: { depth_prompt: { prompt: 'note', depth: 4 } }, ...(options.character ?? {}) };
+    const messages = options.messages ?? [];
+
+    async function* runScript(request: any, kind: StreamCall['kind']): AsyncGenerator<any, void, void> {
+        calls.stream.push({ kind, request });
+        let content = '';
+        let reasoning = '';
+        for (const step of script) {
+            if (request.signal?.aborted) throw abortError();
+            if (options.streamDelayMs) await new Promise((r) => setTimeout(r, options.streamDelayMs));
+            if (typeof step === 'string') {
+                content += step;
+                yield { type: 'token', token: step };
+            } else if ('reasoning' in step) {
+                reasoning += step.reasoning;
+                yield { type: 'reasoning', token: step.reasoning };
+            } else if ('wait' in step) {
+                await Promise.race([step.wait, whenAborted(request.signal)]);
+            } else if ('delay' in step) {
+                await new Promise((r) => setTimeout(r, step.delay));
+            } else if ('error' in step) {
+                throw new Error(step.error);
+            } else if ('done' in step) {
+                yield { type: 'done', content: step.done?.content ?? content, reasoning: step.done?.reasoning ?? (reasoning || undefined), finish_reason: 'stop', usage: step.done?.usage };
+                return;
+            }
+        }
+        yield { type: 'done', content, reasoning: reasoning || undefined, finish_reason: 'stop' };
+    }
+
+    async function oneShot(request: any, kind: StreamCall['kind']) {
+        let done: any;
+        for await (const chunk of runScript(request, kind)) if (chunk.type === 'done') done = chunk;
+        return { content: done.content, reasoning: done.reasoning, finish_reason: 'stop', usage: done.usage };
+    }
+
+    const api: any = {
+        host: options.capabilities === null ? undefined : { capabilities: options.capabilities ?? { 'chat-lean-messages-v1': 1 } },
+        log: {
+            info: (m: string) => calls.logs.push(`info ${m}`),
+            warn: (m: string) => calls.logs.push(`warn ${m}`),
+            error: (m: string) => calls.logs.push(`error ${m}`),
+        },
+        userStorage: {
+            async getJson(path: string, opts?: { fallback?: unknown; userId?: string }) {
+                calls.getJson.push(path);
+                if (getJsonDelay) await new Promise((r) => setTimeout(r, getJsonDelay));
+                if (failReads) throw new Error('storage unavailable');
+                const text = files.get(fileKey(path, opts?.userId));
+                return text === undefined ? opts?.fallback : JSON.parse(text);
+            },
+            async setJson(path: string, value: unknown, opts?: { userId?: string }) {
+                calls.setJson.push({ path, userId: opts?.userId });
+                files.set(fileKey(path, opts?.userId), JSON.stringify(value));
+            },
+        },
+        chats: {
+            async get(id: string) {
+                return chat && id === chat.id ? chat : null;
+            },
+        },
+        chat: {
+            async getMessages(_chatId: string, opts?: { tail?: number }) {
+                calls.getMessages.push(opts);
+                if (opts && options.failTail) throw new Error('requires chat-lean-messages-v1');
+                return opts?.tail ? messages.slice(-opts.tail) : messages.slice();
+            },
+            async appendMessage() {
+                calls.writes.push('appendMessage');
+            },
+            async updateMessage() {
+                calls.writes.push('updateMessage');
+            },
+            async deleteMessage() {
+                calls.writes.push('deleteMessage');
+            },
+        },
+        characters: {
+            async get(id: string) {
+                if (options.characters?.[id]) return { id, ...options.characters[id] };
+                return character && id === character.id ? character : null;
+            },
+        },
+        personas: {
+            async get() {
+                return null;
+            },
+            async getActive() {
+                return options.persona === undefined ? { id: 'p1', name: 'Sam', description: 'A traveller.' } : options.persona;
+            },
+        },
+        regex_scripts: {
+            async getActive() {
+                return options.scripts ?? [];
+            },
+        },
+        macros: {
+            async resolve(text: string) {
+                calls.macros.push(text);
+                return { text: text.replace(/\{\{user\}\}/g, 'Sam'), diagnostics: [] };
+            },
+        },
+        connections: {
+            async get(id: string) {
+                return { id, model: 'test-model' };
+            },
+        },
+        generate: {
+            quietStream: (request: any) => runScript(request, 'quietStream'),
+            rawStream: (request: any) => runScript(request, 'rawStream'),
+            quiet: (request: any) => oneShot(request, 'quiet'),
+            raw: (request: any) => oneShot(request, 'raw'),
+            async dryRun(input: unknown) {
+                calls.dryRun++;
+                if (options.dryRun) return options.dryRun(input);
+                return { messages: [], breakdown: [] };
+            },
+        },
+    };
+    if (options.tokens) {
+        api.tokens = {
+            async countMessages(msgs: unknown[]) {
+                return { total_tokens: 1000 + msgs.length, approximate: false };
+            },
+            async countText(text: string) {
+                return { total_tokens: 7 + text.length, approximate: false };
+            },
+        };
+    }
+
+    return {
+        spindle: api as SpindleAPI,
+        files,
+        calls,
+        setScript(steps: Step[]) {
+            script = steps;
+        },
+        setFailReads(value: boolean) {
+            failReads = value;
+        },
+        setGetJsonDelay(ms: number) {
+            getJsonDelay = ms;
+        },
+    };
+}
+
+export type Fake = ReturnType<typeof createFakeSpindle>;
+
+export interface CallOptions {
+    userId?: string;
+    signal?: AbortSignal;
+}
+
+/** A backend on top of a fake spindle. Several harnesses may share one `files` map to simulate a restart. */
+export function createHarness(options: FakeOptions = {}, backendOptions: { debounceMs?: number; coalesceMs?: number; syncMs?: number } = {}) {
+    const fake = createFakeSpindle(options);
+    const backend = createBackend(fake.spindle, { version: 'test', debounceMs: 20, coalesceMs: 0, syncMs: 0, ...backendOptions });
+    const events: Array<{ name: string; data: unknown; userId: string }> = [];
+    backend.setBroadcast((name, data, userId) => events.push({ name, data, userId }));
+
+    async function call<M extends ApiMethod>(
+        method: M,
+        params: ApiParams<M>,
+        callOptions: CallOptions = {},
+    ): Promise<ApiResult<M> & {}> {
+        const handler = backend.handlers[method];
+        const controller = new AbortController();
+        callOptions.signal?.addEventListener('abort', () => controller.abort());
+        return (await handler(params, { userId: callOptions.userId ?? 'u1', signal: callOptions.signal ?? controller.signal, emit: () => {} })) as ApiResult<M> & {};
+    }
+
+    /** Like call, but collects the emitted chunks. Resolves with the outcome instead of throwing. */
+    async function stream<M extends ApiMethod>(method: M, params: ApiParams<M>, callOptions: CallOptions = {}) {
+        const chunks: any[] = [];
+        const handler = backend.handlers[method];
+        const signal = callOptions.signal ?? new AbortController().signal;
+        try {
+            const result = await handler(params, { userId: callOptions.userId ?? 'u1', signal, emit: (c) => chunks.push(c) });
+            return { chunks, result: result as ApiResult<M>, error: undefined as unknown };
+        } catch (error) {
+            return { chunks, result: undefined, error };
+        }
+    }
+
+    return { ...fake, backend, call, stream, events };
+}
+
+export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+export function deferred() {
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => (resolve = r));
+    return { promise, resolve };
+}
