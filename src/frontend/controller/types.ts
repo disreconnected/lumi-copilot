@@ -1,7 +1,7 @@
 import type { SpindleFrontendContext } from 'lumiverse-spindle-types';
 import type { ChatInfo } from '../../shared/api';
 import type { CopilotSettings } from '../../shared/settings';
-import type { Bucket, Session } from '../../shared/types';
+import type { Bucket, Memory, Session, ToolCallRecord } from '../../shared/types';
 import type { TypedApi } from '../api';
 import type { RpcClient } from '../rpc-client';
 import type { Store } from './store';
@@ -12,11 +12,26 @@ export interface ConnectionOption {
     model?: string;
 }
 
-/** Live text of the reply being generated; layered over the message in the bucket until the call resolves. */
+/** An ask_user question the generation is waiting on. */
+export interface AskState {
+    askId: string;
+    question: string;
+    context?: string;
+}
+
+/**
+ * Live text of the reply being generated; layered over the message in the bucket until the call resolves.
+ * The tool fields stay absent until their chunk arrives.
+ */
 export interface StreamState {
     messageId: string;
     content: string;
     reasoning: string;
+    /** Every tool call record of the reply so far (a continuation starts with the stored ones). */
+    toolCalls?: ToolCallRecord[];
+    /** The follow-up model call in progress (`Round n/m…`). */
+    round?: { round: number; maxRounds: number };
+    ask?: AskState;
 }
 
 export type GenerationKind = 'send' | 'regenerate' | 'continue';
@@ -61,6 +76,8 @@ export interface AppState {
     dialog: DialogRequest | null;
     connections: ConnectionOption[];
     isMobile: boolean;
+    /** Every stored memory of the user (all scopes), newest first as the backend lists them. */
+    memories: Memory[];
 }
 
 /** Everything the action modules share. */
@@ -69,7 +86,7 @@ export interface Env {
     api: TypedApi;
     rpc: RpcClient;
     ctx: SpindleFrontendContext;
-    toast(text: string, tone?: ToastState['tone']): void;
+    toast(text: string, tone?: ToastState['tone'], durationMs?: number): void;
     confirm(options: { title: string; message: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean }): Promise<boolean>;
     activeSession(): Session | null;
     /** chatId + sessionId of the active session, or null when there is no chat or no session. */

@@ -2,9 +2,11 @@ import type { CharField, CopilotSettings } from '../../../shared/settings';
 import { useAppState, useController } from '../context';
 import { Section, Toggle } from '../ui';
 import { CHAR_EDIT_FIELD, CHAR_EDIT_PROMPT_FIELD, CHAT_EDIT_FIELD, CHAT_EDIT_PROMPT_FIELD, CONTEXT_FIELDS, FieldControl, GENERATION_FIELDS, LOREBOOK_FIELDS, LOREBOOK_PROMPT_FIELD } from './fields';
+import { MemorySection } from './memory-section';
 import { ProfilesSection } from './profiles-section';
 import { PromptSection } from './prompt-section';
 import { QuickPromptsSection } from './quick-prompts-section';
+import { ToolsSection } from './tools-section';
 import { WindowSection } from './window-section';
 
 const CHAR_FIELD_LABELS: Array<[CharField, string]> = [
@@ -87,6 +89,8 @@ export function GlobalTab() {
                     </button>
                 </div>
             </Section>
+            <MemorySection />
+            <ToolsSection />
             <PromptSection />
             <QuickPromptsSection />
             <WindowSection />

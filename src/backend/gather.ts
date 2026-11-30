@@ -6,8 +6,10 @@ import { buildChatEditInstructions } from '../shared/chat-changes';
 import { buildCharEditInstructions } from '../shared/char-changes';
 import { assembleMessages } from '../shared/context';
 import { buildLorebookContext, buildLorebookInstructions, buildScanText, expandOutlets } from '../shared/lorebook';
+import { buildMemoryContextBlock, buildMemoryInstructions, visibleMemories } from '../shared/memory';
 import type { EffectiveSettings } from '../shared/settings';
-import type { ActiveEntry, CharacterInfo, CopilotMessage, LbBook, LlmMessage, RoleplayMessage, Session } from '../shared/types';
+import { buildToolsInstructions } from '../shared/tools';
+import type { ActiveEntry, CharacterInfo, CopilotMessage, LbBook, LlmMessage, Memory, RoleplayMessage, Session } from '../shared/types';
 import type { Lorebooks } from './lorebooks';
 import { createRegexRunner, type RegexRunner } from './regex';
 import type { LogFn } from './store';
@@ -291,6 +293,8 @@ export interface GatherInput {
     /** Copilot messages to send as history, oldest first (the caller decides what is in or out). */
     history: CopilotMessage[];
     pendingUserText: string | null;
+    /** Every stored memory of the user; the ones visible from this chat and session go into the prompt. */
+    memories?: Memory[];
 }
 
 function toRoleplayMessage(m: RawMessage, content: string): RoleplayMessage {
@@ -465,6 +469,16 @@ export async function buildMessages(deps: Deps, input: GatherInput): Promise<Llm
             ? roleplayMessages.filter((m) => !m.hidden || settings.includeHiddenMessages).map((m) => m.index)
             : [];
 
+    // Visibility compares the chat's character_id exactly as memory.save and the reply apply bind it (D31).
+    const memories = visibleMemories(input.memories ?? [], {
+        characterId: chat.character_id || null,
+        characterName: '',
+        chatId,
+        chatName: '',
+        sessionId: session.id,
+        sessionName: '',
+    });
+
     const messages = assembleMessages({
         settings,
         userName: persona.name,
@@ -475,11 +489,14 @@ export async function buildMessages(deps: Deps, input: GatherInput): Promise<Llm
         picked: picks !== null,
         storySummary: settings.includeStorySummary ? extractSummary(chat.metadata) : '',
         roleplaySystemPrompt: settings.includeSystemPrompt ? systemPrompt : '',
+        memoryBlock: buildMemoryContextBlock(memories, settings),
         lorebookBlock: lorebook?.block ?? '',
         moduleBlocks: [
+            buildMemoryInstructions(memories, settings),
             buildLorebookInstructions(settings, lorebook?.active ?? []),
             buildCharEditInstructions(settings),
             buildChatEditInstructions(settings, visibleIndices, chat.name ?? ''),
+            buildToolsInstructions(settings),
         ],
         history: input.history,
         pendingUserText: input.pendingUserText,

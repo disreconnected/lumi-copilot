@@ -8,24 +8,39 @@
 //   4. queued finalize step: re-find the target by id (it may have been deleted meanwhile), store the result, flush
 //   5. return the bucket, or throw (error / abort) after the partial text has been stored
 //
-// Nothing here writes to the roleplay chat, and nothing registers tools or interceptors.
+// Nothing here writes to the roleplay chat, and nothing registers host tools or interceptors.
+//
+// Tool loop (modes new and swipe, docs/phase4-design.md "Tool loop"): after each reply the tool_call fences of that
+// round are run, the round's text and results are appended to the first call's messages, and the model is called
+// again, up to toolsMaxRounds times. The stored content is the closed round texts joined by '\n\n'; its fences line
+// up one to one with the stored records.
 import type { GenerationRequestDTO, LlmMessageDTO, LlmMessagePartDTO } from 'lumiverse-spindle-types';
 import type { GenerationChunk, GenerationResult } from '../shared/api';
 import { normalizeCharNamesInBlock } from '../shared/char-changes';
 import { estimateTokens, formatPayloadAsText, joinContinuation, applyTrimStrings } from '../shared/context';
+import { parseMemoryBlockFromText, stripMemoryBlock } from '../shared/memory';
 import { CONTINUE_PROMPT } from '../shared/prompts';
-import { addMessage, addSwipe, deleteMessage, replaceSession, truncateAfter, updateMessage } from '../shared/session-ops';
+import { addMessage, addSwipe, deleteMessage, genId, replaceSession, truncateAfter, updateMessage } from '../shared/session-ops';
 import { effectiveSettings, type EffectiveSettings } from '../shared/settings';
-import type { Bucket, CopilotMessage, LlmMessage, Session, Usage } from '../shared/types';
+import { isErrorResult } from '../shared/tool-exec';
+import { closeOpenFence, enabledTools, formatToolResults, outsideToolFences, resultText, toolFenceSegments, type ParsedCall } from '../shared/tools';
+import type { AppliedMemory, Bucket, CopilotMessage, LlmMessage, Memory, Session, ToolCallRecord, Usage } from '../shared/types';
 import { buildMessages, resolveMacros, resolveProposalNames, type Deps } from './gather';
+import { applyReplyMemory } from './memory';
 import type { HandlerContext } from './rpc-server';
 import type { Store } from './store';
+import { createToolRunner } from './tools';
 
 export interface GenerateOptions {
     /** Minimum time between two emitted chunks of the same type (default 50 ms). */
     coalesceMs?: number;
     /** How often the partial text of a brand-new reply is synced into the bucket (default 1000 ms, 0 = never). */
     syncMs?: number;
+    /**
+     * How long ask_user waits for an answer (default 10 minutes). Then the call is an error result and the run goes
+     * on, so a closed or reloaded window cannot hold the chat's generation forever.
+     */
+    askTimeoutMs?: number;
 }
 
 type Mode = 'new' | 'swipe' | 'continue';
@@ -52,6 +67,25 @@ interface Outcome {
     aborted?: boolean;
     /** Names for D23 normalisation of character blocks (see normalise()). */
     names?: { charName: string | null; userName: string | null };
+    /** The tool loop's records (modes new and swipe with tools on), one per fence of `content`. */
+    toolCalls?: ToolCallRecord[];
+}
+
+/** stripMemoryBlock on one stretch of text, keeping its outer whitespace (the whole text is trimmed at the end). */
+function stripMemoryKeepSpacing(part: string): string {
+    const stripped = stripMemoryBlock(part);
+    if (stripped === part.trim()) return part;
+    const lead = /^\s*/.exec(part)?.[0] ?? '';
+    const trail = stripped ? /\s*$/.exec(part)?.[0] ?? '' : '';
+    return lead + stripped + trail;
+}
+
+function callsOf(text: string): ParsedCall[] {
+    return toolFenceSegments(text).flatMap((s) => (s.kind === 'tools' ? s.calls : []));
+}
+
+function isAskUser(result: unknown): result is { __ask_user: true; question?: unknown; context?: unknown } {
+    return !!result && typeof result === 'object' && (result as { __ask_user?: unknown }).__ask_user === true;
 }
 
 function errText(error: unknown): string {
@@ -125,7 +159,10 @@ function numberOrUndefined(value: unknown): number | undefined {
 export function createGenerator(deps: Deps, store: Store, options: GenerateOptions = {}) {
     const coalesceMs = options.coalesceMs ?? 50;
     const syncMs = options.syncMs ?? 1000;
+    const askTimeoutMs = options.askTimeoutMs ?? 10 * 60 * 1000;
     const running = new Set<string>();
+    /** ask_user calls waiting for generate.answer, by askId. */
+    const asks = new Map<string, { userId: string; resolve: (answer: string) => void }>();
     const { spindle, log } = deps;
 
     // ---- model call -----------------------------------------------------------------------------------------
@@ -286,6 +323,11 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
         return outcome.names ? normalizeCharNamesInBlock(text, outcome.names.charName, outcome.names.userName) : text;
     }
 
+    /** The text as stored: memory blocks removed and names normalised outside tool_call fences only, so the fence count never changes. */
+    function cleanStored(text: string, outcome: Outcome): string {
+        return outsideToolFences(text, (part) => normalise(stripMemoryKeepSpacing(part), outcome)).trim();
+    }
+
     function applyOutcome(session: Session, plan: Plan, outcome: Outcome): Session {
         const message = session.messages.find((m) => m.id === plan.messageId);
         if (!message) return session;
@@ -297,16 +339,17 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
             // Stopped before anything arrived: drop the empty reply, as ST-Copilot does.
             if (outcome.aborted && !hasText && !reasoning) return deleteMessage(session, message.id);
             return updateMessage(session, message.id, {
-                content: normalise(outcome.content, outcome),
+                content: outcome.content,
                 reasoning,
                 pending: false,
                 error: outcome.error,
                 ...(outcome.usage ? { usage: outcome.usage } : {}),
+                ...(outcome.toolCalls?.length ? { toolCalls: outcome.toolCalls } : {}),
             });
         }
         if (plan.mode === 'swipe') {
             if (failed && !hasText) return updateMessage(session, message.id, { pending: false });
-            const swiped = addSwipe(session, message.id, normalise(outcome.content, outcome), reasoning);
+            const swiped = addSwipe(session, message.id, outcome.content, reasoning, outcome.toolCalls);
             return updateMessage(swiped, message.id, {
                 pending: false,
                 error: outcome.error,
@@ -316,11 +359,54 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
         // continue
         if (failed && !hasText) return updateMessage(session, message.id, { pending: false });
         return updateMessage(session, message.id, {
-            content: hasText ? normalise(joinContinuation(message.content, outcome.content), outcome) : message.content,
+            content: hasText ? cleanStored(joinContinuation(message.content, outcome.content), outcome) : message.content,
             pending: false,
             error: outcome.error,
             ...(outcome.usage ? { usage: addUsage(message.usage, outcome.usage) } : {}),
         });
+    }
+
+    /**
+     * The records as stored: a call still running (stopped mid-call) and every fence of `content` without a record yet
+     * (the round budget ran out, or the run stopped first) become skipped, so the records cover every fence (D37).
+     */
+    function settleRecords(records: ToolCallRecord[], content: string, emitNow: (chunk: GenerationChunk) => void): ToolCallRecord[] {
+        const calls = callsOf(content);
+        for (const record of records) {
+            if (record.status !== 'running') continue;
+            record.status = 'skipped';
+            delete record.result;
+            emitNow({ type: 'tool', call: { ...record } });
+        }
+        for (let i = records.length; i < calls.length; i++) {
+            const record: ToolCallRecord = { id: genId('tc'), name: calls[i].name, input: calls[i].input, status: 'skipped' };
+            records.push(record);
+            emitNow({ type: 'tool', call: { ...record } });
+        }
+        if (records.length > calls.length) log('warn', `${records.length} tool records for ${calls.length} fences`);
+        return records.map((r) => ({ ...r }));
+    }
+
+    async function loadMemories(userId: string): Promise<Memory[]> {
+        try {
+            return await store.getMemories(userId);
+        } catch (error) {
+            log('warn', `could not read memories: ${errText(error)}`);
+            return [];
+        }
+    }
+
+    /** Apply the first memory-update block of `text` (spec C.6) when memory is on. A failure is logged, never fatal. */
+    async function applyMemory(settings: EffectiveSettings, userId: string, chatId: string, sessionId: string, text: string): Promise<AppliedMemory[]> {
+        if (!settings.memoryEnabled || !text) return [];
+        const updates = parseMemoryBlockFromText(text);
+        if (!updates?.length) return [];
+        try {
+            return await applyReplyMemory(deps, store, userId, chatId, sessionId, updates);
+        } catch (error) {
+            log('warn', `memory update failed: ${errText(error)}`);
+            return [];
+        }
     }
 
     async function finalize(userId: string, chatId: string, sessionId: string, plan: Plan, outcome: Outcome): Promise<Bucket> {
@@ -365,12 +451,28 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
 
             const tokens = createCoalescer((text) => emit({ type: 'token', text }), coalesceMs);
             const reasoningOut = createCoalescer((text) => emit({ type: 'reasoning', text }), coalesceMs);
-            const acc = { content: '', reasoning: '' };
+            /** Send a chunk after everything buffered, so tool, round and ask chunks keep their place in the text. */
+            const emitNow = (chunk: GenerationChunk) => {
+                tokens.flush();
+                reasoningOut.flush();
+                emit(chunk);
+            };
+            const settings = effectiveSettings(globals, findSession(bucket, sessionId).overrides);
+            // Continue runs no tools (D36).
+            const tools = plan.mode === 'continue' ? [] : enabledTools(settings);
+            const trimStrings = String(settings.reasoningTrimStrings ?? '');
+            /** Finished model calls: text with trim strings applied (and, with tools on, an open fence closed), reasoning. */
+            const rounds: string[] = [];
+            const reasonings: string[] = [];
+            const records: ToolCallRecord[] = [];
+            /** The model call in flight; its partial text is kept on failure. */
+            let acc = { content: '', reasoning: '' };
+            let usage: Usage | undefined;
             let outcome: Outcome;
             let thrown: unknown;
             let lastSync = Date.now();
+            const joinRounds = (parts: string[]) => parts.filter(Boolean).join('\n\n');
             try {
-                const settings = effectiveSettings(globals, findSession(bucket, sessionId).overrides);
                 const messages = await buildMessages(deps, {
                     userId,
                     chatId,
@@ -378,11 +480,12 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
                     session: findSession(bucket, sessionId),
                     history: plan.history,
                     pendingUserText: plan.pendingUserText,
+                    memories: await loadMemories(userId),
                 });
                 const syncProgress = () => {
                     if (plan.mode !== 'new' || syncMs <= 0 || Date.now() - lastSync < syncMs) return;
                     lastSync = Date.now();
-                    const partial = { content: acc.content, reasoning: acc.reasoning };
+                    const partial = { content: joinRounds([...rounds, acc.content]), reasoning: joinRounds([...reasonings, acc.reasoning]) };
                     void store
                         .mutate(
                             userId,
@@ -397,46 +500,145 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
                         )
                         .catch(() => {});
                 };
-                const output = await callModel(
-                    settings,
-                    messages,
-                    userId,
-                    signal,
-                    acc,
-                    (text) => {
-                        tokens.push(text);
-                        syncProgress();
-                    },
-                    (text) => reasoningOut.push(text),
-                );
-                tokens.flush();
-                reasoningOut.flush();
-                if (signal.aborted) throw makeAbortError();
 
-                const content = applyTrimStrings(output.content, String(settings.reasoningTrimStrings ?? ''));
-                if (!content.trim()) throw new Error('The model returned an empty response.');
-                const usage = await computeUsage(output.usage, messages, content, settings, userId);
-                outcome = { content, reasoning: output.reasoning, usage };
+                /** One model call: streamed out, trim strings applied, usage added, stored as a round. */
+                const runModel = async (request: LlmMessage[], first: boolean): Promise<void> => {
+                    acc = { content: '', reasoning: '' };
+                    let reasoningStarted = false;
+                    const output = await callModel(
+                        settings,
+                        request,
+                        userId,
+                        signal,
+                        acc,
+                        (text) => {
+                            tokens.push(text);
+                            syncProgress();
+                        },
+                        (text) => {
+                            // A later round's reasoning follows a blank line, as it is stored.
+                            if (!reasoningStarted && reasonings.some(Boolean)) reasoningOut.push('\n\n');
+                            reasoningStarted = true;
+                            reasoningOut.push(text);
+                        },
+                    );
+                    tokens.flush();
+                    reasoningOut.flush();
+                    if (signal.aborted) throw makeAbortError();
+
+                    const text = applyTrimStrings(output.content, trimStrings);
+                    if (first && !text.trim()) throw new Error('The model returned an empty response.');
+                    usage = addUsage(usage, await computeUsage(output.usage, request, text, settings, userId));
+                    // A cut-off fence is closed, so it cannot swallow the next round; the frontend gets the same text.
+                    const closed = tools.length ? closeOpenFence(text) : text;
+                    if (closed !== text) tokens.push(closed.slice(text.length));
+                    rounds.push(closed);
+                    reasonings.push(output.reasoning);
+                    acc = { content: '', reasoning: '' };
+                };
+
+                /** ask_user: wait for generate.answer with this id (from the same user) or the abort signal. */
+                const waitForAnswer = (ask: { question?: unknown; context?: unknown }) =>
+                    new Promise<string>((resolve, reject) => {
+                        if (signal.aborted) return reject(makeAbortError());
+                        const askId = genId('ask');
+                        const done = () => {
+                            clearTimeout(timer);
+                            signal.removeEventListener('abort', onAbort);
+                            asks.delete(askId);
+                        };
+                        const onAbort = () => {
+                            done();
+                            reject(makeAbortError());
+                        };
+                        const timer = setTimeout(() => {
+                            done();
+                            reject(new Error(`No answer from the user within ${Math.round(askTimeoutMs / 60000)} minutes.`));
+                        }, askTimeoutMs);
+                        signal.addEventListener('abort', onAbort, { once: true });
+                        asks.set(askId, {
+                            userId,
+                            resolve: (answer) => {
+                                done();
+                                resolve(answer);
+                            },
+                        });
+                        const question = typeof ask.question === 'string' ? ask.question : String(ask.question ?? '');
+                        const context = typeof ask.context === 'string' && ask.context ? ask.context : undefined;
+                        emitNow({ type: 'ask', askId, question, ...(context ? { context } : {}) });
+                    });
+
+                /** Run one call into its record (D35 disabled, D39 error results, executor throws as {error}). */
+                const runCall = async (record: ToolCallRecord, runner: ReturnType<typeof createToolRunner>) => {
+                    let result: unknown;
+                    try {
+                        result = await runner.run(record.name, record.input);
+                        if (isAskUser(result)) result = await waitForAnswer(result);
+                    } catch (error) {
+                        // Stopped: the record stays running and is settled as skipped.
+                        if (signal.aborted) throw makeAbortError();
+                        result = { error: errText(error) };
+                    }
+                    record.result = resultText(result);
+                    record.status = isErrorResult(result) ? 'error' : 'done';
+                };
+
+                await runModel(messages, true);
+
+                if (tools.length) {
+                    const runner = createToolRunner(deps, userId, chatId, tools);
+                    const maxRounds = Math.max(1, Math.floor(Number(settings.toolsMaxRounds)) || 5);
+                    // D40: the first call's messages plus the round turns; nothing temporary goes into the session.
+                    const turns: LlmMessage[] = [];
+                    for (let round = 1; round <= maxRounds; round++) {
+                        const roundText = rounds[rounds.length - 1];
+                        const calls = callsOf(roundText);
+                        if (!calls.length) break;
+                        const roundRecords: ToolCallRecord[] = [];
+                        for (const call of calls) {
+                            const record: ToolCallRecord = { id: genId('tc'), name: call.name, input: call.input, status: 'running' };
+                            records.push(record);
+                            roundRecords.push(record);
+                            emitNow({ type: 'tool', call: { ...record } });
+                            await runCall(record, runner);
+                            emitNow({ type: 'tool', call: { ...record } });
+                            if (signal.aborted) throw makeAbortError();
+                        }
+                        turns.push({ role: 'assistant', content: stripMemoryBlock(roundText) }, { role: 'user', content: formatToolResults(roundRecords) });
+                        emitNow({ type: 'round', round: round + 1, maxRounds: maxRounds + 1 });
+                        tokens.push('\n\n');
+                        await runModel([...messages, ...turns], false);
+                    }
+                }
+                outcome = { content: joinRounds(rounds), reasoning: joinRounds(reasonings), usage };
             } catch (error) {
                 tokens.flush();
                 reasoningOut.flush();
                 thrown = signal.aborted ? makeAbortError() : error;
                 outcome = {
-                    content: acc.content,
-                    reasoning: acc.reasoning,
+                    content: joinRounds([...rounds, tools.length ? closeOpenFence(acc.content) : acc.content]),
+                    reasoning: joinRounds([...reasonings, acc.reasoning]),
                     error: signal.aborted ? 'Stopped' : errText(error),
                     aborted: signal.aborted,
                 };
             }
 
+            // Memory updates come from the whole reply (new) or the continuation only (continue), never a swipe.
+            const memoryText = plan.mode === 'swipe' ? '' : outcome.content;
             // The block may start in the text that was there before (continue), so that case looks at the names too.
             if (outcome.content.includes('```character-') || plan.mode === 'continue') {
                 outcome.names = await resolveProposalNames(deps, userId, chatId);
             }
+            if (plan.mode !== 'continue') {
+                outcome.content = cleanStored(outcome.content, outcome);
+                if (tools.length) outcome.toolCalls = settleRecords(records, outcome.content, emitNow);
+            }
+            // As the original, only a finished reply changes memory; a stopped or failed one is still stripped.
+            const applied = thrown === undefined ? await applyMemory(settings, userId, chatId, sessionId, memoryText) : [];
 
             const finalBucket = await finalize(userId, chatId, sessionId, plan, outcome);
             if (thrown !== undefined) throw thrown;
-            return { bucket: finalBucket, messageId: plan.messageId };
+            return { bucket: finalBucket, messageId: plan.messageId, ...(applied.length ? { memory: applied } : {}) };
         } finally {
             running.delete(guard);
         }
@@ -487,8 +689,17 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
                 session,
                 history: session.messages,
                 pendingUserText: draft.trim() ? draft : null,
+                memories: await loadMemories(userId),
             });
             return { messages, text: formatPayloadAsText(messages), tokens: sumTokens(messages) };
+        },
+
+        /** Answer a waiting ask_user; only the user whose generation asked can answer it. */
+        answer(ctx: HandlerContext, params: { askId: string; answer: string }): { ok: boolean } {
+            const pending = typeof params?.askId === 'string' ? asks.get(params.askId) : undefined;
+            if (!pending || pending.userId !== ctx.userId) return { ok: false };
+            pending.resolve(typeof params.answer === 'string' ? params.answer : String(params.answer ?? ''));
+            return { ok: true };
         },
     };
 }

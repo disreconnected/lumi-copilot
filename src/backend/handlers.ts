@@ -19,6 +19,7 @@ import {
     updateMessage,
 } from '../shared/session-ops';
 import { OVERRIDE_KEYS } from '../shared/settings';
+import { keepMatchingRecords } from '../shared/tools';
 import type { Bucket, CopilotMessage, Session } from '../shared/types';
 import { createChatEditHandlers } from './chat-edits';
 import { createCharacterHandlers } from './characters';
@@ -26,6 +27,7 @@ import { createGenerator, type GenerateOptions } from './generate';
 import { getCharacterName, getChatInfo, type Deps } from './gather';
 import { createLorebookHandlers } from './lorebook-handlers';
 import { createLorebooks } from './lorebooks';
+import { createMemoryHandlers, newestFirst } from './memory';
 import type { Handler, HandlerContext } from './rpc-server';
 import { Store, type LogFn } from './store';
 
@@ -85,8 +87,9 @@ export function createBackend(spindle: SpindleAPI, options: BackendOptions) {
         log,
         onBucketChanged: (userId, chatId, bucket) => broadcast('bucket.changed', { chatId, bucket }, userId),
         onSettingsChanged: (userId, settings) => broadcast('settings.changed', { settings }, userId),
+        onMemoriesChanged: (userId, memories) => broadcast('memory.changed', { memories: newestFirst(memories) }, userId),
     });
-    const generator = createGenerator(deps, store, { coalesceMs: options.coalesceMs, syncMs: options.syncMs });
+    const generator = createGenerator(deps, store, { coalesceMs: options.coalesceMs, syncMs: options.syncMs, askTimeoutMs: options.askTimeoutMs });
 
     /** Run a pure bucket edit under the chat's queue and return the new bucket. */
     const edit = (ctx: HandlerContext, chatId: unknown, fn: (bucket: Bucket) => Bucket): Promise<Bucket> =>
@@ -150,8 +153,17 @@ export function createBackend(spindle: SpindleAPI, options: BackendOptions) {
         'message.update': (params, ctx) =>
             edit(ctx, params.chatId, (b) => {
                 const session = findSession(b, params.sessionId);
-                const patch: Pick<Partial<CopilotMessage>, 'content' | 'starred'> = {};
-                if (typeof params.patch?.content === 'string') patch.content = params.patch.content;
+                const patch: Pick<Partial<CopilotMessage>, 'content' | 'starred' | 'toolCalls'> = {};
+                if (typeof params.patch?.content === 'string') {
+                    patch.content = params.patch.content;
+                    // Tool records follow fences by position (D37): an edit keeps only those its fences still match.
+                    const message = session.messages.find((m) => m.id === params.messageId);
+                    const records = message && (message.swipes?.length ? message.swipes[message.swipeIndex ?? 0]?.toolCalls : message.toolCalls);
+                    if (records) {
+                        const kept = keepMatchingRecords(records, patch.content);
+                        if (kept !== records) patch.toolCalls = kept;
+                    }
+                }
                 if (typeof params.patch?.starred === 'boolean') patch.starred = params.patch.starred;
                 if (!Object.keys(patch).length) return b;
                 const next = updateMessage(session, params.messageId, patch);
@@ -176,10 +188,12 @@ export function createBackend(spindle: SpindleAPI, options: BackendOptions) {
         'generate.regenerate': (params, ctx) => generator.regenerate(ctx, params),
         'generate.continue': (params, ctx) => generator.continue(ctx, params),
         'generate.preview': (params, ctx) => generator.preview(ctx, params),
+        'generate.answer': (params, ctx) => generator.answer(ctx, params),
 
         ...createLorebookHandlers(deps, store, lorebooks),
         ...createCharacterHandlers(deps, store, { onChanged: (userId, characterId) => broadcast('character.changed', { characterId }, userId) }),
         ...createChatEditHandlers(deps, store),
+        ...createMemoryHandlers(deps, store),
     };
 
     return {

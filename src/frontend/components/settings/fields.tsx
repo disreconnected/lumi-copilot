@@ -1,6 +1,13 @@
 // Field definitions shared by the Global and "This session" settings tabs.
 import type { CopilotSettings } from '../../../shared/settings';
-import { DEFAULT_CHAR_EDIT_DIRECTIVE, DEFAULT_CHAT_EDIT_DIRECTIVE, DEFAULT_LB_MANAGE_PROMPT, DEFAULT_SYSTEM_PROMPT } from '../../../shared/prompts';
+import {
+    DEFAULT_CHAR_EDIT_DIRECTIVE,
+    DEFAULT_CHAT_EDIT_DIRECTIVE,
+    DEFAULT_LB_MANAGE_PROMPT,
+    DEFAULT_MEMORY_PROMPT,
+    DEFAULT_SYSTEM_PROMPT,
+    DEFAULT_TOOLS_PROMPT,
+} from '../../../shared/prompts';
 import type { ConnectionOption } from '../../controller/types';
 import { Field, NumberField, SelectField, TextAreaField, Toggle } from '../ui';
 import type { ComponentChildren } from 'preact';
@@ -85,6 +92,37 @@ export const CHAT_EDIT_PROMPT_FIELD: FieldDef = {
     hint: 'Empty uses the default. {{chat_edit_format}} and {{active_chat_ids}} are placeholders filled in when the prompt is sent.',
     rows: 8,
     defaultText: DEFAULT_CHAT_EDIT_DIRECTIVE.trim(),
+};
+
+/** Persistent memory (phase 4). The default is shown trimmed, as the backend uses it. */
+export const MEMORY_FIELDS: FieldDef[] = [
+    { key: 'memoryEnabled', kind: 'toggle', label: 'Persistent memory', hint: 'Let Copilot save facts it should remember, and recall them in later replies.' },
+    { key: 'memoryInject', kind: 'toggle', label: 'Inject memories into context', hint: 'Send the stored memories that apply to this chat with every request.' },
+    { key: 'memoryNotify', kind: 'toggle', label: 'Notify on update', hint: 'Show what changed after a reply updates the memory.' },
+];
+
+export const MEMORY_PROMPT_FIELD: FieldDef = {
+    key: 'memoryManagePrompt',
+    kind: 'defaultText',
+    label: 'Memory prompt',
+    hint: 'Empty uses the default. {{memory_format}} and {{current_memories}} are placeholders filled in when the prompt is sent.',
+    rows: 8,
+    defaultText: DEFAULT_MEMORY_PROMPT.trim(),
+};
+
+/** Agentic tools (phase 4). The default is used as stored, untrimmed. */
+export const TOOLS_FIELDS: FieldDef[] = [
+    { key: 'toolsEnabled', kind: 'toggle', label: 'Tools', hint: 'Let Copilot look things up in the chat, lorebooks and character card, and ask you questions, before it answers.' },
+    { key: 'toolsMaxRounds', kind: 'number', label: 'Max rounds', hint: 'Most follow-up model calls after tool results (1-10).', min: 1, max: 10 },
+];
+
+export const TOOLS_PROMPT_FIELD: FieldDef = {
+    key: 'toolsSystemPrompt',
+    kind: 'defaultText',
+    label: 'Tools prompt',
+    hint: 'Empty uses the default.',
+    rows: 8,
+    defaultText: DEFAULT_TOOLS_PROMPT,
 };
 
 export const SYSTEM_PROMPT_FIELD: FieldDef = { key: 'systemPrompt', kind: 'systemPrompt', label: 'System prompt', hint: 'Instructions for Copilot itself.', rows: 8 };

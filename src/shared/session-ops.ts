@@ -1,6 +1,6 @@
 // Pure operations on a Bucket (all sessions of one roleplay chat). Port of ST-Copilot src/session.js:414-512
 // (MIT, Copyright (c) 2026 Quaren). Every function returns a NEW bucket/session; inputs are never mutated.
-import type { Bucket, CopilotMessage, CopilotRole, Session, Swipe } from './types';
+import type { Bucket, CopilotMessage, CopilotRole, Session, Swipe, ToolCallRecord } from './types';
 
 export const MAX_SESSION_MESSAGES = 400;
 
@@ -23,6 +23,27 @@ function normalizeHistoryLines(raw: unknown): string[] | undefined {
     return lines.length ? lines : undefined;
 }
 
+const TOOL_STATUSES: readonly string[] = ['running', 'done', 'error', 'skipped'];
+
+function normalizeToolCalls(raw: unknown): ToolCallRecord[] | undefined {
+    if (!Array.isArray(raw)) return undefined;
+    const calls: ToolCallRecord[] = [];
+    // A malformed record is kept as a 'skipped' placeholder: records line up with fences by position (D37).
+    raw.forEach((item, i) => {
+        const obj = isObject(item) ? item : {};
+        const status = TOOL_STATUSES.includes(obj.status as string) ? (obj.status as ToolCallRecord['status']) : 'skipped';
+        const call: ToolCallRecord = {
+            id: typeof obj.id === 'string' ? obj.id : `tc_restored_${i}`,
+            name: typeof obj.name === 'string' ? obj.name : String(obj.name ?? 'unknown'),
+            input: isObject(obj.input) ? structuredClone(obj.input) : {},
+            status,
+        };
+        if (typeof obj.result === 'string' && status !== 'skipped') call.result = obj.result;
+        calls.push(call);
+    });
+    return calls.length ? calls : undefined;
+}
+
 function normalizeSwipe(raw: unknown): Swipe | null {
     if (typeof raw === 'string') return { content: raw };
     if (!isObject(raw) || typeof raw.content !== 'string') return null;
@@ -30,6 +51,8 @@ function normalizeSwipe(raw: unknown): Swipe | null {
     if (typeof raw.reasoning === 'string') swipe.reasoning = raw.reasoning;
     const historyLines = normalizeHistoryLines(raw.historyLines);
     if (historyLines) swipe.historyLines = historyLines;
+    const toolCalls = normalizeToolCalls(raw.toolCalls);
+    if (toolCalls) swipe.toolCalls = toolCalls;
     return swipe;
 }
 
@@ -48,6 +71,8 @@ function normalizeMessage(raw: unknown): CopilotMessage | null {
     if (typeof raw.reasoning === 'string') message.reasoning = raw.reasoning;
     const historyLines = normalizeHistoryLines(raw.historyLines);
     if (historyLines) message.historyLines = historyLines;
+    const toolCalls = normalizeToolCalls(raw.toolCalls);
+    if (toolCalls) message.toolCalls = toolCalls;
     if (typeof raw.error === 'string') message.error = raw.error;
     if (typeof raw.starred === 'boolean') message.starred = raw.starred;
     if (typeof raw.pending === 'boolean') message.pending = raw.pending;
@@ -263,6 +288,10 @@ export function updateMessage(session: Session, messageId: string, patch: Partia
                 if (Array.isArray(patch.historyLines) && patch.historyLines.length) swipe.historyLines = patch.historyLines.slice();
                 else delete swipe.historyLines;
             }
+            if ('toolCalls' in patch) {
+                if (Array.isArray(patch.toolCalls) && patch.toolCalls.length) swipe.toolCalls = patch.toolCalls.slice();
+                else delete swipe.toolCalls;
+            }
             swipes[index] = swipe;
             next.swipes = swipes;
             next.swipeIndex = index;
@@ -306,7 +335,7 @@ export function truncateFrom(session: Session, messageId: string): Session {
 }
 
 /** Add a swipe to an assistant message and select it (creates swipes[0] from the current content first). */
-export function addSwipe(session: Session, messageId: string, content: string, reasoning?: string): Session {
+export function addSwipe(session: Session, messageId: string, content: string, reasoning?: string, toolCalls?: ToolCallRecord[]): Session {
     return updateMessageAt(session, messageId, (message) => {
         const swipes: Swipe[] = message.swipes?.length
             ? message.swipes.map((s) => ({ ...s }))
@@ -315,14 +344,20 @@ export function addSwipe(session: Session, messageId: string, content: string, r
                       content: message.content,
                       ...(typeof message.reasoning === 'string' ? { reasoning: message.reasoning } : {}),
                       ...(message.historyLines?.length ? { historyLines: message.historyLines.slice() } : {}),
+                      ...(message.toolCalls?.length ? { toolCalls: message.toolCalls.slice() } : {}),
                   },
               ];
-        swipes.push(reasoning === undefined ? { content } : { content, reasoning });
+        const swipe: Swipe = reasoning === undefined ? { content } : { content, reasoning };
+        if (toolCalls?.length) swipe.toolCalls = toolCalls.slice();
+        swipes.push(swipe);
         const swipeIndex = swipes.length - 1;
         const next: CopilotMessage = { ...message, swipes, swipeIndex, content };
         if (reasoning === undefined) delete next.reasoning;
         else next.reasoning = reasoning;
         delete next.historyLines; // they now live on the swipes
+        // The message mirrors the shown swipe's tool calls.
+        if (swipe.toolCalls) next.toolCalls = swipe.toolCalls;
+        else delete next.toolCalls;
         return next;
     });
 }
@@ -338,6 +373,8 @@ export function selectSwipe(session: Session, messageId: string, index: number):
         else delete next.reasoning;
         if (swipe.historyLines?.length) next.historyLines = swipe.historyLines;
         else delete next.historyLines;
+        if (swipe.toolCalls?.length) next.toolCalls = swipe.toolCalls;
+        else delete next.toolCalls;
         return next;
     });
 }

@@ -235,3 +235,35 @@ Fixed during the test:
 
 Not tested live: the persona's `user_persona` write (unit tests only, to leave the real persona alone), group chats
 (no group chat in this install), and Reject/Dismiss on the creation card (unit tests only).
+
+## Phase 4 test in Lumiverse (2026-11-30, scratch character, two chats and a book, deleted afterwards)
+
+- **Lorebook question through a tool round:** "What do my lorebooks say about the lighthouse?" (the entry's key is
+  another word, so the scanner did not inject it). The model called `search_lorebook_entry`, the second call got the
+  result, and the answer quoted the entry and named its book. One card, "Search Lorebook Entries · Done", opens to
+  the input and the result; no raw fence is shown.
+- **Chat-scope memory:** asked to remember a fact for this chat, the model wrote a `memory-update` block. It was
+  saved with the chat's character id, chat and session names, removed from the stored text, and the toast said
+  "Memory Updated (1)". A new session of the same chat had it in `<persistent_memory>`; the other chat's prompt had
+  none and its key list said `None`.
+- **ask_user:** the ask box showed the context and question under the running card; the answer went back to the
+  model and the record stored it. Stop while the box was open closed it, the record became "Not run" and the reply
+  ended as "Stopped".
+- **Memory Manager:** opens as a host modal from the toolbar button (which shows a dot); the tree is Characters →
+  character → Chats → chat; the toggle and delete (with the host confirm) write through. Escape does not close
+  the host modal; its X does.
+- **Settings:** switching off "Search Chat History" saved `toolsEnabled_search_chat: false` and removed the tool
+  from the prompt.
+
+Fixed after the test and the code review:
+
+- ask_user waited with no limit, so a reloaded or closed window held the chat's generation until a backend
+  restart. It now gives up after 10 minutes with an error result and the run goes on.
+- Memory blocks of a stopped or failed reply were applied. As in the original, only a finished reply changes memory
+  now (the block is still removed from the stored text).
+- A `tool_call` fence inside an inline `<think>` block put every later card on the wrong record.
+- A stored record that could not be read was dropped on load, shifting later cards. It stays as a "Not run"
+  placeholder.
+- Editing a message kept records its fences no longer matched (D42).
+- Cards opened while a regenerated swipe streamed closed when it finished (keys are now the record ids).
+- The frontend removed memory blocks before splitting cards, so an unterminated block before a fence hid the fence.

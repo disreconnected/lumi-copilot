@@ -1,12 +1,13 @@
-// Persistence for settings and per-chat session buckets on spindle.userStorage.
+// Persistence for settings, memories and per-chat session buckets on spindle.userStorage.
 //
 // - In-memory cache per user (settings) and per user+chat (bucket).
 // - Every operation on one user+chat goes through a promise queue, so quick UI requests cannot lose updates.
 // - Writes are debounced; flush() writes immediately (used when a generation finishes).
 import type { SpindleAPI } from 'lumiverse-spindle-types';
 import { emptyBucket, normalizeBucket } from '../shared/session-ops';
+import { normalizeScope } from '../shared/memory';
 import { normalizeSettings, type CopilotSettings } from '../shared/settings';
-import type { Bucket } from '../shared/types';
+import type { Bucket, Memory } from '../shared/types';
 
 export type UserStorage = SpindleAPI['userStorage'];
 export type LogFn = (level: 'info' | 'warn' | 'error', message: string) => void;
@@ -18,14 +19,49 @@ export interface StoreOptions {
     /** Called after every non-silent bucket commit. */
     onBucketChanged?: (userId: string, chatId: string, bucket: Bucket) => void;
     onSettingsChanged?: (userId: string, settings: CopilotSettings) => void;
+    /** Called after every memories write (stored order, oldest first). */
+    onMemoriesChanged?: (userId: string, memories: Memory[]) => void;
 }
 
 export const SETTINGS_PATH = 'settings.json';
+export const MEMORIES_PATH = 'memories.json';
 const INTERRUPTED = 'Interrupted (the backend restarted).';
 
 export function bucketPath(chatId: string): string {
     if (!/^[A-Za-z0-9_.-]+$/.test(chatId) || chatId.includes('..')) throw new Error('Invalid chat id.');
     return `sessions/${chatId}.json`;
+}
+
+function stringOrNull(value: unknown): string | null {
+    return typeof value === 'string' && value ? value : null;
+}
+
+/** Stored memories with a usable id, key and value; anything else in the file is dropped. */
+export function normalizeMemories(raw: unknown): Memory[] {
+    if (!Array.isArray(raw)) return [];
+    const out: Memory[] = [];
+    for (const item of raw) {
+        if (!item || typeof item !== 'object') continue;
+        const m = item as Record<string, unknown>;
+        if (typeof m.id !== 'string' || !m.id || typeof m.key !== 'string' || typeof m.value !== 'string') continue;
+        const memory: Memory = {
+            id: m.id,
+            key: m.key,
+            value: m.value,
+            scope: normalizeScope(m.scope),
+            createdAt: typeof m.createdAt === 'number' ? m.createdAt : 0,
+            characterId: stringOrNull(m.characterId),
+            characterName: typeof m.characterName === 'string' ? m.characterName : '',
+            chatId: stringOrNull(m.chatId),
+            chatName: typeof m.chatName === 'string' ? m.chatName : '',
+            sessionId: stringOrNull(m.sessionId),
+            sessionName: typeof m.sessionName === 'string' ? m.sessionName : '',
+            disabled: m.disabled === true,
+        };
+        if (typeof m.updatedAt === 'number') memory.updatedAt = m.updatedAt;
+        out.push(memory);
+    }
+    return out;
 }
 
 function key(userId: string, chatId: string): string {
@@ -45,6 +81,7 @@ export class Store {
     private readonly opts: StoreOptions;
 
     private readonly settings = new Map<string, CopilotSettings>();
+    private readonly memories = new Map<string, Memory[]>();
     private readonly buckets = new Map<string, Bucket>();
     private readonly dirty = new Map<string, Dirty>();
     private readonly queues = new Map<string, Promise<unknown>>();
@@ -92,6 +129,40 @@ export class Store {
             this.settings.set(userId, settings);
             this.opts.onSettingsChanged?.(userId, settings);
             return settings;
+        });
+    }
+
+    // ---- memories ---------------------------------------------------------------------------------------------
+
+    private async loadMemories(userId: string): Promise<Memory[]> {
+        const cached = this.memories.get(userId);
+        if (cached) return cached;
+        // As with settings, a read failure is rethrown and not cached.
+        const raw = await this.storage.getJson<unknown>(MEMORIES_PATH, { fallback: null, userId });
+        const memories = normalizeMemories(raw);
+        this.memories.set(userId, memories);
+        return memories;
+    }
+
+    /** Every memory of the user, in stored order (oldest first, the order the prompt lists them). */
+    getMemories(userId: string): Promise<Memory[]> {
+        return this.enqueue(`memories\u0000${userId}`, () => this.loadMemories(userId));
+    }
+
+    /** Apply fn to the user's memories and write them at once; returning the same array means no change. */
+    mutateMemories<T>(userId: string, fn: (memories: Memory[]) => { memories: Memory[]; value: T }): Promise<{ memories: Memory[]; value: T }> {
+        return this.enqueue(`memories\u0000${userId}`, async () => {
+            const current = await this.loadMemories(userId);
+            const result = fn(current);
+            if (result.memories === current) return result;
+            await this.storage.setJson(MEMORIES_PATH, result.memories, { userId });
+            this.memories.set(userId, result.memories);
+            try {
+                this.opts.onMemoriesChanged?.(userId, result.memories);
+            } catch (error) {
+                this.log('warn', `onMemoriesChanged failed: ${String(error)}`);
+            }
+            return result;
         });
     }
 

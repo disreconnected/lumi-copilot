@@ -25,7 +25,7 @@ import {
     updateMessage,
     updateSwipe,
 } from '../../src/shared/session-ops';
-import type { Bucket, CopilotMessage, Session } from '../../src/shared/types';
+import type { Bucket, CopilotMessage, Session, ToolCallRecord } from '../../src/shared/types';
 
 function session(id = 'sess_a', over: Partial<Session> = {}): Session {
     return { id, name: id, created: 1, messages: [], isTemporary: false, overrides: {}, ...over };
@@ -508,5 +508,52 @@ describe('historyLines', () => {
         });
         const imported = importSession(JSON.parse(JSON.stringify(exportSession(base, 'A'))));
         expect(imported.messages[0].swipes?.[0].historyLines).toEqual(['+ A']);
+    });
+});
+
+describe('toolCalls', () => {
+    const tc = (id: string, status: ToolCallRecord['status'] = 'done'): ToolCallRecord => ({ id, name: 'get_chat_stats', input: {}, status, ...(status === 'done' ? { result: '{}' } : {}) });
+
+    test('normalizeBucket keeps records in place; a broken one becomes a skipped placeholder (D37 positions)', () => {
+        const result = normalizeBucket(
+            {
+                sessions: [
+                    {
+                        id: 'a',
+                        messages: [
+                            { id: 'm1', role: 'assistant', content: 'x', toolCalls: [tc('t1'), { id: 't2', name: 'x', status: 'weird' }, { id: 't3', name: 'y', status: 'skipped', input: 'no' }] },
+                            { id: 'm2', role: 'assistant', content: 'y', swipes: [{ content: 'y', toolCalls: [tc('t4')] }, { content: 'z', toolCalls: [] }], swipeIndex: 0 },
+                        ],
+                    },
+                ],
+            },
+            'c',
+        );
+        const [m1, m2] = result.sessions[0].messages;
+        expect(m1.toolCalls).toEqual([tc('t1'), { id: 't2', name: 'x', input: {}, status: 'skipped' }, { id: 't3', name: 'y', input: {}, status: 'skipped' }]);
+        expect(m2.swipes?.[0].toolCalls).toEqual([tc('t4')]);
+        expect(m2.swipes?.[1].toolCalls).toBeUndefined();
+    });
+
+    test('addSwipe moves the message records to swipe 0, gives the new swipe its own, and the message mirrors it', () => {
+        const base = session('s', { messages: [{ id: 'm1', role: 'assistant', content: 'a', timestamp: 1, toolCalls: [tc('t1')] }] });
+        const swiped = addSwipe(base, 'm1', 'b', undefined, [tc('t2')]);
+        const m = swiped.messages[0];
+        expect(m.swipes?.map((s) => s.toolCalls)).toEqual([[tc('t1')], [tc('t2')]]);
+        expect(m.toolCalls).toEqual([tc('t2')]);
+        const plain = addSwipe(swiped, 'm1', 'c');
+        expect(plain.messages[0].swipes?.[2].toolCalls).toBeUndefined();
+        expect(plain.messages[0].toolCalls).toBeUndefined();
+    });
+
+    test('selectSwipe and updateMessage follow the shown swipe', () => {
+        const base = session('s', {
+            messages: [{ id: 'm1', role: 'assistant', content: 'b', timestamp: 1, swipes: [{ content: 'a', toolCalls: [tc('t1')] }, { content: 'b' }], swipeIndex: 1 }],
+        });
+        expect(selectSwipe(base, 'm1', 0).messages[0].toolCalls).toEqual([tc('t1')]);
+        expect(selectSwipe(base, 'm1', 1).messages[0].toolCalls).toBeUndefined();
+        const updated = updateMessage(base, 'm1', { toolCalls: [tc('t9')] });
+        expect(updated.messages[0].swipes?.[1].toolCalls).toEqual([tc('t9')]);
+        expect(updated.messages[0].swipes?.[0].toolCalls).toEqual([tc('t1')]);
     });
 });

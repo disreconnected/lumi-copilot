@@ -120,6 +120,8 @@ export function createFakeSpindle(options: FakeOptions = {}) {
     let persona: any = options.persona === undefined ? { id: 'p1', name: 'Sam', description: 'A traveller.' } : options.persona && { id: 'p1', ...options.persona };
     const characterStore = new Map<string, any>();
     let script: Step[] = ['ok'];
+    /** One script per model call, used before `script` (multi-round tool tests). */
+    const queued: Step[][] = [];
     let getJsonDelay = 0;
     let failReads = false;
 
@@ -137,7 +139,7 @@ export function createFakeSpindle(options: FakeOptions = {}) {
         calls.stream.push({ kind, request });
         let content = '';
         let reasoning = '';
-        for (const step of script) {
+        for (const step of queued.shift() ?? script) {
             if (request.signal?.aborted) throw abortError();
             if (options.streamDelayMs) await new Promise((r) => setTimeout(r, options.streamDelayMs));
             if (typeof step === 'string') {
@@ -401,6 +403,10 @@ export function createFakeSpindle(options: FakeOptions = {}) {
         setScript(steps: Step[]) {
             script = steps;
         },
+        /** Scripts for the next model calls, one each in order; then `setScript`'s script again. */
+        queueScripts(...scripts: Step[][]) {
+            queued.push(...scripts);
+        },
         setFailReads(value: boolean) {
             failReads = value;
         },
@@ -432,10 +438,12 @@ export type Fake = ReturnType<typeof createFakeSpindle>;
 export interface CallOptions {
     userId?: string;
     signal?: AbortSignal;
+    /** stream(): called with each chunk as it is emitted. */
+    onChunk?: (chunk: any) => void;
 }
 
 /** A backend on top of a fake spindle. Several harnesses may share one `files` map to simulate a restart. */
-export function createHarness(options: FakeOptions = {}, backendOptions: { debounceMs?: number; coalesceMs?: number; syncMs?: number } = {}) {
+export function createHarness(options: FakeOptions = {}, backendOptions: { debounceMs?: number; coalesceMs?: number; syncMs?: number; askTimeoutMs?: number } = {}) {
     const fake = createFakeSpindle(options);
     const backend = createBackend(fake.spindle, { version: 'test', debounceMs: 20, coalesceMs: 0, syncMs: 0, ...backendOptions });
     const events: Array<{ name: string; data: unknown; userId: string | undefined }> = [];
@@ -458,7 +466,11 @@ export function createHarness(options: FakeOptions = {}, backendOptions: { debou
         const handler = backend.handlers[method];
         const signal = callOptions.signal ?? new AbortController().signal;
         try {
-            const result = await handler(params, { userId: callOptions.userId ?? 'u1', signal, emit: (c) => chunks.push(c) });
+            const emit = (c: unknown) => {
+                chunks.push(c);
+                callOptions.onChunk?.(c);
+            };
+            const result = await handler(params, { userId: callOptions.userId ?? 'u1', signal, emit });
             return { chunks, result: result as ApiResult<M>, error: undefined as unknown };
         } catch (error) {
             return { chunks, result: undefined, error };

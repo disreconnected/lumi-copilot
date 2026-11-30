@@ -3,7 +3,11 @@ import type { GenerationChunk, GenerationResult } from '../../shared/api';
 import { errorMessage, isAbortError } from '../../shared/rpc';
 import type { Bucket, CopilotMessage } from '../../shared/types';
 import type { ApiCallOptions } from '../api';
+import { memoryToastLines } from '../../shared/memory';
+import { shownToolCalls, upsertToolCall } from '../lib/tool-cards';
 import type { Env, GenerationKind } from './types';
+
+const MEMORY_TOAST_MS = 12000;
 
 const PENDING_RETRY_MS = 250;
 const PENDING_RETRIES = 6;
@@ -43,13 +47,39 @@ export function createGenerationActions(env: Env) {
             // Continue appends to the existing text; everything else starts from an empty live message.
             const base = kind === 'continue' ? pending?.content ?? '' : '';
             const reasoning = kind === 'continue' ? pending?.reasoning ?? '' : '';
-            store.set({ bucket: chunk.bucket, stream: { messageId: chunk.messageId, content: base, reasoning } });
+            // A continuation runs no tools: its stored cards stay as they were.
+            const stored = kind === 'continue' && pending ? shownToolCalls(pending) : undefined;
+            store.set({ bucket: chunk.bucket, stream: { messageId: chunk.messageId, content: base, reasoning, ...(stored?.length ? { toolCalls: stored } : {}) } });
             return;
         }
         const stream = store.get().stream;
         if (!stream) return;
         if (chunk.type === 'token') store.set({ stream: { ...stream, content: stream.content + chunk.text } }, { throttle: true });
         else if (chunk.type === 'reasoning') store.set({ stream: { ...stream, reasoning: stream.reasoning + chunk.text } }, { throttle: true });
+        else if (chunk.type === 'tool') store.set({ stream: { ...stream, toolCalls: upsertToolCall(stream.toolCalls, chunk.call) } });
+        else if (chunk.type === 'round') store.set({ stream: { ...stream, round: { round: chunk.round, maxRounds: chunk.maxRounds } } });
+        else if (chunk.type === 'ask') store.set({ stream: { ...stream, ask: { askId: chunk.askId, question: chunk.question, context: chunk.context } } });
+    }
+
+    /** Drop the ask box (after an answer, Stop, or the end of the generation). */
+    function clearAsk(askId?: string): void {
+        const stream = store.get().stream;
+        if (stream?.ask && (!askId || stream.ask.askId === askId)) store.set({ stream: { ...stream, ask: undefined } });
+    }
+
+    /** ask_user: send the answer; the box goes away at once, and comes back if the backend could not be reached. */
+    async function answerAsk(askId: string, answer: string): Promise<void> {
+        const text = answer.trim();
+        const ask = store.get().stream?.ask;
+        if (!text || !ask || ask.askId !== askId) return;
+        clearAsk(askId);
+        try {
+            await api.call('generate.answer', { askId, answer: text });
+        } catch (error) {
+            env.toast(errorMessage(error));
+            const stream = store.get().stream;
+            if (stream && !stream.ask) store.set({ stream: { ...stream, ask } });
+        }
     }
 
     async function run(kind: GenerationKind, call: (target: { chatId: string; sessionId: string }, options: ApiCallOptions) => Promise<GenerationResult>): Promise<void> {
@@ -64,6 +94,9 @@ export function createGenerationActions(env: Env) {
                 onChunk: (chunk) => onChunk(target.chatId, kind, chunk),
             });
             if (store.get().chatId === target.chatId) env.applyBucket(target.chatId, result.bucket);
+            if (result.memory?.length && store.get().settings.memoryNotify) {
+                env.toast([`Memory Updated (${result.memory.length})`, ...memoryToastLines(result.memory)].join('\n'), 'success', MEMORY_TOAST_MS);
+            }
         } catch (error) {
             if (!(isAbortError(error) || (error as { aborted?: boolean })?.aborted)) env.toast(errorMessage(error));
             await refetchBucket(target.chatId);
@@ -74,7 +107,10 @@ export function createGenerationActions(env: Env) {
         }
     }
 
-    const abortGeneration = () => abortController?.abort();
+    const abortGeneration = () => {
+        clearAsk();
+        abortController?.abort();
+    };
 
     // ---- generation entry points ------------------------------------------------------------------------------
 
@@ -163,5 +199,5 @@ export function createGenerationActions(env: Env) {
         return api.call('generate.preview', { ...target, draft });
     }
 
-    return { send, regenerate, continueReply, regenerateFrom, stop: abortGeneration, abortGeneration, editMessage, toggleStar, deleteMessage, saveAndRegenerate, stepSwipe, previewPayload };
+    return { send, regenerate, continueReply, regenerateFrom, answerAsk, stop: abortGeneration, abortGeneration, editMessage, toggleStar, deleteMessage, saveAndRegenerate, stepSwipe, previewPayload };
 }

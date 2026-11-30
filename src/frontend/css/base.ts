@@ -116,7 +116,7 @@ export const BASE_CSS = `
 .lcp-toast { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 30; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 10px;
     background: color-mix(in srgb, var(--lcp-danger) 22%, var(--lcp-bg)); border: 1px solid color-mix(in srgb, var(--lcp-danger) 45%, transparent); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
 .lcp-toast.lcp-success { background: color-mix(in srgb, var(--lcp-ok) 22%, var(--lcp-bg)); border-color: color-mix(in srgb, var(--lcp-ok) 45%, transparent); }
-.lcp-toast span { flex: 1; word-break: break-word; }
+.lcp-toast span { flex: 1; word-break: break-word; white-space: pre-line; }
 
 .lcp-overlay { position: absolute; inset: 0; z-index: 25; }
 .lcp-dialog-overlay { display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.5); }

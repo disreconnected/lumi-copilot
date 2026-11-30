@@ -7,15 +7,18 @@ import type { CopilotMessage } from '../../shared/types';
 import type { StreamState } from '../controller/types';
 import { copyText } from '../lib/files';
 import { openLinkFromClick, renderMarkdown } from '../lib/markdown';
-import { splitReasoning } from '../lib/reasoning';
+import { inlineReasoningRange, splitReasoning } from '../lib/reasoning';
 import { useController } from './context';
 import { CharacterProposals } from './char-proposal-card';
 import { CharCreationCard } from './char-creation-card';
 import { ChatEditCard } from './chat-proposal-card';
 import { creationKey } from '../lib/character';
+import { bodyParts, displayContent, roundLabel, shownToolCalls, visibleRecords } from '../lib/tool-cards';
+import { AskBox } from './ask-box';
 import { HistoryLines } from './history-lines';
 import { Icon } from './icons';
 import { ProposalCard } from './proposal-card';
+import { ToolCard } from './tool-card';
 import { IconButton } from './ui';
 
 interface Props {
@@ -44,24 +47,30 @@ function MessageView({ msg, live, isLastAssistant, busy }: Props) {
 
     const isUser = msg.role === 'user';
     const streaming = !!live;
-    const parts = splitReasoning(live ? live.content : msg.content, live ? live.reasoning : msg.reasoning);
+    const rawContent = live ? live.content : msg.content;
+    const rawReasoning = live ? live.reasoning : msg.reasoning;
+    const parts = splitReasoning(rawContent, rawReasoning);
     const swipeTotal = msg.swipes?.length ?? 1;
     const swipeIndex = msg.swipeIndex ?? 0;
     const showSwipes = !isUser && (swipeTotal > 1 || isLastAssistant);
     // A finished reply with proposal blocks: the text without them, and a card per kind, in the original's order
     // (lorebook, character edits, character creation, chat edits). Each card strips only its own block.
     const settled = !isUser && !streaming && !msg.pending && !msg.error && !editing;
-    const proposal = settled ? parseLBChangesFromText(parts.content) : null;
-    const charChanges = settled ? parseCharChangesFromText(parts.content) : null;
-    const creation = settled ? parseCharCreationFromText(parts.content) : null;
-    const chatChanges = settled ? parseChatChangesFromText(parts.content) : null;
+    // Memory blocks are the model's bookkeeping: never shown, and an unfinished one is hidden while it streams.
+    const content = isUser ? parts.content : displayContent(parts.content, streaming);
+    const proposal = settled ? parseLBChangesFromText(content) : null;
+    const charChanges = settled ? parseCharChangesFromText(content) : null;
+    const creation = settled ? parseCharCreationFromText(content) : null;
+    const chatChanges = settled ? parseChatChangesFromText(content) : null;
     const hasCards = !!(proposal || charChanges || creation || chatChanges);
-    let shownText = parts.content;
+    let shownText = content;
     if (proposal) shownText = stripLBChangesBlock(shownText);
     if (charChanges) shownText = stripCharChangesBlock(shownText);
     if (creation) shownText = stripCharCreationBlock(shownText);
     if (chatChanges) shownText = stripChatChangesBlock(shownText);
     const cardSwipe = msg.swipes?.length ? swipeIndex : undefined;
+    // Text and tool cards in order; a card's record sits at its fence position in the shown swipe (or the live list).
+    const body = isUser || editing ? [] : bodyParts(shownText, visibleRecords(rawContent, live ? live.toolCalls : shownToolCalls(msg), inlineReasoningRange(rawContent, rawReasoning)), streaming, `${swipeIndex}:`);
     const historyLines = (msg.swipes?.length ? msg.swipes[swipeIndex]?.historyLines : msg.historyLines) ?? [];
 
     useEffect(() => {
@@ -120,8 +129,8 @@ function MessageView({ msg, live, isLastAssistant, busy }: Props) {
                     </div>
                 ) : isUser ? (
                     <div class="lcp-text">{msg.content}</div>
-                ) : shownText ? (
-                    <Markdown text={shownText} />
+                ) : body.length ? (
+                    body.map((part) => (part.kind === 'text' ? <Markdown key={part.key} text={part.text} /> : <ToolCard key={part.key} part={part} />))
                 ) : hasCards ? null : streaming ? (
                     <div class="lcp-typing" aria-label="Generating"><span /><span /><span /></div>
                 ) : !parts.reasoning && !msg.error ? (
@@ -131,9 +140,16 @@ function MessageView({ msg, live, isLastAssistant, busy }: Props) {
                 {charChanges && <CharacterProposals key={`${msg.id}:${swipeIndex}:char`} msgId={msg.id} swipeIndex={cardSwipe} changes={charChanges} />}
                 {creation && <CharCreationCard key={`${msg.id}:${swipeIndex}:${creationKey(creation)}`} msgId={msg.id} swipeIndex={cardSwipe} data={creation} />}
                 {chatChanges && <ChatEditCard key={`${msg.id}:${swipeIndex}:chat`} msgId={msg.id} swipeIndex={cardSwipe} changes={chatChanges} />}
+                {live?.round && (
+                    <div class="lcp-round" role="status">
+                        <span class="lcp-spinner" aria-hidden="true" />
+                        {roundLabel(live.round.round, live.round.maxRounds)}
+                    </div>
+                )}
                 {streaming && parts.content && <span class="lcp-cursor" aria-hidden="true" />}
                 {msg.error && !streaming && <div class="lcp-msg-error">{msg.error}</div>}
             </div>
+            {live?.ask && <AskBox key={live.ask.askId} ask={live.ask} onSubmit={(askId, answer) => void controller.answerAsk(askId, answer)} />}
             {!isUser && !streaming && historyLines.length > 0 && <HistoryLines lines={historyLines} />}
             {!streaming && !editing && (
                 <div class="lcp-msg-foot">

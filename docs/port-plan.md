@@ -29,7 +29,7 @@ Reference docs in this folder:
 
 ## Deviations from the original (need the user's OK)
 
-D1–D12 were approved with this plan. D15–D21 (lorebooks) and D22–D30 (characters and chat edits) were approved on 2026-11-30.
+D1–D12 were approved with this plan. D15–D21 (lorebooks) and D22–D30 (characters and chat edits) were approved on 2026-11-30. D31–D42 (tools and memory) are waiting for the user's OK.
 
 | # | Original feature | In the port | Why |
 |---|---|---|---|
@@ -63,6 +63,18 @@ D1–D12 were approved with this plan. D15–D21 (lorebooks) and D22–D30 (char
 | D28 | `hide`/`unhide` without a target hides the whole chat on apply | Invalid until a target is given. | Validation and apply disagreed. |
 | D29 | `/renamechat` plus rebinding the session | `chats.update({name})`; nothing to rebind. | Sessions are keyed by chat id. |
 | D30 | Character creation strips the proposal before the API call | The proposal is removed only after the character is created. | A failure lost the proposal. |
+| D31 | Memories in the global settings, bound to the character's array index | Per-user storage, bound to the stable character id, chat id and session id. | Indexes shift when characters change. |
+| D32 | Editing a memory re-binds it to the current character, chat and session | An edit keeps its bindings; only a scope change re-binds. | Edits silently moved memories. |
+| D33 | Malformed `{{current_memories}}` key list | Well-formed quoting. | Bug in the original. |
+| D34 | Memory and tool switches read partly from global settings | Effective settings (session overrides) everywhere. | Inconsistent in the original. |
+| D35 | A disabled tool still runs when the model calls it | It is refused with an error result. | Bug in the original. |
+| D36 | Tools run only for a new reply; one tool list per message | Also for a regenerated swipe; tool calls stored per swipe. | Regenerated swipes showed calls that never ran. |
+| D37 | Cards numbered reasoning-first; fences past the budget show empty | Cards follow content fences only; calls not run show "Not run". | Cards landed on the wrong results. |
+| D38 | `ask_user` needs streaming and cannot be cancelled | Works with streaming on or off; Stop cancels it; no answer in 10 minutes makes it an error result. | The wait could hang forever. |
+| D39 | An `{error}` result has status `done` | Status `error`. | Bug in the original. |
+| D40 | Each round rebuilds the prompt with temporary session messages | The first prompt plus the round turns. | The temporary messages could leak. |
+| D41 | Tool data from ST | From Lumiverse (chat rows, active books, card fields as in D22; main character in groups). | Host differences. |
+| D42 | An edited message keeps tool calls that no longer match its fences | Only the records still matching their fences are kept; the rest show "Not run". | Cards showed another call's result. |
 
 ## Phases
 
@@ -143,6 +155,10 @@ Design and contracts: `docs/phase3-design.md`.
    → verify: in a scratch chat, the proposals land on the right messages; delete removes exactly one message.
 
 ### Phase 4: tools and memory
+
+**Status: done and tested in Lumiverse on 2026-11-30** (see `runtime-findings.md`, "Phase 4 test").
+
+Design and contracts: `docs/phase4-design.md`.
 
 1. Tool loop on the backend: the 7 original tools (lorebook search, `get_lorebooks`, character fields, chat
    messages, memory, `ask_user`), round limit, tool results shown in the chat, a settings pane for which tools are

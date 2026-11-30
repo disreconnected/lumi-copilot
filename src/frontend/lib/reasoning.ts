@@ -24,3 +24,13 @@ export function splitReasoning(content: string, reasoning?: string | null): Disp
     if (open) return { content: text.slice(0, open.index).trim(), reasoning: open[2].trim() };
     return { content: text, reasoning: '' };
 }
+
+/** Where splitReasoning took an inline <think> block from (start/end in `content`), or null when it took none. */
+export function inlineReasoningRange(content: string, reasoning?: string | null): { start: number; end: number } | null {
+    const text = content ?? '';
+    if (reasoning && reasoning.trim()) return null;
+    const closed = CLOSED.exec(text);
+    if (closed) return { start: closed.index, end: closed.index + closed[0].length };
+    const open = OPEN_ONLY.exec(text);
+    return open ? { start: open.index, end: text.length } : null;
+}

@@ -207,11 +207,12 @@ describe('context integration', () => {
         expect(system).toContain('[outlet name: tone]');
     });
 
-    test('the management instructions are the first module and name the active books', async () => {
+    test('the management instructions follow the memory module and name the active books', async () => {
         const { h, sessionId } = await setup();
         const { system } = await preview(h, sessionId);
         const modules = system.slice(system.indexOf('<modules>'));
         expect(modules).toContain('<lorebook_management>');
+        expect(modules.indexOf('<memory_system>')).toBeLessThan(modules.indexOf('<lorebook_management>'));
         expect(modules).toContain('"Char Lore"');
         expect(system.indexOf('<lorebook_context>')).toBeLessThan(system.indexOf('<modules>'));
     });

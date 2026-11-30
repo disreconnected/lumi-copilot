@@ -8,6 +8,8 @@ export interface Swipe {
     reasoning?: string;
     /** Proposal outcomes recorded under this reply (spec 3.5.5), sent back to the model as a system notification. */
     historyLines?: string[];
+    /** Tool calls run for this reply, in the order of the content's tool_call fences (docs/phase4-design.md, D36/D37). */
+    toolCalls?: ToolCallRecord[];
 }
 
 export interface Usage {
@@ -34,6 +36,8 @@ export interface CopilotMessage {
     pending?: boolean;
     /** Proposal outcomes for a message without swipes (otherwise they live on the active swipe). */
     historyLines?: string[];
+    /** Tool calls for a message without swipes (otherwise they live on the active swipe). */
+    toolCalls?: ToolCallRecord[];
 }
 
 export interface Session {
@@ -172,4 +176,61 @@ export interface ActiveEntry {
     entryId: string;
     entryName: string;
     outlet: boolean;
+}
+
+// ── Phase 4: persistent memory and tools (docs/phase4-design.md) ─────────────────────────────────────────────────
+
+export type MemoryScope = 'global' | 'character' | 'chat' | 'session';
+
+export interface Memory {
+    id: string; // 'mem_<ts>_<rand4>'
+    key: string;
+    value: string;
+    scope: MemoryScope;
+    createdAt: number;
+    updatedAt?: number;
+    /** Lumiverse character id of the chat it was made in; null when the chat had no character. */
+    characterId: string | null;
+    characterName: string;
+    chatId: string | null;
+    chatName: string;
+    sessionId: string | null;
+    sessionName: string;
+    disabled: boolean;
+}
+
+/** Where a memory is read or written from. */
+export interface MemoryContext {
+    characterId: string | null;
+    characterName: string;
+    chatId: string | null;
+    chatName: string;
+    sessionId: string | null;
+    sessionName: string;
+}
+
+/** One action of a memory-update block (spec C.6). */
+export interface MemoryUpdate {
+    action: string;
+    scope?: string;
+    key?: string;
+    value?: string;
+}
+
+/** What a reply changed, for the toast. */
+export interface AppliedMemory {
+    action: 'add' | 'update' | 'delete';
+    key: string;
+    value: string;
+}
+
+export type ToolCallStatus = 'running' | 'done' | 'error' | 'skipped';
+
+export interface ToolCallRecord {
+    id: string; // 'tc_<ts>_<rand5>'
+    name: string;
+    input: Record<string, unknown>;
+    status: ToolCallStatus;
+    /** What the model was sent: the string result, or JSON.stringify(result, null, 2). Absent while running or skipped. */
+    result?: string;
 }

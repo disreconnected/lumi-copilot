@@ -6,7 +6,7 @@ import type { SessionExport } from './session-ops';
 import type { LbChange } from './lb-changes';
 import type { CharChange, CharCreation } from './char-changes';
 import type { ChatChange } from './chat-changes';
-import type { ActiveEntry, BookSource, Bucket, CharEditField, CharEntity, CopilotMessage, LbEntry, LlmMessage, PersonaEntity } from './types';
+import type { ActiveEntry, AppliedMemory, BookSource, Bucket, CharEditField, CharEntity, CopilotMessage, LbEntry, LlmMessage, Memory, MemoryScope, PersonaEntity, ToolCallRecord } from './types';
 
 export interface ChatInfo {
     chatId: string;
@@ -65,12 +65,22 @@ export type GenerationChunk =
     /** Sent once before any token: the bucket with the user message (if any) and the pending assistant message. */
     | { type: 'start'; bucket: Bucket; messageId: string }
     | { type: 'token'; text: string }
-    | { type: 'reasoning'; text: string };
+    | { type: 'reasoning'; text: string }
+    /** A tool call started (status running) or ended; the frontend upserts it by id. Sent with streaming on or off. */
+    | { type: 'tool'; call: ToolCallRecord }
+    /** Before each follow-up model call (round 2..maxRounds + 1); a '
+
+' token follows before that round's text. */
+    | { type: 'round'; round: number; maxRounds: number }
+    /** ask_user: the generation waits for generate.answer with this askId (or Stop). */
+    | { type: 'ask'; askId: string; question: string; context?: string };
 
 export interface GenerationResult {
     /** Final bucket (assistant message no longer pending; error set on failure/abort with partial content kept). */
     bucket: Bucket;
     messageId: string;
+    /** Memory changes this reply applied (for the toast). */
+    memory?: AppliedMemory[];
 }
 
 export interface Api {
@@ -117,6 +127,8 @@ export interface Api {
     'generate.regenerate': { params: { chatId: string; sessionId: string; messageId?: string }; result: GenerationResult };
     /** Continue an assistant message (default: the last one) with CONTINUE_PROMPT, appending to it. */
     'generate.continue': { params: { chatId: string; sessionId: string; messageId?: string }; result: GenerationResult };
+    /** Answer a pending ask_user of the caller's own generation; ok false when nothing waits under that id. */
+    'generate.answer': { params: { askId: string; answer: string }; result: { ok: boolean } };
     /** What would be sent for `draft` right now (payload inspector). */
     'generate.preview': {
         params: { chatId: string; sessionId: string; draft: string };
@@ -202,6 +214,20 @@ export interface Api {
         };
         result: { bucket: Bucket; results: { ok: boolean; error?: string; affected?: number }[] };
     };
+
+    /** Every stored memory of the user, newest first. */
+    'memory.list': { params: void; result: Memory[] };
+    /**
+     * Add (no id: bound to chatId/sessionId, their character and names) or edit. An edit keeps its bindings unless the
+     * scope changes, which re-binds it to chatId/sessionId (D32). Key and value must be non-blank.
+     */
+    'memory.save': {
+        params: { id?: string; key: string; value: string; scope: MemoryScope; chatId?: string; sessionId?: string };
+        result: Memory;
+    };
+    'memory.setDisabled': { params: { id: string; disabled: boolean }; result: Memory };
+    'memory.delete': { params: { id: string }; result: { ok: true } };
+    'memory.clear': { params: void; result: { ok: true } };
 }
 
 export type ApiMethod = keyof Api;
@@ -217,4 +243,6 @@ export interface ApiEvents {
     'lorebook.changed': { bookId: string | null };
     /** A character or persona changed in Lumiverse (null = unknown which). */
     'character.changed': { characterId: string | null };
+    /** The user's memories changed (any write, from any frontend or a reply). */
+    'memory.changed': { memories: Memory[] };
 }

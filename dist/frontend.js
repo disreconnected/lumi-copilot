@@ -567,6 +567,40 @@ var PATHS = {
   message: /* @__PURE__ */ a2("path", {
     d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
   }, undefined, false, undefined, this),
+  database: /* @__PURE__ */ a2($, {
+    children: [
+      /* @__PURE__ */ a2("ellipse", {
+        cx: "12",
+        cy: "5",
+        rx: "9",
+        ry: "3"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("path", {
+        d: "M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0"
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this),
+  wrench: /* @__PURE__ */ a2("path", {
+    d: "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"
+  }, undefined, false, undefined, this),
+  circleHelp: /* @__PURE__ */ a2($, {
+    children: [
+      /* @__PURE__ */ a2("circle", {
+        cx: "12",
+        cy: "12",
+        r: "10"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("path", {
+        d: "M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this),
+  barChart: /* @__PURE__ */ a2("path", {
+    d: "M12 20V10M18 20V4M6 20v-4"
+  }, undefined, false, undefined, this),
+  list: /* @__PURE__ */ a2("path", {
+    d: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"
+  }, undefined, false, undefined, this),
   link: /* @__PURE__ */ a2("path", {
     d: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
   }, undefined, false, undefined, this)
@@ -1226,6 +1260,249 @@ Generated \`chat-changes\` blocks are automatically executed and purged from the
 Active chat message indices are shown in the \`<roleplay_context>\` block as: \`<msg index="N" role="user|assistant">\`
 Currently visible messages: {{active_chat_ids}}
 </output_formatting>`;
+var DEFAULT_MEMORY_PROMPT = `<memory_logic>
+Purpose: ADMINISTRATIVE META-MEMORY. This is a non-diegetic (OOC) database for ST-Copilot to track the Human operator's technical requirements, cognitive patterns, and workflow constraints. 
+
+CRITICAL ARCHITECTURAL BOUNDARY: 
+- DISCARD all diegetic narrative data (plot, lore, world-building, character actions).
+- EXCLUDE "What" is happening in the story.
+- CAPTURE "How" the Human wants your answers to be processed, formatted, or steered.
+
+Actions: \`add\`, \`update\`, \`delete\`.
+Routing Scopes (Choose based on instruction longevity/reach):
+- \`global\`: Persists EVERYWHERE. Use for core, permanent Human traits (e.g., IRL profession, absolute formatting rules, universal hard limits).
+- \`character\`: Persists ONLY for current {{char}}. Use for technical OOC instructions tailored to this specific bot (e.g., "Human requires verbose prose for this bot", "Human wants to avoid romance with this bot").
+- \`chat\`: Persists ONLY in this specific roleplay thread. Use for current storyline structural goals (e.g., "Human wants to shift genre to horror here", "Focus on pacing in this scene").
+- \`session\`: Persists ONLY in this current Copilot brainstorm. Use for immediate, temporary directives (e.g., "Human is testing a prompt", "Keep next answers very short").
+</memory_logic>
+
+<output_requirement>
+MANDATORY: Append a \`memory-update\` block at the absolute end IF AND ONLY IF new administrative/OOC metadata about the Human is detected. Do NOT comment on this process.
+
+Every entry MUST start with the exact word "Human".
+
+# Active memories:
+{{current_memories}}
+
+# Format: 
+{{memory_format}}
+</output_requirement>`;
+var DEFAULT_TOOLS_PROMPT = `Imperative: NEVER hallucinate missing context. If chat history, specific lore, or data appears absent, DO NOT assume the chat hasn't started or the data doesn't exist. You MUST proactively use your tools to fetch, verify, and retrieve the actual state before answering.
+
+Process: Output \`tool_call\` JSON block -> Receive result -> Finalize response to the Human. You may chain tools sequentially.
+
+<available_tools>
+{{tools_list}}
+</available_tools>
+
+<output_format>
+{{tool_call_format}}.
+</output_format>`;
+var TOOL_DEFINITIONS = [
+  {
+    id: "search_chat",
+    name: "search_chat",
+    label: "Search Chat History",
+    icon: "fa-comments",
+    description: "Search for messages in the main chat. Supports fuzzy matching and regex. Returns message indices for use in chat edits.",
+    settingKey: "toolsEnabled_search_chat",
+    schema: {
+      type: "object",
+      properties: {
+        queries: {
+          type: "array",
+          items: {
+            type: "string"
+          },
+          description: 'One or more text queries or regexes to search for (prefix with / for regex, e.g. ["/hello.*/i", "hi"]). Returns matches if ANY query matches.'
+        },
+        role: {
+          type: "string",
+          enum: [
+            "all",
+            "user",
+            "assistant"
+          ],
+          description: "Which messages to search"
+        },
+        from_index: {
+          type: "number",
+          description: "Start search from this message index (optional)"
+        },
+        to_index: {
+          type: "number",
+          description: "End search at this message index (optional)"
+        },
+        max_results: {
+          type: "number",
+          description: "Maximum number of results to return (default 10)"
+        },
+        include_content: {
+          type: "boolean",
+          description: "Include full message content in results (default true)"
+        }
+      },
+      required: [
+        "queries"
+      ]
+    }
+  },
+  {
+    id: "search_lorebook",
+    name: "search_lorebook_entry",
+    label: "Search Lorebook Entries",
+    icon: "fa-book",
+    description: "Search for entries in active lorebooks by name, keyword, or content. Supports fuzzy matching and regex. Can filter by constant or outlet type.",
+    settingKey: "toolsEnabled_search_lorebook",
+    schema: {
+      type: "object",
+      properties: {
+        queries: {
+          type: "array",
+          items: {
+            type: "string"
+          },
+          description: 'One or more text queries or regexes to search for in entry names, keys, and content (prefix with / for regex, e.g. ["/elf.*/i", "elve"]). Returns matches if ANY query matches.'
+        },
+        book_name: {
+          type: "string",
+          description: "Specific lorebook name to search (optional)"
+        },
+        search_in: {
+          type: "string",
+          enum: [
+            "all",
+            "name",
+            "keys",
+            "content"
+          ],
+          description: "Where to search (default: all)"
+        },
+        only_constant: {
+          type: "boolean",
+          description: "If true, return only constant (always-active) entries"
+        },
+        only_outlet: {
+          type: "boolean",
+          description: "If true, return only outlet entries (injected via {{outlet::name}} macro)"
+        }
+      },
+      required: [
+        "queries"
+      ]
+    }
+  },
+  {
+    id: "get_lorebooks",
+    name: "get_lorebooks",
+    label: "Get Lorebooks",
+    icon: "fa-book-open",
+    description: "Get all active lorebook names. Optionally list entry names and types for each book.",
+    settingKey: "toolsEnabled_get_lorebooks",
+    schema: {
+      type: "object",
+      properties: {
+        include_entries: {
+          type: "boolean",
+          description: "If true, include entry names/types for each lorebook"
+        },
+        book_name: {
+          type: "string",
+          description: "When include_entries is true, limit to this specific lorebook (optional)"
+        }
+      }
+    }
+  },
+  {
+    id: "ask_user",
+    name: "ask_user",
+    label: "Ask User",
+    icon: "fa-circle-question",
+    description: "Pause generation and ask the user a question before continuing. Requires streaming to be enabled.",
+    settingKey: "toolsEnabled_ask_user",
+    schema: {
+      type: "object",
+      properties: {
+        question: {
+          type: "string",
+          description: "The question to ask the user"
+        },
+        context: {
+          type: "string",
+          description: "Why you need this information (shown to user)"
+        }
+      },
+      required: [
+        "question"
+      ]
+    }
+  },
+  {
+    id: "get_char_info",
+    name: "get_char_info",
+    label: "Get Character Info",
+    icon: "fa-user-pen",
+    description: "Retrieve detailed information about the current character card fields.",
+    settingKey: "toolsEnabled_get_char_info",
+    schema: {
+      type: "object",
+      properties: {
+        fields: {
+          type: "array",
+          items: {
+            type: "string"
+          },
+          description: "Which fields to retrieve: description, personality, scenario, first_mes, mes_example, tags, authors_note, alternate_greetings"
+        }
+      },
+      required: [
+        "fields"
+      ]
+    }
+  },
+  {
+    id: "get_chat_stats",
+    name: "get_chat_stats",
+    label: "Get Chat Statistics",
+    icon: "fa-chart-bar",
+    description: "Get statistics about the current chat: message count, approximate tokens, character/user distribution.",
+    settingKey: "toolsEnabled_get_chat_stats",
+    schema: {
+      type: "object",
+      properties: {}
+    }
+  },
+  {
+    id: "get_recent_messages",
+    name: "get_recent_messages",
+    label: "Get Recent Messages",
+    icon: "fa-list",
+    description: "Retrieve recent messages with their indices. Useful when you need precise message numbers for edits.",
+    settingKey: "toolsEnabled_get_recent_messages",
+    schema: {
+      type: "object",
+      properties: {
+        count: {
+          type: "number",
+          description: "Number of recent messages to retrieve (default 10, max 50)"
+        },
+        from_end: {
+          type: "boolean",
+          description: "If true, count from end of chat (default true)"
+        },
+        role: {
+          type: "string",
+          enum: [
+            "all",
+            "user",
+            "assistant"
+          ],
+          description: "Filter by role (default all)"
+        }
+      }
+    }
+  }
+];
 var DEFAULT_QUICK_PROMPTS = [
   {
     id: "qp_d1",
@@ -1550,7 +1827,443 @@ function createCharacterActions(env) {
   return { resolveCharacterProposal, resolveCreationProposal, resolveChatProposal };
 }
 
+// src/shared/anchor.ts
+var TOKEN_RE = /[a-zA-Z0-9À-ÿ]+/g;
+var TRAILING_PUNCT_RE = /^[^a-zA-Z0-9À-ÿ]+/;
+var LEADING_PUNCT_RE = /[^a-zA-Z0-9À-ÿ]+$/;
+function levenshtein(a, b) {
+  if (a === b)
+    return 0;
+  const l1 = a.length;
+  const l2 = b.length;
+  if (l1 === 0)
+    return l2;
+  if (l2 === 0)
+    return l1;
+  let prev = new Int32Array(l2 + 1);
+  let curr = new Int32Array(l2 + 1);
+  for (let j = 0;j <= l2; j++)
+    prev[j] = j;
+  for (let i = 1;i <= l1; i++) {
+    curr[0] = i;
+    for (let j = 1;j <= l2; j++) {
+      const cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+    }
+    const temp = prev;
+    prev = curr;
+    curr = temp;
+  }
+  return prev[l2];
+}
+function sim(t1, t2) {
+  if (t1 === t2)
+    return 1;
+  if (t1.length >= 3 && t2.length >= 3 && (t1.startsWith(t2) || t2.startsWith(t1)))
+    return 0.85;
+  return 1 - levenshtein(t1, t2) / Math.max(t1.length, t2.length);
+}
+function tokensWithOffsets(text) {
+  const tokens = [];
+  TOKEN_RE.lastIndex = 0;
+  let match;
+  while ((match = TOKEN_RE.exec(text)) !== null) {
+    tokens.push({ text: match[0].toLowerCase(), start: match.index, end: TOKEN_RE.lastIndex });
+  }
+  return tokens;
+}
+function queryTokens(text) {
+  TOKEN_RE.lastIndex = 0;
+  return text.toLowerCase().match(TOKEN_RE) ?? [];
+}
+function findFuzzyRange(srcText, queryText, minScore = 0.72) {
+  const srcTokens = tokensWithOffsets(srcText);
+  const q = queryTokens(queryText);
+  if (q.length === 0) {
+    const i = srcText.indexOf(queryText.trim());
+    return i !== -1 ? { start: i, end: i + queryText.trim().length, score: 1 } : null;
+  }
+  if (srcTokens.length === 0)
+    return null;
+  let best = 0;
+  let bestStartIdx = -1;
+  let bestEndIdx = -1;
+  const minWinSize = Math.max(1, q.length - 1);
+  const maxWinSize = q.length + 1;
+  for (let winSize = minWinSize;winSize <= maxWinSize; winSize++) {
+    for (let i = 0;i <= srcTokens.length - winSize; i++) {
+      let total = 0;
+      const compareCount = Math.max(q.length, winSize);
+      for (let j = 0;j < compareCount; j++) {
+        if (j >= q.length || j >= winSize)
+          continue;
+        total += sim(q[j], srcTokens[i + j].text);
+      }
+      const score = total / compareCount;
+      if (score > best) {
+        best = score;
+        bestStartIdx = i;
+        bestEndIdx = i + winSize - 1;
+      }
+    }
+  }
+  if (best < minScore)
+    return null;
+  let startPos = srcTokens[bestStartIdx].start;
+  let endPos = srcTokens[bestEndIdx].end;
+  const qLower = queryText.toLowerCase();
+  const lastTok = q[q.length - 1];
+  const lastTokIdx = qLower.lastIndexOf(lastTok);
+  if (lastTokIdx !== -1) {
+    const trail = queryText.slice(lastTokIdx + lastTok.length).match(TRAILING_PUNCT_RE);
+    if (trail && srcText.slice(endPos, endPos + trail[0].length) === trail[0])
+      endPos += trail[0].length;
+  }
+  const firstTok = q[0];
+  const firstTokIdx = qLower.indexOf(firstTok);
+  if (firstTokIdx > 0) {
+    const lead = queryText.slice(0, firstTokIdx).match(LEADING_PUNCT_RE);
+    if (lead && startPos >= lead[0].length && srcText.slice(startPos - lead[0].length, startPos) === lead[0]) {
+      startPos -= lead[0].length;
+    }
+  }
+  return { start: startPos, end: endPos, score: best };
+}
+function applySearchReplaceToField(fieldContent, searchText, replaceText) {
+  if (!fieldContent)
+    return { result: replaceText || "", matched: true };
+  const src = fieldContent;
+  const srch = searchText || "";
+  const repl = replaceText || "";
+  if (srch.trim()) {
+    const exactIdx = src.indexOf(srch.trim());
+    if (exactIdx !== -1) {
+      return {
+        result: src.slice(0, exactIdx) + repl + src.slice(exactIdx + srch.trim().length),
+        matched: true
+      };
+    }
+  }
+  let sepIdx = srch.indexOf(" || ");
+  let sepLen = 4;
+  if (sepIdx === -1) {
+    sepIdx = srch.indexOf("||");
+    sepLen = 2;
+  }
+  if (sepIdx === -1) {
+    sepIdx = srch.indexOf("...");
+    sepLen = 3;
+  }
+  if (sepIdx !== -1 && sepIdx > 0 && srch.length - sepIdx - sepLen > 0) {
+    const startPart = srch.slice(0, sepIdx).trim();
+    const endPart = srch.slice(sepIdx + sepLen).trim();
+    if (startPart && endPart) {
+      const startMatch = findFuzzyRange(src, startPart);
+      if (startMatch) {
+        const remainingSrc = src.slice(startMatch.end);
+        const endMatch = findFuzzyRange(remainingSrc, endPart);
+        if (endMatch) {
+          return {
+            result: src.slice(0, startMatch.start) + repl + src.slice(startMatch.end + endMatch.end),
+            matched: true
+          };
+        }
+      }
+    }
+  }
+  if (srch.trim()) {
+    const match = findFuzzyRange(src, srch);
+    if (match)
+      return { result: src.slice(0, match.start) + repl + src.slice(match.end), matched: true };
+  }
+  return { result: src, matched: false };
+}
+
+// src/shared/lb-changes.ts
+var LB_ACTIONS = ["add", "edit", "patch", "prepend", "append", "delete"];
+function repairJSON(raw) {
+  let s = raw;
+  s = s.replace(/,\s*([\}\]])/g, "$1");
+  const opens = (s.match(/[\[{]/g) ?? []).length;
+  const closes = (s.match(/[\]\}]/g) ?? []).length;
+  if (opens > closes) {
+    const stack = [];
+    for (const ch of s) {
+      if (ch === "{")
+        stack.push("}");
+      else if (ch === "[")
+        stack.push("]");
+      else if (ch === "}" || ch === "]")
+        stack.pop();
+    }
+    s += stack.reverse().join("");
+  }
+  return s;
+}
+function parseDiffPatch(str) {
+  const m = str.match(/<<<<<<< (?:SEARCH|ANCHOR)\r?\n([\s\S]*?)\r?\n=+\r?\n([\s\S]*?)\r?\n>>>>>>> REPLACE/);
+  return m ? { search: m[1], replace: m[2] } : null;
+}
+function sanitizeLBChanges(raw) {
+  if (!Array.isArray(raw))
+    return null;
+  const valid = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object")
+      continue;
+    const c = item;
+    if (!LB_ACTIONS.includes(c.action))
+      continue;
+    if (!c.worldName && !c.name && c.uid == null)
+      continue;
+    const change = { ...c };
+    change.action = c.action;
+    if (change.uid != null)
+      change.uid = String(change.uid);
+    if (c.triggers === "original" || c.triggers === "keep" || c.triggers === undefined || c.triggers === null) {
+      change.triggers = null;
+    } else if (!Array.isArray(c.triggers)) {
+      change.triggers = String(c.triggers).split(",").map((s) => s.trim()).filter(Boolean);
+    }
+    if (c.constant !== undefined)
+      change.constant = !!c.constant;
+    if (change.action === "patch" && Array.isArray(c.patches)) {
+      change.patches = c.patches.map((p) => {
+        if (typeof p === "string")
+          return parseDiffPatch(p);
+        if (p && typeof p === "object") {
+          const patch = p;
+          const search = patch.search || patch.anchor;
+          if (search !== undefined) {
+            return { search: String(search ?? ""), replace: String(patch.replace ?? "") };
+          }
+        }
+        return null;
+      }).filter((p) => p !== null);
+    }
+    valid.push(change);
+  }
+  return valid.length ? valid : null;
+}
+function parseLBChangesFromText(text) {
+  let raw = null;
+  const strict = text.match(/```lorebook-changes\s*([\s\S]*?)```/);
+  if (strict) {
+    raw = strict[1].trim();
+  } else {
+    const open = text.match(/```lorebook-changes\s*([\s\S]*?)(?=```|$)/);
+    if (open)
+      raw = open[1].trim();
+  }
+  if (!raw)
+    return null;
+  try {
+    const data = JSON.parse(raw);
+    if (Array.isArray(data.changes))
+      return sanitizeLBChanges(data.changes);
+  } catch {}
+  try {
+    const data = JSON.parse(repairJSON(raw));
+    if (Array.isArray(data.changes))
+      return sanitizeLBChanges(data.changes);
+  } catch {}
+  return null;
+}
+function stripLBChangesBlock(text) {
+  return text.replace(/```lorebook-changes[\s\S]*?```/g, "").replace(/```lorebook-changes[\s\S]*/g, "").trim();
+}
+function previewChangeContent(change, originalContent) {
+  let newContent = change.content || "";
+  if (change.action === "patch") {
+    let current = originalContent;
+    for (const patch of change.patches || []) {
+      current = applySearchReplaceToField(current, patch.search || "", patch.replace || "").result;
+    }
+    newContent = current;
+  } else if (change.action === "prepend") {
+    newContent = (change.content || "") + originalContent;
+  } else if (change.action === "append") {
+    newContent = originalContent + (change.content || "");
+  } else if (change.action === "delete") {
+    newContent = "";
+  }
+  return newContent;
+}
+
+// src/shared/context.ts
+function estimateTokens(content) {
+  if (!content)
+    return 0;
+  const text = Array.isArray(content) ? content.map((part) => part.type === "text" ? part.text : "").join(`
+`) : content;
+  if (!text)
+    return 0;
+  return Math.ceil(text.length / 3.5);
+}
+
+// src/shared/memory.ts
+function stripMemoryBlock(text) {
+  return text.replace(/```memory-update[\s\S]*?```/gi, "").trim();
+}
+function memoryToastLines(applied) {
+  const icons = { add: "✦", update: "✎", delete: "✕" };
+  return applied.slice(0, 3).map((a) => `${icons[a.action] || "·"} ${a.key}: ${(a.value || "(deleted)").slice(0, 60)}`);
+}
+
+// src/shared/tools.ts
+var FENCE_SOURCE = "```tool_call\\n?([\\s\\S]*?)(?:```|$)";
+function outsideToolFences(text, fn) {
+  const re = new RegExp(FENCE_SOURCE, "gi");
+  let out = "";
+  let last = 0;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    out += fn(text.slice(last, m.index)) + m[0];
+    last = m.index + m[0].length;
+  }
+  return out + fn(text.slice(last));
+}
+function asCall(value) {
+  if (!value || typeof value !== "object")
+    return null;
+  const call = value;
+  if (!call.name)
+    return null;
+  return { name: String(call.name), input: call.input || {} };
+}
+function parseToolCallsFromText(text) {
+  const results = [];
+  const re = new RegExp(FENCE_SOURCE, "gi");
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const rawBlock = m[1].trim();
+    if (!rawBlock)
+      continue;
+    let extracted = [];
+    try {
+      const parsed = JSON.parse(rawBlock);
+      const items = Array.isArray(parsed) ? parsed : [parsed];
+      extracted = items.map(asCall).filter((call) => call !== null);
+    } catch {}
+    if (!extracted.length) {
+      try {
+        const parsed = JSON.parse("[" + rawBlock.replace(/}\s*{/g, "},{") + "]");
+        if (Array.isArray(parsed)) {
+          extracted = parsed.map(asCall).filter((call) => call !== null);
+        }
+      } catch {}
+    }
+    if (!extracted.length) {
+      for (const line of rawBlock.split(`
+`)) {
+        if (!line.trim())
+          continue;
+        try {
+          const call = asCall(JSON.parse(line.trim()));
+          if (call)
+            extracted.push(call);
+        } catch {}
+      }
+    }
+    if (!extracted.length) {
+      const nameMatch = rawBlock.match(/"name"\s*:\s*"([^"]+)"/);
+      extracted.push(nameMatch ? { name: nameMatch[1], input: {} } : { name: "parsing...", input: {} });
+    }
+    results.push(...extracted);
+  }
+  return results;
+}
+function toolFenceSegments(text) {
+  const segments = [];
+  const re = new RegExp(FENCE_SOURCE, "gi");
+  let last = 0;
+  let first = 0;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last)
+      segments.push({ kind: "text", text: text.slice(last, m.index) });
+    const fence = text.slice(m.index, m.index + m[0].length);
+    let calls = parseToolCallsFromText(fence);
+    if (!calls.length)
+      calls = [{ name: "parsing...", input: {} }];
+    segments.push({ kind: "tools", first, calls });
+    first += calls.length;
+    last = m.index + m[0].length;
+  }
+  if (last < text.length)
+    segments.push({ kind: "text", text: text.slice(last) });
+  return segments;
+}
+function toolLabel(name) {
+  return TOOL_DEFINITIONS.find((def) => def.name === name)?.label ?? name;
+}
+
+// src/frontend/lib/tool-cards.ts
+function upsertToolCall(list, call) {
+  const records = list ?? [];
+  const at = records.findIndex((record) => record.id === call.id);
+  if (at < 0)
+    return [...records, call];
+  const next = records.slice();
+  next[at] = call;
+  return next;
+}
+function shownToolCalls(msg) {
+  return msg.swipes?.length ? msg.swipes[msg.swipeIndex ?? 0]?.toolCalls : msg.toolCalls;
+}
+function displayContent(text, streaming) {
+  return outsideToolFences(text, (part) => {
+    const stripped = stripMemoryBlock(part);
+    return streaming ? stripped.replace(/```memory-update[\s\S]*$/i, "").trimEnd() : stripped;
+  }).trim();
+}
+function visibleRecords(content, records, range) {
+  if (!records || !range)
+    return records;
+  const count = (text) => toolFenceSegments(text).reduce((n, s) => n + (s.kind === "tools" ? s.calls.length : 0), 0);
+  const before = count(content.slice(0, range.start));
+  const hidden = count(content.slice(range.start, range.end));
+  return hidden ? [...records.slice(0, before), ...records.slice(before + hidden)] : records;
+}
+function roundLabel(round, maxRounds) {
+  return `Round ${round}/${Math.max(round, maxRounds)}…`;
+}
+var TOOL_STATUS_LABELS = {
+  running: "Running",
+  done: "Done",
+  error: "Error",
+  skipped: "Not run"
+};
+function bodyParts(content, records, streaming, keyPrefix = "") {
+  const parts = [];
+  toolFenceSegments(content).forEach((segment, i) => {
+    if (segment.kind === "text") {
+      const text = segment.text.replace(/^\n+|\n+$/g, "");
+      if (text.trim())
+        parts.push({ kind: "text", key: `${keyPrefix}t${i}`, text });
+      return;
+    }
+    segment.calls.forEach((call, k) => {
+      const index = segment.first + k;
+      const record = records?.[index];
+      const status = record ? record.status === "running" && !streaming ? "skipped" : record.status : streaming ? "running" : "skipped";
+      parts.push({
+        kind: "card",
+        key: record ? record.id : `${keyPrefix}c${index}`,
+        index,
+        name: record?.name ?? call.name,
+        input: record?.input ?? call.input,
+        status,
+        result: record?.result,
+        synthesized: !record
+      });
+    });
+  });
+  return parts;
+}
+
 // src/frontend/controller/generation-actions.ts
+var MEMORY_TOAST_MS = 12000;
 var PENDING_RETRY_MS = 250;
 var PENDING_RETRIES = 6;
 function createGenerationActions(env) {
@@ -1584,7 +2297,8 @@ function createGenerationActions(env) {
       const pending = session?.messages.find((m) => m.id === chunk.messageId);
       const base = kind === "continue" ? pending?.content ?? "" : "";
       const reasoning = kind === "continue" ? pending?.reasoning ?? "" : "";
-      store.set({ bucket: chunk.bucket, stream: { messageId: chunk.messageId, content: base, reasoning } });
+      const stored = kind === "continue" && pending ? shownToolCalls(pending) : undefined;
+      store.set({ bucket: chunk.bucket, stream: { messageId: chunk.messageId, content: base, reasoning, ...stored?.length ? { toolCalls: stored } : {} } });
       return;
     }
     const stream = store.get().stream;
@@ -1594,6 +2308,32 @@ function createGenerationActions(env) {
       store.set({ stream: { ...stream, content: stream.content + chunk.text } }, { throttle: true });
     else if (chunk.type === "reasoning")
       store.set({ stream: { ...stream, reasoning: stream.reasoning + chunk.text } }, { throttle: true });
+    else if (chunk.type === "tool")
+      store.set({ stream: { ...stream, toolCalls: upsertToolCall(stream.toolCalls, chunk.call) } });
+    else if (chunk.type === "round")
+      store.set({ stream: { ...stream, round: { round: chunk.round, maxRounds: chunk.maxRounds } } });
+    else if (chunk.type === "ask")
+      store.set({ stream: { ...stream, ask: { askId: chunk.askId, question: chunk.question, context: chunk.context } } });
+  }
+  function clearAsk(askId) {
+    const stream = store.get().stream;
+    if (stream?.ask && (!askId || stream.ask.askId === askId))
+      store.set({ stream: { ...stream, ask: undefined } });
+  }
+  async function answerAsk(askId, answer) {
+    const text = answer.trim();
+    const ask = store.get().stream?.ask;
+    if (!text || !ask || ask.askId !== askId)
+      return;
+    clearAsk(askId);
+    try {
+      await api.call("generate.answer", { askId, answer: text });
+    } catch (error) {
+      env.toast(errorMessage(error));
+      const stream = store.get().stream;
+      if (stream && !stream.ask)
+        store.set({ stream: { ...stream, ask } });
+    }
   }
   async function run(kind, call) {
     const target = env.target();
@@ -1609,6 +2349,10 @@ function createGenerationActions(env) {
       });
       if (store.get().chatId === target.chatId)
         env.applyBucket(target.chatId, result.bucket);
+      if (result.memory?.length && store.get().settings.memoryNotify) {
+        env.toast([`Memory Updated (${result.memory.length})`, ...memoryToastLines(result.memory)].join(`
+`), "success", MEMORY_TOAST_MS);
+      }
     } catch (error) {
       if (!(isAbortError(error) || error?.aborted))
         env.toast(errorMessage(error));
@@ -1620,7 +2364,10 @@ function createGenerationActions(env) {
         store.set({ busy: null, stream: null });
     }
   }
-  const abortGeneration = () => abortController?.abort();
+  const abortGeneration = () => {
+    clearAsk();
+    abortController?.abort();
+  };
   function send(text) {
     const trimmed = text.trim();
     if (!trimmed)
@@ -1701,7 +2448,7 @@ function createGenerationActions(env) {
       throw new Error("Open a chat to use Copilot.");
     return api.call("generate.preview", { ...target, draft });
   }
-  return { send, regenerate, continueReply, regenerateFrom, stop: abortGeneration, abortGeneration, editMessage, toggleStar, deleteMessage, saveAndRegenerate, stepSwipe, previewPayload };
+  return { send, regenerate, continueReply, regenerateFrom, answerAsk, stop: abortGeneration, abortGeneration, editMessage, toggleStar, deleteMessage, saveAndRegenerate, stepSwipe, previewPayload };
 }
 
 // src/frontend/controller/lorebook-actions.ts
@@ -1720,6 +2467,46 @@ function createLorebookActions(env) {
     }
   }
   return { resolveProposal };
+}
+
+// src/frontend/controller/memory-actions.ts
+function createMemoryActions(env) {
+  const { store, api } = env;
+  function applyMemories(memories) {
+    store.set({ memories });
+  }
+  async function loadMemories() {
+    try {
+      applyMemories(await api.call("memory.list"));
+    } catch {}
+  }
+  const upsert = (memory) => {
+    const list = store.get().memories;
+    applyMemories(list.some((m) => m.id === memory.id) ? list.map((m) => m.id === memory.id ? memory : m) : [memory, ...list]);
+  };
+  async function attempt(action) {
+    try {
+      await action();
+      return true;
+    } catch (error) {
+      env.toast(errorMessage(error));
+      return false;
+    }
+  }
+  const saveMemory = (fields) => attempt(async () => {
+    const target = env.target();
+    upsert(await api.call("memory.save", { ...fields, chatId: target?.chatId, sessionId: target?.sessionId }));
+  });
+  const setMemoryDisabled = (id, disabled) => attempt(async () => upsert(await api.call("memory.setDisabled", { id, disabled })));
+  const deleteMemory = (id) => attempt(async () => {
+    await api.call("memory.delete", { id });
+    applyMemories(store.get().memories.filter((m) => m.id !== id));
+  });
+  const clearMemories = () => attempt(async () => {
+    await api.call("memory.clear");
+    applyMemories([]);
+  });
+  return { applyMemories, loadMemories, saveMemory, setMemoryDisabled, deleteMemory, clearMemories };
 }
 
 // src/frontend/lib/overrides.ts
@@ -2234,7 +3021,8 @@ function createController(ctx, rpc) {
     settingsOpen: false,
     dialog: null,
     connections: [],
-    isMobile
+    isMobile,
+    memories: []
   });
   const api = createApi(rpc);
   const cleanups = [];
@@ -2253,12 +3041,12 @@ function createController(ctx, rpc) {
     api,
     rpc,
     ctx,
-    toast(text, tone = "error") {
+    toast(text, tone = "error", durationMs = 5000) {
       if (toastTimer)
         clearTimeout(toastTimer);
       toastId += 1;
       store.set({ toast: { id: toastId, text, tone } });
-      toastTimer = setTimeout(() => store.set({ toast: null }), 5000);
+      toastTimer = setTimeout(() => store.set({ toast: null }), durationMs);
     },
     async confirm({ title, message, confirmLabel, cancelLabel, danger }) {
       try {
@@ -2304,6 +3092,7 @@ ${message}`);
   const generation = createGenerationActions(env);
   const lorebook = createLorebookActions(env);
   const characters = createCharacterActions(env);
+  const memory = createMemoryActions(env);
   function currentChatFromHost() {
     try {
       return ctx.getActiveChat().chatId ?? null;
@@ -2386,6 +3175,7 @@ ${message}`);
       settingsActions.setLoadedSettings(settings);
       store.set({ phase: "ready" });
       loadConnections();
+      memory.loadMemories();
       await setChat(currentChatFromHost());
     } catch (error) {
       if (!disposed)
@@ -2408,7 +3198,7 @@ ${message}`);
       if (event.chatId !== state.chatId || state.busy)
         return;
       store.set({ bucket: event.bucket });
-    }), rpc.onEvent("settings.changed", (data) => settingsActions.applyRemoteSettings(data.settings)), rpc.onHello(() => {
+    }), rpc.onEvent("memory.changed", (data) => memory.applyMemories(data.memories)), rpc.onEvent("settings.changed", (data) => settingsActions.applyRemoteSettings(data.settings)), rpc.onHello(() => {
       if (store.get().phase !== "loading")
         init();
     }));
@@ -2437,6 +3227,7 @@ ${message}`);
     ...generation,
     ...lorebook,
     ...characters,
+    ...memory,
     start,
     init,
     dispose,
@@ -2786,7 +3577,7 @@ var BASE_CSS = `
 .lcp-toast { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 30; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 10px;
     background: color-mix(in srgb, var(--lcp-danger) 22%, var(--lcp-bg)); border: 1px solid color-mix(in srgb, var(--lcp-danger) 45%, transparent); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
 .lcp-toast.lcp-success { background: color-mix(in srgb, var(--lcp-ok) 22%, var(--lcp-bg)); border-color: color-mix(in srgb, var(--lcp-ok) 45%, transparent); }
-.lcp-toast span { flex: 1; word-break: break-word; }
+.lcp-toast span { flex: 1; word-break: break-word; white-space: pre-line; }
 
 .lcp-overlay { position: absolute; inset: 0; z-index: 25; }
 .lcp-dialog-overlay { display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.5); }
@@ -3138,8 +3929,58 @@ var SETTINGS_CSS = `
 .lcp-hosttab p { margin: 0; }
 `;
 
+// src/frontend/css/tools.ts
+var TOOLS_CSS = `
+.lcp-spinner { flex: none; width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--lcp-border); border-top-color: var(--lcp-accent); animation: lcp-spin 0.8s linear infinite; }
+@keyframes lcp-spin { to { transform: rotate(360deg); } }
+.lcp-round { display: flex; align-items: center; gap: 7px; margin-top: 6px; color: var(--lcp-muted); font-size: 0.9em; }
+
+/* ---- tool cards ---- */
+.lcp-tc { margin: 6px 0; border-radius: 9px; border: 1px solid var(--lcp-border); background: var(--lcp-fill); overflow: hidden; }
+.lcp-tc-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 0; background: transparent; color: var(--lcp-text); font: inherit; text-align: left; cursor: pointer; }
+.lcp-tc-head:hover { background: var(--lcp-fill-2); }
+.lcp-tc-head > .lcp-icon { color: var(--lcp-accent); }
+.lcp-tc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.lcp-tc-status { flex: none; font-size: 0.86em; color: var(--lcp-muted); }
+.lcp-tc-done .lcp-tc-status { color: var(--lcp-ok); }
+.lcp-tc-error .lcp-tc-status { color: var(--lcp-danger); }
+.lcp-tc-skipped { opacity: 0.7; }
+.lcp-tc-chev { flex: none; display: grid; color: var(--lcp-muted); transition: transform 0.12s; }
+.lcp-tc.lcp-open .lcp-tc-chev { transform: rotate(90deg); }
+.lcp-tc-body { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px 10px; border-top: 1px solid var(--lcp-border); }
+.lcp-tc-label { font-size: 0.78em; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--lcp-muted); }
+.lcp-tc-pre { max-height: 240px; overflow: auto; padding: 7px 9px; border-radius: 7px; background: rgba(0, 0, 0, 0.22); border: 1px solid var(--lcp-border); }
+.lcp-tc-pre.lcp-tc-errpre { color: var(--lcp-danger); border-color: color-mix(in srgb, var(--lcp-danger) 40%, var(--lcp-border)); }
+
+/* ---- ask_user ---- */
+.lcp-ask { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--lcp-accent) 45%, var(--lcp-border)); background: var(--lcp-accent-soft); }
+.lcp-ask-context { font-style: italic; color: var(--lcp-muted); overflow-wrap: anywhere; }
+.lcp-ask-question { font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
+.lcp-ask-input { min-height: 0; resize: vertical; }
+.lcp-ask-submit { align-self: flex-end; }
+
+/* ---- Memory Manager ---- */
+.lcp-mem { display: flex; flex-direction: column; gap: 10px; min-height: 0; max-height: 680px; }
+.lcp-mem-bar { display: flex; align-items: center; gap: 6px; }
+.lcp-mem-form { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--lcp-accent) 40%, var(--lcp-border)); background: var(--lcp-fill); }
+.lcp-mem-form .lcp-note { margin: 0; }
+.lcp-mem-tree { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; }
+.lcp-mem-empty { margin: 16px 0; text-align: center; }
+.lcp-mem-group { border-radius: 9px; border: 1px solid var(--lcp-border); background: var(--lcp-fill); }
+.lcp-mem-group > summary { padding: 6px 10px; cursor: pointer; font-weight: 600; user-select: none; overflow-wrap: anywhere; }
+.lcp-mem-group-body { display: flex; flex-direction: column; gap: 6px; padding: 0 8px 8px; }
+.lcp-mem-item { display: flex; align-items: flex-start; gap: 8px; padding: 7px 9px; border-radius: 8px; background: var(--lcp-fill-2); }
+.lcp-mem-item.lcp-disabled { opacity: 0.5; }
+.lcp-mem-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lcp-mem-key { font-weight: 600; overflow-wrap: anywhere; }
+.lcp-mem-val { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lcp-mem-long { cursor: pointer; }
+.lcp-mem-meta { font-size: 0.82em; color: var(--lcp-muted); }
+.lcp-mem-actions { flex: none; display: flex; align-items: center; gap: 4px; }
+`;
+
 // src/frontend/styles.ts
-var STYLES = BASE_CSS + CHAT_CSS + LOREBOOK_CSS + CHARACTERS_CSS + SETTINGS_CSS;
+var STYLES = BASE_CSS + CHAT_CSS + LOREBOOK_CSS + CHARACTERS_CSS + SETTINGS_CSS + TOOLS_CSS;
 
 // src/frontend/components/composer.tsx
 var MAX_HEIGHT = 180;
@@ -3603,280 +4444,6 @@ function memo(Inner) {
     }
   }
   return Memo;
-}
-
-// src/shared/anchor.ts
-var TOKEN_RE = /[a-zA-Z0-9À-ÿ]+/g;
-var TRAILING_PUNCT_RE = /^[^a-zA-Z0-9À-ÿ]+/;
-var LEADING_PUNCT_RE = /[^a-zA-Z0-9À-ÿ]+$/;
-function levenshtein(a, b) {
-  if (a === b)
-    return 0;
-  const l1 = a.length;
-  const l2 = b.length;
-  if (l1 === 0)
-    return l2;
-  if (l2 === 0)
-    return l1;
-  let prev = new Int32Array(l2 + 1);
-  let curr = new Int32Array(l2 + 1);
-  for (let j = 0;j <= l2; j++)
-    prev[j] = j;
-  for (let i = 1;i <= l1; i++) {
-    curr[0] = i;
-    for (let j = 1;j <= l2; j++) {
-      const cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
-      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
-    }
-    const temp = prev;
-    prev = curr;
-    curr = temp;
-  }
-  return prev[l2];
-}
-function sim(t1, t2) {
-  if (t1 === t2)
-    return 1;
-  if (t1.length >= 3 && t2.length >= 3 && (t1.startsWith(t2) || t2.startsWith(t1)))
-    return 0.85;
-  return 1 - levenshtein(t1, t2) / Math.max(t1.length, t2.length);
-}
-function tokensWithOffsets(text) {
-  const tokens = [];
-  TOKEN_RE.lastIndex = 0;
-  let match;
-  while ((match = TOKEN_RE.exec(text)) !== null) {
-    tokens.push({ text: match[0].toLowerCase(), start: match.index, end: TOKEN_RE.lastIndex });
-  }
-  return tokens;
-}
-function queryTokens(text) {
-  TOKEN_RE.lastIndex = 0;
-  return text.toLowerCase().match(TOKEN_RE) ?? [];
-}
-function findFuzzyRange(srcText, queryText, minScore = 0.72) {
-  const srcTokens = tokensWithOffsets(srcText);
-  const q = queryTokens(queryText);
-  if (q.length === 0) {
-    const i = srcText.indexOf(queryText.trim());
-    return i !== -1 ? { start: i, end: i + queryText.trim().length, score: 1 } : null;
-  }
-  if (srcTokens.length === 0)
-    return null;
-  let best = 0;
-  let bestStartIdx = -1;
-  let bestEndIdx = -1;
-  const minWinSize = Math.max(1, q.length - 1);
-  const maxWinSize = q.length + 1;
-  for (let winSize = minWinSize;winSize <= maxWinSize; winSize++) {
-    for (let i = 0;i <= srcTokens.length - winSize; i++) {
-      let total = 0;
-      const compareCount = Math.max(q.length, winSize);
-      for (let j = 0;j < compareCount; j++) {
-        if (j >= q.length || j >= winSize)
-          continue;
-        total += sim(q[j], srcTokens[i + j].text);
-      }
-      const score = total / compareCount;
-      if (score > best) {
-        best = score;
-        bestStartIdx = i;
-        bestEndIdx = i + winSize - 1;
-      }
-    }
-  }
-  if (best < minScore)
-    return null;
-  let startPos = srcTokens[bestStartIdx].start;
-  let endPos = srcTokens[bestEndIdx].end;
-  const qLower = queryText.toLowerCase();
-  const lastTok = q[q.length - 1];
-  const lastTokIdx = qLower.lastIndexOf(lastTok);
-  if (lastTokIdx !== -1) {
-    const trail = queryText.slice(lastTokIdx + lastTok.length).match(TRAILING_PUNCT_RE);
-    if (trail && srcText.slice(endPos, endPos + trail[0].length) === trail[0])
-      endPos += trail[0].length;
-  }
-  const firstTok = q[0];
-  const firstTokIdx = qLower.indexOf(firstTok);
-  if (firstTokIdx > 0) {
-    const lead = queryText.slice(0, firstTokIdx).match(LEADING_PUNCT_RE);
-    if (lead && startPos >= lead[0].length && srcText.slice(startPos - lead[0].length, startPos) === lead[0]) {
-      startPos -= lead[0].length;
-    }
-  }
-  return { start: startPos, end: endPos, score: best };
-}
-function applySearchReplaceToField(fieldContent, searchText, replaceText) {
-  if (!fieldContent)
-    return { result: replaceText || "", matched: true };
-  const src = fieldContent;
-  const srch = searchText || "";
-  const repl = replaceText || "";
-  if (srch.trim()) {
-    const exactIdx = src.indexOf(srch.trim());
-    if (exactIdx !== -1) {
-      return {
-        result: src.slice(0, exactIdx) + repl + src.slice(exactIdx + srch.trim().length),
-        matched: true
-      };
-    }
-  }
-  let sepIdx = srch.indexOf(" || ");
-  let sepLen = 4;
-  if (sepIdx === -1) {
-    sepIdx = srch.indexOf("||");
-    sepLen = 2;
-  }
-  if (sepIdx === -1) {
-    sepIdx = srch.indexOf("...");
-    sepLen = 3;
-  }
-  if (sepIdx !== -1 && sepIdx > 0 && srch.length - sepIdx - sepLen > 0) {
-    const startPart = srch.slice(0, sepIdx).trim();
-    const endPart = srch.slice(sepIdx + sepLen).trim();
-    if (startPart && endPart) {
-      const startMatch = findFuzzyRange(src, startPart);
-      if (startMatch) {
-        const remainingSrc = src.slice(startMatch.end);
-        const endMatch = findFuzzyRange(remainingSrc, endPart);
-        if (endMatch) {
-          return {
-            result: src.slice(0, startMatch.start) + repl + src.slice(startMatch.end + endMatch.end),
-            matched: true
-          };
-        }
-      }
-    }
-  }
-  if (srch.trim()) {
-    const match = findFuzzyRange(src, srch);
-    if (match)
-      return { result: src.slice(0, match.start) + repl + src.slice(match.end), matched: true };
-  }
-  return { result: src, matched: false };
-}
-
-// src/shared/lb-changes.ts
-var LB_ACTIONS = ["add", "edit", "patch", "prepend", "append", "delete"];
-function repairJSON(raw) {
-  let s = raw;
-  s = s.replace(/,\s*([\}\]])/g, "$1");
-  const opens = (s.match(/[\[{]/g) ?? []).length;
-  const closes = (s.match(/[\]\}]/g) ?? []).length;
-  if (opens > closes) {
-    const stack = [];
-    for (const ch of s) {
-      if (ch === "{")
-        stack.push("}");
-      else if (ch === "[")
-        stack.push("]");
-      else if (ch === "}" || ch === "]")
-        stack.pop();
-    }
-    s += stack.reverse().join("");
-  }
-  return s;
-}
-function parseDiffPatch(str) {
-  const m = str.match(/<<<<<<< (?:SEARCH|ANCHOR)\r?\n([\s\S]*?)\r?\n=+\r?\n([\s\S]*?)\r?\n>>>>>>> REPLACE/);
-  return m ? { search: m[1], replace: m[2] } : null;
-}
-function sanitizeLBChanges(raw) {
-  if (!Array.isArray(raw))
-    return null;
-  const valid = [];
-  for (const item of raw) {
-    if (!item || typeof item !== "object")
-      continue;
-    const c = item;
-    if (!LB_ACTIONS.includes(c.action))
-      continue;
-    if (!c.worldName && !c.name && c.uid == null)
-      continue;
-    const change = { ...c };
-    change.action = c.action;
-    if (change.uid != null)
-      change.uid = String(change.uid);
-    if (c.triggers === "original" || c.triggers === "keep" || c.triggers === undefined || c.triggers === null) {
-      change.triggers = null;
-    } else if (!Array.isArray(c.triggers)) {
-      change.triggers = String(c.triggers).split(",").map((s) => s.trim()).filter(Boolean);
-    }
-    if (c.constant !== undefined)
-      change.constant = !!c.constant;
-    if (change.action === "patch" && Array.isArray(c.patches)) {
-      change.patches = c.patches.map((p) => {
-        if (typeof p === "string")
-          return parseDiffPatch(p);
-        if (p && typeof p === "object") {
-          const patch = p;
-          const search = patch.search || patch.anchor;
-          if (search !== undefined) {
-            return { search: String(search ?? ""), replace: String(patch.replace ?? "") };
-          }
-        }
-        return null;
-      }).filter((p) => p !== null);
-    }
-    valid.push(change);
-  }
-  return valid.length ? valid : null;
-}
-function parseLBChangesFromText(text) {
-  let raw = null;
-  const strict = text.match(/```lorebook-changes\s*([\s\S]*?)```/);
-  if (strict) {
-    raw = strict[1].trim();
-  } else {
-    const open = text.match(/```lorebook-changes\s*([\s\S]*?)(?=```|$)/);
-    if (open)
-      raw = open[1].trim();
-  }
-  if (!raw)
-    return null;
-  try {
-    const data = JSON.parse(raw);
-    if (Array.isArray(data.changes))
-      return sanitizeLBChanges(data.changes);
-  } catch {}
-  try {
-    const data = JSON.parse(repairJSON(raw));
-    if (Array.isArray(data.changes))
-      return sanitizeLBChanges(data.changes);
-  } catch {}
-  return null;
-}
-function stripLBChangesBlock(text) {
-  return text.replace(/```lorebook-changes[\s\S]*?```/g, "").replace(/```lorebook-changes[\s\S]*/g, "").trim();
-}
-function previewChangeContent(change, originalContent) {
-  let newContent = change.content || "";
-  if (change.action === "patch") {
-    let current = originalContent;
-    for (const patch of change.patches || []) {
-      current = applySearchReplaceToField(current, patch.search || "", patch.replace || "").result;
-    }
-    newContent = current;
-  } else if (change.action === "prepend") {
-    newContent = (change.content || "") + originalContent;
-  } else if (change.action === "append") {
-    newContent = originalContent + (change.content || "");
-  } else if (change.action === "delete") {
-    newContent = "";
-  }
-  return newContent;
-}
-
-// src/shared/context.ts
-function estimateTokens(content) {
-  if (!content)
-    return 0;
-  const text = Array.isArray(content) ? content.map((part) => part.type === "text" ? part.text : "").join(`
-`) : content;
-  if (!text)
-    return 0;
-  return Math.ceil(text.length / 3.5);
 }
 
 // src/shared/char-changes.ts
@@ -8607,6 +9174,16 @@ function splitReasoning(content, reasoning) {
     return { content: text.slice(0, open.index).trim(), reasoning: open[2].trim() };
   return { content: text, reasoning: "" };
 }
+function inlineReasoningRange(content, reasoning) {
+  const text = content ?? "";
+  if (reasoning && reasoning.trim())
+    return null;
+  const closed = CLOSED.exec(text);
+  if (closed)
+    return { start: closed.index, end: closed.index + closed[0].length };
+  const open = OPEN_ONLY.exec(text);
+  return open ? { start: open.index, end: text.length } : null;
+}
 
 // src/frontend/lib/proposals.ts
 function planResolve(items, mode) {
@@ -10629,6 +11206,53 @@ function EditPanel2({ change, onEdit }) {
   }, undefined, true, undefined, this);
 }
 
+// src/frontend/components/ask-box.tsx
+function AskBox({ ask, onSubmit }) {
+  const [text, setText] = d2("");
+  const input = T2(null);
+  A2(() => {
+    input.current?.focus();
+  }, []);
+  const submit = () => {
+    const answer = text.trim();
+    if (answer)
+      onSubmit(ask.askId, answer);
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-ask",
+    children: [
+      ask.context && /* @__PURE__ */ a2("div", {
+        class: "lcp-ask-context",
+        children: ask.context
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-ask-question",
+        children: ask.question
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("textarea", {
+        ref: input,
+        class: "lcp-input lcp-textarea lcp-ask-input",
+        rows: 2,
+        placeholder: "Your answer…",
+        value: text,
+        onInput: (e) => setText(e.target.value),
+        onKeyDown: (e) => {
+          if (e.key !== "Enter" || e.shiftKey || e.isComposing)
+            return;
+          e.preventDefault();
+          submit();
+        }
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: "lcp-btn lcp-primary lcp-ask-submit",
+        onClick: submit,
+        children: "Submit Answer"
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
 // src/frontend/components/history-lines.tsx
 var GLYPHS = { accepted: "✓", rejected: "✕", other: "·" };
 var WORDS = { accepted: "Applied", rejected: "Rejected", other: "Dismissed" };
@@ -11157,6 +11781,84 @@ function EditPanel3({ change, onEdit }) {
   }, undefined, true, undefined, this);
 }
 
+// src/frontend/components/tool-card.tsx
+var TOOL_ICONS = {
+  search_chat: "message",
+  search_lorebook: "search",
+  get_lorebooks: "book",
+  ask_user: "circleHelp",
+  get_char_info: "user",
+  get_chat_stats: "barChart",
+  get_recent_messages: "list"
+};
+function ToolCard({ part }) {
+  const [open, setOpen] = d2(false);
+  const definition = TOOL_DEFINITIONS.find((def) => def.name === part.name);
+  const icon = definition && TOOL_ICONS[definition.id] || "wrench";
+  const running = part.status === "running";
+  return /* @__PURE__ */ a2("div", {
+    class: `lcp-tc lcp-tc-${part.status}${open ? " lcp-open" : ""}`,
+    "data-tool": part.name,
+    children: [
+      /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: "lcp-tc-head",
+        "aria-expanded": open,
+        onClick: () => setOpen(!open),
+        children: [
+          running ? /* @__PURE__ */ a2("span", {
+            class: "lcp-spinner",
+            "aria-hidden": "true"
+          }, undefined, false, undefined, this) : /* @__PURE__ */ a2(Icon, {
+            name: icon,
+            size: 14
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-tc-name",
+            children: toolLabel(part.name)
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-tc-status",
+            children: TOOL_STATUS_LABELS[part.status]
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-tc-chev",
+            children: /* @__PURE__ */ a2(Icon, {
+              name: "chevronRight",
+              size: 13
+            }, undefined, false, undefined, this)
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      open && /* @__PURE__ */ a2("div", {
+        class: "lcp-tc-body",
+        children: [
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-tc-label",
+            children: "Input"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("pre", {
+            class: "lcp-pre lcp-tc-pre",
+            children: JSON.stringify(part.input, null, 2)
+          }, undefined, false, undefined, this),
+          part.result !== undefined && /* @__PURE__ */ a2($, {
+            children: [
+              /* @__PURE__ */ a2("div", {
+                class: "lcp-tc-label",
+                children: "Result"
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("pre", {
+                class: `lcp-pre lcp-tc-pre${part.status === "error" ? " lcp-tc-errpre" : ""}`,
+                children: part.result
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
 // src/frontend/components/message.tsx
 var formatTime = (timestamp) => new Date(timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 function Markdown({ text }) {
@@ -11174,17 +11876,20 @@ function MessageView({ msg, live, isLastAssistant, busy }) {
   const area = T2(null);
   const isUser = msg.role === "user";
   const streaming = !!live;
-  const parts = splitReasoning(live ? live.content : msg.content, live ? live.reasoning : msg.reasoning);
+  const rawContent = live ? live.content : msg.content;
+  const rawReasoning = live ? live.reasoning : msg.reasoning;
+  const parts = splitReasoning(rawContent, rawReasoning);
   const swipeTotal = msg.swipes?.length ?? 1;
   const swipeIndex = msg.swipeIndex ?? 0;
   const showSwipes = !isUser && (swipeTotal > 1 || isLastAssistant);
   const settled = !isUser && !streaming && !msg.pending && !msg.error && !editing;
-  const proposal = settled ? parseLBChangesFromText(parts.content) : null;
-  const charChanges = settled ? parseCharChangesFromText(parts.content) : null;
-  const creation = settled ? parseCharCreationFromText(parts.content) : null;
-  const chatChanges = settled ? parseChatChangesFromText(parts.content) : null;
+  const content = isUser ? parts.content : displayContent(parts.content, streaming);
+  const proposal = settled ? parseLBChangesFromText(content) : null;
+  const charChanges = settled ? parseCharChangesFromText(content) : null;
+  const creation = settled ? parseCharCreationFromText(content) : null;
+  const chatChanges = settled ? parseChatChangesFromText(content) : null;
   const hasCards = !!(proposal || charChanges || creation || chatChanges);
-  let shownText = parts.content;
+  let shownText = content;
   if (proposal)
     shownText = stripLBChangesBlock(shownText);
   if (charChanges)
@@ -11194,6 +11899,7 @@ function MessageView({ msg, live, isLastAssistant, busy }) {
   if (chatChanges)
     shownText = stripChatChangesBlock(shownText);
   const cardSwipe = msg.swipes?.length ? swipeIndex : undefined;
+  const body = isUser || editing ? [] : bodyParts(shownText, visibleRecords(rawContent, live ? live.toolCalls : shownToolCalls(msg), inlineReasoningRange(rawContent, rawReasoning)), streaming, `${swipeIndex}:`);
   const historyLines = (msg.swipes?.length ? msg.swipes[swipeIndex]?.historyLines : msg.historyLines) ?? [];
   A2(() => {
     const el = area.current;
@@ -11279,9 +11985,11 @@ function MessageView({ msg, live, isLastAssistant, busy }) {
           }, undefined, true, undefined, this) : isUser ? /* @__PURE__ */ a2("div", {
             class: "lcp-text",
             children: msg.content
-          }, undefined, false, undefined, this) : shownText ? /* @__PURE__ */ a2(Markdown, {
-            text: shownText
-          }, undefined, false, undefined, this) : hasCards ? null : streaming ? /* @__PURE__ */ a2("div", {
+          }, undefined, false, undefined, this) : body.length ? body.map((part) => part.kind === "text" ? /* @__PURE__ */ a2(Markdown, {
+            text: part.text
+          }, part.key, false, undefined, this) : /* @__PURE__ */ a2(ToolCard, {
+            part
+          }, part.key, false, undefined, this)) : hasCards ? null : streaming ? /* @__PURE__ */ a2("div", {
             class: "lcp-typing",
             "aria-label": "Generating",
             children: [
@@ -11313,6 +12021,17 @@ function MessageView({ msg, live, isLastAssistant, busy }) {
             swipeIndex: cardSwipe,
             changes: chatChanges
           }, `${msg.id}:${swipeIndex}:chat`, false, undefined, this),
+          live?.round && /* @__PURE__ */ a2("div", {
+            class: "lcp-round",
+            role: "status",
+            children: [
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-spinner",
+                "aria-hidden": "true"
+              }, undefined, false, undefined, this),
+              roundLabel(live.round.round, live.round.maxRounds)
+            ]
+          }, undefined, true, undefined, this),
           streaming && parts.content && /* @__PURE__ */ a2("span", {
             class: "lcp-cursor",
             "aria-hidden": "true"
@@ -11323,6 +12042,10 @@ function MessageView({ msg, live, isLastAssistant, busy }) {
           }, undefined, false, undefined, this)
         ]
       }, undefined, true, undefined, this),
+      live?.ask && /* @__PURE__ */ a2(AskBox, {
+        ask: live.ask,
+        onSubmit: (askId, answer) => void controller.answerAsk(askId, answer)
+      }, live.ask.askId, false, undefined, this),
       !isUser && !streaming && historyLines.length > 0 && /* @__PURE__ */ a2(HistoryLines, {
         lines: historyLines
       }, undefined, false, undefined, this),
@@ -11453,7 +12176,7 @@ function MessageList() {
   F2(() => {
     if (stuck.current)
       scrollToBottom();
-  }, [messages.length, stream?.content, stream?.reasoning]);
+  }, [messages.length, stream?.content, stream?.reasoning, stream?.toolCalls, stream?.ask?.askId, stream?.round?.round]);
   const savedTop = T2(0);
   A2(() => {
     const el = box.current;
@@ -11602,6 +12325,31 @@ var CHAT_EDIT_PROMPT_FIELD = {
   rows: 8,
   defaultText: DEFAULT_CHAT_EDIT_DIRECTIVE.trim()
 };
+var MEMORY_FIELDS = [
+  { key: "memoryEnabled", kind: "toggle", label: "Persistent memory", hint: "Let Copilot save facts it should remember, and recall them in later replies." },
+  { key: "memoryInject", kind: "toggle", label: "Inject memories into context", hint: "Send the stored memories that apply to this chat with every request." },
+  { key: "memoryNotify", kind: "toggle", label: "Notify on update", hint: "Show what changed after a reply updates the memory." }
+];
+var MEMORY_PROMPT_FIELD = {
+  key: "memoryManagePrompt",
+  kind: "defaultText",
+  label: "Memory prompt",
+  hint: "Empty uses the default. {{memory_format}} and {{current_memories}} are placeholders filled in when the prompt is sent.",
+  rows: 8,
+  defaultText: DEFAULT_MEMORY_PROMPT.trim()
+};
+var TOOLS_FIELDS = [
+  { key: "toolsEnabled", kind: "toggle", label: "Tools", hint: "Let Copilot look things up in the chat, lorebooks and character card, and ask you questions, before it answers." },
+  { key: "toolsMaxRounds", kind: "number", label: "Max rounds", hint: "Most follow-up model calls after tool results (1-10).", min: 1, max: 10 }
+];
+var TOOLS_PROMPT_FIELD = {
+  key: "toolsSystemPrompt",
+  kind: "defaultText",
+  label: "Tools prompt",
+  hint: "Empty uses the default.",
+  rows: 8,
+  defaultText: DEFAULT_TOOLS_PROMPT
+};
 var SYSTEM_PROMPT_FIELD = { key: "systemPrompt", kind: "systemPrompt", label: "System prompt", hint: "Instructions for Copilot itself.", rows: 8 };
 var OVERRIDE_FIELDS = [
   CONTEXT_FIELDS[0],
@@ -11685,6 +12433,39 @@ function FieldControl(props) {
     right: props.right,
     children: control
   }, undefined, false, undefined, this);
+}
+
+// src/frontend/components/settings/memory-section.tsx
+function MemorySection() {
+  const controller = useController();
+  const { settings, connections } = useAppState();
+  return /* @__PURE__ */ a2(Section, {
+    title: "Memory",
+    children: [
+      MEMORY_FIELDS.map((def) => /* @__PURE__ */ a2(FieldControl, {
+        def,
+        value: settings[def.key],
+        onChange: (next) => controller.updateSettings({ [def.key]: next }),
+        connections
+      }, def.key, false, undefined, this)),
+      /* @__PURE__ */ a2(FieldControl, {
+        def: MEMORY_PROMPT_FIELD,
+        value: settings.memoryManagePrompt,
+        onChange: (next) => controller.updateSettings({ memoryManagePrompt: next }),
+        connections
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-btn-row",
+        children: /* @__PURE__ */ a2("button", {
+          type: "button",
+          class: "lcp-btn",
+          disabled: !settings.memoryManagePrompt,
+          onClick: () => controller.updateSettings({ memoryManagePrompt: "" }),
+          children: "Reset to default"
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
 }
 
 // src/frontend/components/settings/profiles-section.tsx
@@ -12091,6 +12872,47 @@ function QuickPromptsSection() {
   }, undefined, true, undefined, this);
 }
 
+// src/frontend/components/settings/tools-section.tsx
+function ToolsSection() {
+  const controller = useController();
+  const { settings, connections } = useAppState();
+  return /* @__PURE__ */ a2(Section, {
+    title: "Tools",
+    children: [
+      TOOLS_FIELDS.map((def) => /* @__PURE__ */ a2(FieldControl, {
+        def,
+        value: settings[def.key],
+        onChange: (next) => controller.updateSettings({ [def.key]: def.kind === "number" ? Math.round(Number(next)) : next }),
+        connections
+      }, def.key, false, undefined, this)),
+      /* @__PURE__ */ a2(FieldControl, {
+        def: TOOLS_PROMPT_FIELD,
+        value: settings.toolsSystemPrompt,
+        onChange: (next) => controller.updateSettings({ toolsSystemPrompt: next }),
+        connections
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-btn-row",
+        children: /* @__PURE__ */ a2("button", {
+          type: "button",
+          class: "lcp-btn",
+          disabled: !settings.toolsSystemPrompt,
+          onClick: () => controller.updateSettings({ toolsSystemPrompt: "" }),
+          children: "Reset to default"
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      TOOL_DEFINITIONS.map((tool) => /* @__PURE__ */ a2(Field, {
+        label: tool.label,
+        hint: tool.description,
+        children: /* @__PURE__ */ a2(Toggle, {
+          checked: settings.toolsEnabledTools[tool.settingKey] !== false,
+          onChange: (on) => controller.updateSettings({ toolsEnabledTools: { ...settings.toolsEnabledTools, [tool.settingKey]: on } })
+        }, undefined, false, undefined, this)
+      }, tool.id, false, undefined, this))
+    ]
+  }, undefined, true, undefined, this);
+}
+
 // src/frontend/components/settings/window-section.tsx
 function HotkeyInput({ value, onChange }) {
   const [recording, setRecording] = d2(false);
@@ -12330,6 +13152,8 @@ function GlobalTab() {
           }, undefined, false, undefined, this)
         ]
       }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2(MemorySection, {}, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(ToolsSection, {}, undefined, false, undefined, this),
       /* @__PURE__ */ a2(PromptSection, {}, undefined, false, undefined, this),
       /* @__PURE__ */ a2(QuickPromptsSection, {}, undefined, false, undefined, this),
       /* @__PURE__ */ a2(WindowSection, {}, undefined, false, undefined, this)
@@ -14108,6 +14932,334 @@ function LorebookManager() {
   }, undefined, true, undefined, this);
 }
 
+// src/frontend/lib/memory-tree.ts
+var VALUE_PREVIEW_CHARS = 120;
+var UNKNOWN = "unknown";
+function newestFirst(all) {
+  return all.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+function node(list, key, make) {
+  let found = list.find((n) => n.key === key);
+  if (!found) {
+    found = make();
+    list.push(found);
+  }
+  return found;
+}
+function buildMemoryTree(all) {
+  const tree = { global: [], characters: [] };
+  for (const m of newestFirst(all)) {
+    if (m.scope === "global" || !m.scope) {
+      tree.global.push(m);
+      continue;
+    }
+    const characterKey = m.characterId || UNKNOWN;
+    const character = node(tree.characters, characterKey, () => ({ key: characterKey, name: m.characterName || characterKey, memories: [], chats: [] }));
+    if (m.scope === "character") {
+      character.memories.push(m);
+      continue;
+    }
+    const chatKey = m.chatId || UNKNOWN;
+    const chat = node(character.chats, chatKey, () => ({ key: chatKey, name: m.chatName || chatKey, memories: [], sessions: [] }));
+    if (m.scope === "chat") {
+      chat.memories.push(m);
+      continue;
+    }
+    const sessionKey = m.sessionId || UNKNOWN;
+    node(chat.sessions, sessionKey, () => ({ key: sessionKey, name: m.sessionName || sessionKey, memories: [] })).memories.push(m);
+  }
+  return tree;
+}
+function previewValue(value, expanded) {
+  return expanded || value.length <= VALUE_PREVIEW_CHARS ? value : `${value.slice(0, VALUE_PREVIEW_CHARS)}…`;
+}
+function memoryTimeLabel(m, format = (t) => new Date(t).toLocaleString()) {
+  return m.updatedAt ? `Updated ${format(m.updatedAt)}` : `Added ${format(m.createdAt || 0)}`;
+}
+
+// src/frontend/components/memory-manager.tsx
+var SCOPE_OPTIONS = [
+  { value: "global", label: "Global (all chats)" },
+  { value: "character", label: "Character (all chats with this character)" },
+  { value: "chat", label: "Chat (only this chat)" },
+  { value: "session", label: "Session (only this Copilot session)" }
+];
+var current3 = null;
+function openMemoryManager(controller) {
+  if (current3)
+    return;
+  current3 = openHostModal(controller, { title: "Memory", width: 680, maxHeight: 760 }, () => /* @__PURE__ */ a2(MemoryManager, {}, undefined, false, undefined, this), () => {
+    current3 = null;
+  });
+}
+function MemoryItem(props) {
+  const controller = useController();
+  const { memory } = props;
+  const [expanded, setExpanded] = d2(false);
+  const long = memory.value.length > VALUE_PREVIEW_CHARS;
+  const remove = async () => {
+    const ok = await controller.env.confirm({ title: "Delete Memory", message: `Delete memory "${memory.key}"?`, confirmLabel: "Delete", danger: true });
+    if (ok)
+      await controller.deleteMemory(memory.id);
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: `lcp-mem-item${memory.disabled ? " lcp-disabled" : ""}`,
+    "data-id": memory.id,
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-mem-body",
+        children: [
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-mem-key",
+            children: memory.key
+          }, undefined, false, undefined, this),
+          long ? /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-mem-val lcp-mem-long",
+            title: expanded ? "Click to collapse" : "Click to expand",
+            onClick: () => setExpanded(!expanded),
+            children: previewValue(memory.value, expanded)
+          }, undefined, false, undefined, this) : /* @__PURE__ */ a2("div", {
+            class: "lcp-mem-val",
+            children: memory.value
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-mem-meta",
+            children: memoryTimeLabel(memory)
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-mem-actions",
+        children: [
+          /* @__PURE__ */ a2("span", {
+            title: memory.disabled ? "Enable memory" : "Disable memory",
+            children: /* @__PURE__ */ a2(Toggle, {
+              checked: !memory.disabled,
+              onChange: (on) => void controller.setMemoryDisabled(memory.id, !on)
+            }, undefined, false, undefined, this)
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(IconButton, {
+            icon: "pencil",
+            size: 14,
+            title: "Edit",
+            class: "lcp-small",
+            onClick: () => props.onEdit(memory)
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(IconButton, {
+            icon: "trash",
+            size: 14,
+            title: "Delete",
+            class: "lcp-small",
+            danger: true,
+            onClick: () => void remove()
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function Group(props) {
+  return /* @__PURE__ */ a2("details", {
+    class: "lcp-mem-group",
+    open: props.open,
+    children: [
+      /* @__PURE__ */ a2("summary", {
+        children: props.title
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-mem-group-body",
+        children: props.children
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function MemoryManager() {
+  const controller = useController();
+  const { memories } = useAppState();
+  const [form, setForm] = d2(null);
+  const keyInput = T2(null);
+  const tree = w2(() => buildMemoryTree(memories), [memories]);
+  A2(() => {
+    controller.loadMemories();
+  }, [controller]);
+  A2(() => {
+    if (form)
+      keyInput.current?.focus();
+  }, [form?.id, form === null]);
+  const edit = (memory) => setForm({ id: memory.id, key: memory.key, value: memory.value, scope: memory.scope });
+  const canSave = !!form && form.key.trim() !== "" && form.value.trim() !== "";
+  const submit = async () => {
+    if (!form || !canSave)
+      return;
+    if (await controller.saveMemory({ id: form.id, key: form.key.trim(), value: form.value.trim(), scope: form.scope }))
+      setForm(null);
+  };
+  const clearAll = async () => {
+    if (!memories.length)
+      return;
+    const ok = await controller.env.confirm({
+      title: "Clear all memories",
+      message: `Delete all ${memories.length} ${memories.length === 1 ? "memory" : "memories"}? This cannot be undone.`,
+      confirmLabel: "Clear all",
+      danger: true
+    });
+    if (ok)
+      await controller.clearMemories();
+  };
+  const renderItems = (list) => list.map((memory) => /* @__PURE__ */ a2(MemoryItem, {
+    memory,
+    onEdit: edit
+  }, memory.id, false, undefined, this));
+  const renderChat = (chat) => /* @__PURE__ */ a2(Group, {
+    title: chat.name,
+    children: [
+      renderItems(chat.memories),
+      chat.sessions.length > 0 && /* @__PURE__ */ a2(Group, {
+        title: "Sessions",
+        children: chat.sessions.map((session) => /* @__PURE__ */ a2(Group, {
+          title: session.name,
+          children: renderItems(session.memories)
+        }, session.key, false, undefined, this))
+      }, undefined, false, undefined, this)
+    ]
+  }, chat.key, true, undefined, this);
+  const renderCharacter = (character) => /* @__PURE__ */ a2(Group, {
+    title: character.name,
+    open: true,
+    children: [
+      renderItems(character.memories),
+      character.chats.length > 0 && /* @__PURE__ */ a2(Group, {
+        title: "Chats",
+        children: character.chats.map(renderChat)
+      }, undefined, false, undefined, this)
+    ]
+  }, character.key, true, undefined, this);
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-mem",
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-mem-bar",
+        children: [
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-muted",
+            children: memories.length ? `${memories.length} stored` : "Nothing stored yet"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-spacer"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-small-btn lcp-primary",
+            disabled: !!form && !form.id,
+            onClick: () => setForm({ key: "", value: "", scope: "character" }),
+            children: "Add"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-small-btn lcp-danger",
+            disabled: !memories.length,
+            onClick: () => void clearAll(),
+            children: "Clear all"
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      form && /* @__PURE__ */ a2("form", {
+        class: "lcp-mem-form",
+        onSubmit: (e) => {
+          e.preventDefault();
+          submit();
+        },
+        onKeyDown: (e) => e.key === "Escape" && (e.stopPropagation(), setForm(null)),
+        children: [
+          /* @__PURE__ */ a2("strong", {
+            children: form.id ? "Edit Memory" : "Add Memory"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Category / Key",
+              /* @__PURE__ */ a2("input", {
+                ref: keyInput,
+                class: "lcp-input",
+                type: "text",
+                placeholder: "e.g. Preferences, About Me, Profession...",
+                value: form.key,
+                onInput: (e) => setForm({ ...form, key: e.target.value })
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Value",
+              /* @__PURE__ */ a2("textarea", {
+                class: "lcp-input lcp-textarea",
+                rows: 3,
+                placeholder: "What to remember...",
+                value: form.value,
+                onInput: (e) => setForm({ ...form, value: e.target.value })
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Scope",
+              /* @__PURE__ */ a2(SelectField, {
+                value: form.scope,
+                options: SCOPE_OPTIONS,
+                onChange: (scope) => setForm({ ...form, scope })
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("p", {
+            class: "lcp-muted lcp-note",
+            children: form.id ? "Changing the scope binds the memory to the chat and session open in Copilot." : "Saved for the chat and session open in Copilot."
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-btn-row",
+            children: [
+              /* @__PURE__ */ a2("button", {
+                type: "submit",
+                class: "lcp-btn lcp-primary",
+                disabled: !canSave,
+                children: form.id ? "Save" : "Add"
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                class: "lcp-btn lcp-ghostbtn",
+                onClick: () => setForm(null),
+                children: "Cancel"
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-mem-tree",
+        children: memories.length === 0 ? /* @__PURE__ */ a2("p", {
+          class: "lcp-muted lcp-mem-empty",
+          children: "No memories yet. Copilot saves facts it should remember when you ask it to, and you can add your own with Add."
+        }, undefined, false, undefined, this) : /* @__PURE__ */ a2($, {
+          children: [
+            tree.global.length > 0 && /* @__PURE__ */ a2(Group, {
+              title: "Global",
+              open: true,
+              children: renderItems(tree.global)
+            }, undefined, false, undefined, this),
+            tree.characters.length > 0 && /* @__PURE__ */ a2(Group, {
+              title: "Characters",
+              open: true,
+              children: tree.characters.map(renderCharacter)
+            }, undefined, false, undefined, this)
+          ]
+        }, undefined, true, undefined, this)
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
 // src/frontend/components/toolbar.tsx
 function Toolbar() {
   const controller = useController();
@@ -14180,6 +15332,13 @@ function Toolbar() {
         title: "Characters",
         disabled: !session,
         onClick: () => openCharacterManager(controller)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(IconButton, {
+        icon: "database",
+        title: "Memory",
+        dot: state.memories.length > 0,
+        disabled: !session,
+        onClick: () => openMemoryManager(controller)
       }, undefined, false, undefined, this),
       /* @__PURE__ */ a2(IconButton, {
         icon: "eye",

@@ -4,7 +4,8 @@ import type { ComponentChildren } from 'preact';
 export type IconName =
     | 'bot' | 'ghost' | 'sliders' | 'x' | 'chevronDown' | 'chevronLeft' | 'chevronRight' | 'plus' | 'pencil' | 'trash'
     | 'download' | 'upload' | 'clock' | 'send' | 'stop' | 'regen' | 'forward' | 'zap' | 'eye' | 'copy' | 'check' | 'star'
-    | 'starFill' | 'arrowUp' | 'arrowDown' | 'rotateCcw' | 'save' | 'link' | 'book' | 'search' | 'user' | 'userPlus' | 'lock' | 'message';
+    | 'starFill' | 'arrowUp' | 'arrowDown' | 'rotateCcw' | 'save' | 'link' | 'book' | 'search' | 'user' | 'userPlus' | 'lock' | 'message'
+    | 'database' | 'wrench' | 'circleHelp' | 'barChart' | 'list';
 
 const PATHS: Record<IconName, ComponentChildren> = {
     bot: (
@@ -87,6 +88,21 @@ const PATHS: Record<IconName, ComponentChildren> = {
         </>
     ),
     message: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
+    database: (
+        <>
+            <ellipse cx="12" cy="5" rx="9" ry="3" />
+            <path d="M3 5v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0" />
+        </>
+    ),
+    wrench: <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />,
+    circleHelp: (
+        <>
+            <circle cx="12" cy="12" r="10" />
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01" />
+        </>
+    ),
+    barChart: <path d="M12 20V10M18 20V4M6 20v-4" />,
+    list: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
     link: <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />,
 };
 

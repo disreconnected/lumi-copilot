@@ -30,7 +30,7 @@ export function MessageList() {
     // Follow new content while the user has not scrolled up.
     useLayoutEffect(() => {
         if (stuck.current) scrollToBottom();
-    }, [messages.length, stream?.content, stream?.reasoning]);
+    }, [messages.length, stream?.content, stream?.reasoning, stream?.toolCalls, stream?.ask?.askId, stream?.round?.round]);
 
     // Lumiverse takes a hidden float widget out of the page, which resets scrollTop; restore it when the list is laid out again.
     const savedTop = useRef(0);

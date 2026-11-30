@@ -18,6 +18,26 @@ function normalizeHistoryLines(raw) {
   const lines = raw.filter((line) => typeof line === "string");
   return lines.length ? lines : undefined;
 }
+var TOOL_STATUSES = ["running", "done", "error", "skipped"];
+function normalizeToolCalls(raw) {
+  if (!Array.isArray(raw))
+    return;
+  const calls = [];
+  raw.forEach((item, i) => {
+    const obj = isObject(item) ? item : {};
+    const status = TOOL_STATUSES.includes(obj.status) ? obj.status : "skipped";
+    const call = {
+      id: typeof obj.id === "string" ? obj.id : `tc_restored_${i}`,
+      name: typeof obj.name === "string" ? obj.name : String(obj.name ?? "unknown"),
+      input: isObject(obj.input) ? structuredClone(obj.input) : {},
+      status
+    };
+    if (typeof obj.result === "string" && status !== "skipped")
+      call.result = obj.result;
+    calls.push(call);
+  });
+  return calls.length ? calls : undefined;
+}
 function normalizeSwipe(raw) {
   if (typeof raw === "string")
     return { content: raw };
@@ -29,6 +49,9 @@ function normalizeSwipe(raw) {
   const historyLines = normalizeHistoryLines(raw.historyLines);
   if (historyLines)
     swipe.historyLines = historyLines;
+  const toolCalls = normalizeToolCalls(raw.toolCalls);
+  if (toolCalls)
+    swipe.toolCalls = toolCalls;
   return swipe;
 }
 function normalizeMessage(raw) {
@@ -51,6 +74,9 @@ function normalizeMessage(raw) {
   const historyLines = normalizeHistoryLines(raw.historyLines);
   if (historyLines)
     message.historyLines = historyLines;
+  const toolCalls = normalizeToolCalls(raw.toolCalls);
+  if (toolCalls)
+    message.toolCalls = toolCalls;
   if (typeof raw.error === "string")
     message.error = raw.error;
   if (typeof raw.starred === "boolean")
@@ -222,6 +248,12 @@ function updateMessage(session, messageId, patch) {
         else
           delete swipe.historyLines;
       }
+      if ("toolCalls" in patch) {
+        if (Array.isArray(patch.toolCalls) && patch.toolCalls.length)
+          swipe.toolCalls = patch.toolCalls.slice();
+        else
+          delete swipe.toolCalls;
+      }
       swipes[index] = swipe;
       next.swipes = swipes;
       next.swipeIndex = index;
@@ -255,16 +287,20 @@ function truncateAfter(session, messageId) {
     return session;
   return { ...session, messages: session.messages.slice(0, index + 1) };
 }
-function addSwipe(session, messageId, content, reasoning) {
+function addSwipe(session, messageId, content, reasoning, toolCalls) {
   return updateMessageAt(session, messageId, (message) => {
     const swipes = message.swipes?.length ? message.swipes.map((s) => ({ ...s })) : [
       {
         content: message.content,
         ...typeof message.reasoning === "string" ? { reasoning: message.reasoning } : {},
-        ...message.historyLines?.length ? { historyLines: message.historyLines.slice() } : {}
+        ...message.historyLines?.length ? { historyLines: message.historyLines.slice() } : {},
+        ...message.toolCalls?.length ? { toolCalls: message.toolCalls.slice() } : {}
       }
     ];
-    swipes.push(reasoning === undefined ? { content } : { content, reasoning });
+    const swipe = reasoning === undefined ? { content } : { content, reasoning };
+    if (toolCalls?.length)
+      swipe.toolCalls = toolCalls.slice();
+    swipes.push(swipe);
     const swipeIndex = swipes.length - 1;
     const next = { ...message, swipes, swipeIndex, content };
     if (reasoning === undefined)
@@ -272,6 +308,10 @@ function addSwipe(session, messageId, content, reasoning) {
     else
       next.reasoning = reasoning;
     delete next.historyLines;
+    if (swipe.toolCalls)
+      next.toolCalls = swipe.toolCalls;
+    else
+      delete next.toolCalls;
     return next;
   });
 }
@@ -290,6 +330,10 @@ function selectSwipe(session, messageId, index) {
       next.historyLines = swipe.historyLines;
     else
       delete next.historyLines;
+    if (swipe.toolCalls?.length)
+      next.toolCalls = swipe.toolCalls;
+    else
+      delete next.toolCalls;
     return next;
   });
 }
@@ -557,6 +601,259 @@ var CHAT_EDIT_FORMAT_BLOCK = `\`\`\`chat-changes
   {"action":"replace","msg_index":5,"patches":[{"anchor":"first || last","replace":"new"}]},
 ]}
 \`\`\``;
+var DEFAULT_MEMORY_PROMPT = `<memory_logic>
+Purpose: ADMINISTRATIVE META-MEMORY. This is a non-diegetic (OOC) database for ST-Copilot to track the Human operator's technical requirements, cognitive patterns, and workflow constraints. 
+
+CRITICAL ARCHITECTURAL BOUNDARY: 
+- DISCARD all diegetic narrative data (plot, lore, world-building, character actions).
+- EXCLUDE "What" is happening in the story.
+- CAPTURE "How" the Human wants your answers to be processed, formatted, or steered.
+
+Actions: \`add\`, \`update\`, \`delete\`.
+Routing Scopes (Choose based on instruction longevity/reach):
+- \`global\`: Persists EVERYWHERE. Use for core, permanent Human traits (e.g., IRL profession, absolute formatting rules, universal hard limits).
+- \`character\`: Persists ONLY for current {{char}}. Use for technical OOC instructions tailored to this specific bot (e.g., "Human requires verbose prose for this bot", "Human wants to avoid romance with this bot").
+- \`chat\`: Persists ONLY in this specific roleplay thread. Use for current storyline structural goals (e.g., "Human wants to shift genre to horror here", "Focus on pacing in this scene").
+- \`session\`: Persists ONLY in this current Copilot brainstorm. Use for immediate, temporary directives (e.g., "Human is testing a prompt", "Keep next answers very short").
+</memory_logic>
+
+<output_requirement>
+MANDATORY: Append a \`memory-update\` block at the absolute end IF AND ONLY IF new administrative/OOC metadata about the Human is detected. Do NOT comment on this process.
+
+Every entry MUST start with the exact word "Human".
+
+# Active memories:
+{{current_memories}}
+
+# Format: 
+{{memory_format}}
+</output_requirement>`;
+var MEMORY_FORMAT_BLOCK = `\`\`\`memory-update
+[
+  {"action":"add","scope":"global|character|chat|session","key":"CategoryName","value":"Fact to remember"},
+  {"action":"edit","scope":"exact_existing_scope","key":"exact_existing_key","value":"Updated fact"},
+  {"action":"delete","scope":"exact_existing_scope","key":"exact_existing_key"}
+]
+\`\`\``;
+var DEFAULT_TOOLS_PROMPT = `Imperative: NEVER hallucinate missing context. If chat history, specific lore, or data appears absent, DO NOT assume the chat hasn't started or the data doesn't exist. You MUST proactively use your tools to fetch, verify, and retrieve the actual state before answering.
+
+Process: Output \`tool_call\` JSON block -> Receive result -> Finalize response to the Human. You may chain tools sequentially.
+
+<available_tools>
+{{tools_list}}
+</available_tools>
+
+<output_format>
+{{tool_call_format}}.
+</output_format>`;
+var TOOL_CALL_FORMAT_BLOCK = `\`\`\`tool_call
+{"name": "tool_name","input": {"parameter_name": "value"}}
+\`\`\``;
+var TOOL_DEFINITIONS = [
+  {
+    id: "search_chat",
+    name: "search_chat",
+    label: "Search Chat History",
+    icon: "fa-comments",
+    description: "Search for messages in the main chat. Supports fuzzy matching and regex. Returns message indices for use in chat edits.",
+    settingKey: "toolsEnabled_search_chat",
+    schema: {
+      type: "object",
+      properties: {
+        queries: {
+          type: "array",
+          items: {
+            type: "string"
+          },
+          description: 'One or more text queries or regexes to search for (prefix with / for regex, e.g. ["/hello.*/i", "hi"]). Returns matches if ANY query matches.'
+        },
+        role: {
+          type: "string",
+          enum: [
+            "all",
+            "user",
+            "assistant"
+          ],
+          description: "Which messages to search"
+        },
+        from_index: {
+          type: "number",
+          description: "Start search from this message index (optional)"
+        },
+        to_index: {
+          type: "number",
+          description: "End search at this message index (optional)"
+        },
+        max_results: {
+          type: "number",
+          description: "Maximum number of results to return (default 10)"
+        },
+        include_content: {
+          type: "boolean",
+          description: "Include full message content in results (default true)"
+        }
+      },
+      required: [
+        "queries"
+      ]
+    }
+  },
+  {
+    id: "search_lorebook",
+    name: "search_lorebook_entry",
+    label: "Search Lorebook Entries",
+    icon: "fa-book",
+    description: "Search for entries in active lorebooks by name, keyword, or content. Supports fuzzy matching and regex. Can filter by constant or outlet type.",
+    settingKey: "toolsEnabled_search_lorebook",
+    schema: {
+      type: "object",
+      properties: {
+        queries: {
+          type: "array",
+          items: {
+            type: "string"
+          },
+          description: 'One or more text queries or regexes to search for in entry names, keys, and content (prefix with / for regex, e.g. ["/elf.*/i", "elve"]). Returns matches if ANY query matches.'
+        },
+        book_name: {
+          type: "string",
+          description: "Specific lorebook name to search (optional)"
+        },
+        search_in: {
+          type: "string",
+          enum: [
+            "all",
+            "name",
+            "keys",
+            "content"
+          ],
+          description: "Where to search (default: all)"
+        },
+        only_constant: {
+          type: "boolean",
+          description: "If true, return only constant (always-active) entries"
+        },
+        only_outlet: {
+          type: "boolean",
+          description: "If true, return only outlet entries (injected via {{outlet::name}} macro)"
+        }
+      },
+      required: [
+        "queries"
+      ]
+    }
+  },
+  {
+    id: "get_lorebooks",
+    name: "get_lorebooks",
+    label: "Get Lorebooks",
+    icon: "fa-book-open",
+    description: "Get all active lorebook names. Optionally list entry names and types for each book.",
+    settingKey: "toolsEnabled_get_lorebooks",
+    schema: {
+      type: "object",
+      properties: {
+        include_entries: {
+          type: "boolean",
+          description: "If true, include entry names/types for each lorebook"
+        },
+        book_name: {
+          type: "string",
+          description: "When include_entries is true, limit to this specific lorebook (optional)"
+        }
+      }
+    }
+  },
+  {
+    id: "ask_user",
+    name: "ask_user",
+    label: "Ask User",
+    icon: "fa-circle-question",
+    description: "Pause generation and ask the user a question before continuing. Requires streaming to be enabled.",
+    settingKey: "toolsEnabled_ask_user",
+    schema: {
+      type: "object",
+      properties: {
+        question: {
+          type: "string",
+          description: "The question to ask the user"
+        },
+        context: {
+          type: "string",
+          description: "Why you need this information (shown to user)"
+        }
+      },
+      required: [
+        "question"
+      ]
+    }
+  },
+  {
+    id: "get_char_info",
+    name: "get_char_info",
+    label: "Get Character Info",
+    icon: "fa-user-pen",
+    description: "Retrieve detailed information about the current character card fields.",
+    settingKey: "toolsEnabled_get_char_info",
+    schema: {
+      type: "object",
+      properties: {
+        fields: {
+          type: "array",
+          items: {
+            type: "string"
+          },
+          description: "Which fields to retrieve: description, personality, scenario, first_mes, mes_example, tags, authors_note, alternate_greetings"
+        }
+      },
+      required: [
+        "fields"
+      ]
+    }
+  },
+  {
+    id: "get_chat_stats",
+    name: "get_chat_stats",
+    label: "Get Chat Statistics",
+    icon: "fa-chart-bar",
+    description: "Get statistics about the current chat: message count, approximate tokens, character/user distribution.",
+    settingKey: "toolsEnabled_get_chat_stats",
+    schema: {
+      type: "object",
+      properties: {}
+    }
+  },
+  {
+    id: "get_recent_messages",
+    name: "get_recent_messages",
+    label: "Get Recent Messages",
+    icon: "fa-list",
+    description: "Retrieve recent messages with their indices. Useful when you need precise message numbers for edits.",
+    settingKey: "toolsEnabled_get_recent_messages",
+    schema: {
+      type: "object",
+      properties: {
+        count: {
+          type: "number",
+          description: "Number of recent messages to retrieve (default 10, max 50)"
+        },
+        from_end: {
+          type: "boolean",
+          description: "If true, count from end of chat (default true)"
+        },
+        role: {
+          type: "string",
+          enum: [
+            "all",
+            "user",
+            "assistant"
+          ],
+          description: "Filter by role (default all)"
+        }
+      }
+    }
+  }
+];
 var DEFAULT_QUICK_PROMPTS = [
   {
     id: "qp_d1",
@@ -970,121 +1267,6 @@ function buildHistoryContext(lines, category, charName) {
 [System Note: \`${category}\` block deleted to save tokens. DO NOT regenerate it. Proceed with user's next request.]`;
 }
 
-// src/shared/chat-changes.ts
-function stripChatChangesBlock(text) {
-  return text.replace(/```chat-changes[\s\S]*?```/g, "").replace(/```chat-changes[\s\S]*/g, "").trim();
-}
-function reconstructChatChangesBlock(changes) {
-  if (!changes.length)
-    return "";
-  return '```chat-changes\n{"changes": ' + JSON.stringify(changes, null, 2) + "}\n```";
-}
-function resolveTargets(change, existing) {
-  const set = new Set(existing);
-  const found = [];
-  const missing = [];
-  if (Array.isArray(change.msg_indices) && change.msg_indices.length) {
-    for (const i of new Set(change.msg_indices))
-      (set.has(i) ? found : missing).push(i);
-    return { found, missing };
-  }
-  if (Array.isArray(change.msg_range)) {
-    const [a, b] = change.msg_range;
-    return { found: existing.filter((i) => i >= a && i <= b), missing: [] };
-  }
-  if (typeof change.msg_index === "number") {
-    (set.has(change.msg_index) ? found : missing).push(change.msg_index);
-    return { found, missing };
-  }
-  return { found, missing };
-}
-function parseRegex(source) {
-  try {
-    const m = source.match(/^\/([\s\S]+)\/([a-z]*)$/i);
-    return m ? new RegExp(m[1], m[2]) : new RegExp(source, "g");
-  } catch {
-    return null;
-  }
-}
-function chatChangeResult(change, content) {
-  const text = content;
-  if (change.action === "overwrite")
-    return { content: change.content || "", matched: true };
-  if (change.action === "prepend")
-    return { content: (change.content || "") + text, matched: true };
-  if (change.action === "append")
-    return { content: text + (change.content || ""), matched: true };
-  if (change.action === "replace") {
-    let current = text;
-    for (const p of change.patches || []) {
-      const r = applySearchReplaceToField(current, p.search || p.anchor || "", p.replace || "");
-      if (!r.matched)
-        return { content: text, matched: false };
-      current = r.result;
-    }
-    return { content: current, matched: true };
-  }
-  if (change.action === "bulk_replace") {
-    let current = text;
-    let matched = false;
-    for (const p of change.replacements || []) {
-      const r = applySearchReplaceToField(current, p.search || p.anchor || "", p.replace || "");
-      if (r.matched) {
-        current = r.result;
-        matched = true;
-      }
-    }
-    return { content: current, matched };
-  }
-  if (change.action === "regex") {
-    const re = parseRegex(change.regex || "");
-    if (!re || !re.test(text))
-      return { content: text, matched: false };
-    return { content: text.replace(re, change.replace || ""), matched: true };
-  }
-  return { content: text, matched: true };
-}
-function shiftAfterInsert(change, at, existing) {
-  const out = { ...change };
-  const up = (i) => i >= at ? i + 1 : i;
-  if (typeof change.msg_index === "number")
-    out.msg_index = up(change.msg_index);
-  if (Array.isArray(change.msg_indices))
-    out.msg_indices = change.msg_indices.map(up);
-  if (Array.isArray(change.msg_range)) {
-    const [a, b] = change.msg_range;
-    if (a < at && at <= b && !(Array.isArray(change.msg_indices) && change.msg_indices.length)) {
-      delete out.msg_range;
-      out.msg_indices = existing.filter((i) => i >= a && i <= b).map(up);
-    } else {
-      out.msg_range = [up(a), up(b)];
-    }
-  }
-  return out;
-}
-function formatChatHistoryLine(change, status, affected) {
-  const icon = status === "Accepted" ? "\u2713" : status === "Rejected" ? "\u2715" : "\xB7";
-  const statusText = status === "Accepted" ? "ACCEPTED" : status === "Rejected" ? "REJECTED" : "DISMISSED";
-  let target = `\`#${change.msg_index ?? change.msg_id ?? "?"}\``;
-  if (Array.isArray(change.msg_range))
-    target = `[${change.msg_range[0]}\u2013${change.msg_range[1]}]`;
-  if (Array.isArray(change.msg_indices) && change.msg_indices.length)
-    target = `[${change.msg_indices.join(", ")}]`;
-  const extras = affected !== undefined ? ` (${affected} affected)` : "";
-  return `${icon} **${statusText}**: \`${change.action}\` on message ${target}${extras}`;
-}
-function buildChatEditInstructions(settings, visibleIndices, chatName) {
-  if (!settings.chatEditAIEnabled)
-    return "";
-  const activeChatIds = visibleIndices.map((i) => `#${i}`).join(", ") || "none";
-  const base = (settings.chatEditPrompt || DEFAULT_CHAT_EDIT_DIRECTIVE.trim()).replace("{{chat_edit_format}}", CHAT_EDIT_FORMAT_BLOCK).replace("{{active_chat_ids}}", activeChatIds);
-  const chatNameNote = `
-Current chat name: "${chatName || "unknown"}"`;
-  return `<chat_messages_editing>
-${base}${chatNameNote}
-</chat_messages_editing>`;
-}
-
 // src/shared/context.ts
 var MODULES_REMINDER = `
 
@@ -1362,6 +1544,268 @@ function estimateTokens(content) {
   if (!text)
     return 0;
   return Math.ceil(text.length / 3.5);
+}
+
+// src/shared/tools.ts
+var FENCE_SOURCE = "```tool_call\\n?([\\s\\S]*?)(?:```|$)";
+function outsideToolFences(text, fn) {
+  const re = new RegExp(FENCE_SOURCE, "gi");
+  let out = "";
+  let last = 0;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    out += fn(text.slice(last, m.index)) + m[0];
+    last = m.index + m[0].length;
+  }
+  return out + fn(text.slice(last));
+}
+function asCall(value) {
+  if (!value || typeof value !== "object")
+    return null;
+  const call = value;
+  if (!call.name)
+    return null;
+  return { name: String(call.name), input: call.input || {} };
+}
+function parseToolCallsFromText(text) {
+  const results = [];
+  const re = new RegExp(FENCE_SOURCE, "gi");
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const rawBlock = m[1].trim();
+    if (!rawBlock)
+      continue;
+    let extracted = [];
+    try {
+      const parsed = JSON.parse(rawBlock);
+      const items = Array.isArray(parsed) ? parsed : [parsed];
+      extracted = items.map(asCall).filter((call) => call !== null);
+    } catch {}
+    if (!extracted.length) {
+      try {
+        const parsed = JSON.parse("[" + rawBlock.replace(/}\s*{/g, "},{") + "]");
+        if (Array.isArray(parsed)) {
+          extracted = parsed.map(asCall).filter((call) => call !== null);
+        }
+      } catch {}
+    }
+    if (!extracted.length) {
+      for (const line of rawBlock.split(`
+`)) {
+        if (!line.trim())
+          continue;
+        try {
+          const call = asCall(JSON.parse(line.trim()));
+          if (call)
+            extracted.push(call);
+        } catch {}
+      }
+    }
+    if (!extracted.length) {
+      const nameMatch = rawBlock.match(/"name"\s*:\s*"([^"]+)"/);
+      extracted.push(nameMatch ? { name: nameMatch[1], input: {} } : { name: "parsing...", input: {} });
+    }
+    results.push(...extracted);
+  }
+  return results;
+}
+function toolFenceSegments(text) {
+  const segments = [];
+  const re = new RegExp(FENCE_SOURCE, "gi");
+  let last = 0;
+  let first = 0;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last)
+      segments.push({ kind: "text", text: text.slice(last, m.index) });
+    const fence = text.slice(m.index, m.index + m[0].length);
+    let calls = parseToolCallsFromText(fence);
+    if (!calls.length)
+      calls = [{ name: "parsing...", input: {} }];
+    segments.push({ kind: "tools", first, calls });
+    first += calls.length;
+    last = m.index + m[0].length;
+  }
+  if (last < text.length)
+    segments.push({ kind: "text", text: text.slice(last) });
+  return segments;
+}
+function closeOpenFence(text) {
+  const re = new RegExp(FENCE_SOURCE, "gi");
+  let open = false;
+  let m;
+  while ((m = re.exec(text)) !== null)
+    open = !m[0].endsWith("```");
+  return open ? text + "\n```" : text;
+}
+function enabledTools(settings) {
+  if (!settings.toolsEnabled)
+    return [];
+  return TOOL_DEFINITIONS.filter((def) => settings.toolsEnabledTools[def.settingKey] !== false);
+}
+function formatSchemaProps(properties) {
+  if (!properties || Object.keys(properties).length === 0)
+    return "{}";
+  return `{${Object.entries(properties).map(([key, prop]) => `"${key}": ${JSON.stringify(prop)}`).join(`,
+    `)}}`;
+}
+function buildToolsInstructions(settings) {
+  const tools = enabledTools(settings);
+  if (!tools.length)
+    return "";
+  const toolsList = tools.map((t) => `- **${t.name}**: ${t.description} | Params: ${formatSchemaProps(t.schema.properties)}`).join(`
+`);
+  let prompt = settings.toolsSystemPrompt || DEFAULT_TOOLS_PROMPT;
+  if (!prompt.includes("{{tools_list}}")) {
+    prompt += `
+
+Tools available:
+{{tools_list}}`;
+  }
+  if (!prompt.includes("{{tool_call_format}}")) {
+    prompt = prompt.replace("Format requirement:", `Format requirement:
+{{tool_call_format}}`);
+  }
+  const finalPrompt = prompt.replace("{{tools_list}}", toolsList).replace("{{tool_call_format}}", TOOL_CALL_FORMAT_BLOCK);
+  return `
+
+` + ensureWrapped(finalPrompt, "tool_calls_system");
+}
+function formatToolResults(records) {
+  const resultsText = records.map((e) => `<tool_result name="${e.name}" status="${e.status}">
+${e.result ?? ""}
+</tool_result>`).join(`
+`);
+  return `<tool_results>
+${resultsText}
+</tool_results>
+
+CONTINUE your response using these results. Write exactly where you left off.`;
+}
+function resultText(result) {
+  return typeof result === "string" ? result : JSON.stringify(result, null, 2) ?? "";
+}
+function keepMatchingRecords(records, content) {
+  const calls = toolFenceSegments(content).flatMap((s) => s.kind === "tools" ? s.calls : []);
+  let n = 0;
+  while (n < records.length && n < calls.length && records[n].name === calls[n].name && JSON.stringify(records[n].input) === JSON.stringify(calls[n].input))
+    n++;
+  return n === records.length ? records : records.slice(0, n);
+}
+
+// src/shared/chat-changes.ts
+function stripChatChangesBlock(text) {
+  return text.replace(/```chat-changes[\s\S]*?```/g, "").replace(/```chat-changes[\s\S]*/g, "").trim();
+}
+function reconstructChatChangesBlock(changes) {
+  if (!changes.length)
+    return "";
+  return '```chat-changes\n{"changes": ' + JSON.stringify(changes, null, 2) + "}\n```";
+}
+function resolveTargets(change, existing) {
+  const set = new Set(existing);
+  const found = [];
+  const missing = [];
+  if (Array.isArray(change.msg_indices) && change.msg_indices.length) {
+    for (const i of new Set(change.msg_indices))
+      (set.has(i) ? found : missing).push(i);
+    return { found, missing };
+  }
+  if (Array.isArray(change.msg_range)) {
+    const [a, b] = change.msg_range;
+    return { found: existing.filter((i) => i >= a && i <= b), missing: [] };
+  }
+  if (typeof change.msg_index === "number") {
+    (set.has(change.msg_index) ? found : missing).push(change.msg_index);
+    return { found, missing };
+  }
+  return { found, missing };
+}
+function parseRegex(source) {
+  try {
+    const m = source.match(/^\/([\s\S]+)\/([a-z]*)$/i);
+    return m ? new RegExp(m[1], m[2]) : new RegExp(source, "g");
+  } catch {
+    return null;
+  }
+}
+function chatChangeResult(change, content) {
+  const text = content;
+  if (change.action === "overwrite")
+    return { content: change.content || "", matched: true };
+  if (change.action === "prepend")
+    return { content: (change.content || "") + text, matched: true };
+  if (change.action === "append")
+    return { content: text + (change.content || ""), matched: true };
+  if (change.action === "replace") {
+    let current = text;
+    for (const p of change.patches || []) {
+      const r = applySearchReplaceToField(current, p.search || p.anchor || "", p.replace || "");
+      if (!r.matched)
+        return { content: text, matched: false };
+      current = r.result;
+    }
+    return { content: current, matched: true };
+  }
+  if (change.action === "bulk_replace") {
+    let current = text;
+    let matched = false;
+    for (const p of change.replacements || []) {
+      const r = applySearchReplaceToField(current, p.search || p.anchor || "", p.replace || "");
+      if (r.matched) {
+        current = r.result;
+        matched = true;
+      }
+    }
+    return { content: current, matched };
+  }
+  if (change.action === "regex") {
+    const re = parseRegex(change.regex || "");
+    if (!re || !re.test(text))
+      return { content: text, matched: false };
+    return { content: text.replace(re, change.replace || ""), matched: true };
+  }
+  return { content: text, matched: true };
+}
+function shiftAfterInsert(change, at, existing) {
+  const out = { ...change };
+  const up = (i) => i >= at ? i + 1 : i;
+  if (typeof change.msg_index === "number")
+    out.msg_index = up(change.msg_index);
+  if (Array.isArray(change.msg_indices))
+    out.msg_indices = change.msg_indices.map(up);
+  if (Array.isArray(change.msg_range)) {
+    const [a, b] = change.msg_range;
+    if (a < at && at <= b && !(Array.isArray(change.msg_indices) && change.msg_indices.length)) {
+      delete out.msg_range;
+      out.msg_indices = existing.filter((i) => i >= a && i <= b).map(up);
+    } else {
+      out.msg_range = [up(a), up(b)];
+    }
+  }
+  return out;
+}
+function formatChatHistoryLine(change, status, affected) {
+  const icon = status === "Accepted" ? "\u2713" : status === "Rejected" ? "\u2715" : "\xB7";
+  const statusText = status === "Accepted" ? "ACCEPTED" : status === "Rejected" ? "REJECTED" : "DISMISSED";
+  let target = `\`#${change.msg_index ?? change.msg_id ?? "?"}\``;
+  if (Array.isArray(change.msg_range))
+    target = `[${change.msg_range[0]}\u2013${change.msg_range[1]}]`;
+  if (Array.isArray(change.msg_indices) && change.msg_indices.length)
+    target = `[${change.msg_indices.join(", ")}]`;
+  const extras = affected !== undefined ? ` (${affected} affected)` : "";
+  return `${icon} **${statusText}**: \`${change.action}\` on message ${target}${extras}`;
+}
+function buildChatEditInstructions(settings, visibleIndices, chatName) {
+  if (!settings.chatEditAIEnabled)
+    return "";
+  const activeChatIds = visibleIndices.map((i) => `#${i}`).join(", ") || "none";
+  const base = (settings.chatEditPrompt || DEFAULT_CHAT_EDIT_DIRECTIVE.trim()).replace("{{chat_edit_format}}", CHAT_EDIT_FORMAT_BLOCK).replace("{{active_chat_ids}}", activeChatIds);
+  const chatNameNote = `
+Current chat name: "${chatName || "unknown"}"`;
+  return `<chat_messages_editing>
+${base}${chatNameNote}
+</chat_messages_editing>`;
 }
 
 // src/shared/char-changes.ts
@@ -2121,6 +2565,124 @@ function expandOutlets(text, books, depth = 0) {
   return result;
 }
 
+// src/shared/memory.ts
+var SCOPES = ["global", "character", "chat", "session"];
+function normalizeScope(value) {
+  return SCOPES.includes(value) ? value : "character";
+}
+function visibleMemories(all, ctx) {
+  return all.filter((m) => {
+    if (m.disabled)
+      return false;
+    if (m.scope === "global")
+      return true;
+    if (m.scope === "character")
+      return m.characterId === ctx.characterId;
+    if (m.scope === "chat")
+      return m.characterId === ctx.characterId && m.chatId === ctx.chatId;
+    if (m.scope === "session") {
+      return m.characterId === ctx.characterId && m.chatId === ctx.chatId && m.sessionId === ctx.sessionId;
+    }
+    return m.characterId === ctx.characterId;
+  });
+}
+function buildMemoryContextBlock(visible, settings) {
+  if (!settings.memoryEnabled || !settings.memoryInject || !visible.length)
+    return "";
+  const lines = visible.map((m) => `- [${m.scope.toUpperCase()}][${m.key}]: ${m.value}`).join(`
+`);
+  return `<persistent_memory>
+These are facts about the user that you should remember and reference when relevant:
+${lines}
+</persistent_memory>`;
+}
+function buildMemoryInstructions(visible, settings) {
+  if (!settings.memoryEnabled)
+    return "";
+  const rawPrompt = settings.memoryManagePrompt || DEFAULT_MEMORY_PROMPT.trim();
+  let memsText = "None";
+  if (visible.length > 0) {
+    const grouped = new Map;
+    for (const m of visible) {
+      const keys = grouped.get(m.scope) ?? [];
+      keys.push(`"${m.key}"`);
+      grouped.set(m.scope, keys);
+    }
+    memsText = [...grouped].map(([scope, keys]) => `- ${scope.toUpperCase()}: ${keys.join(", ")}`).join(`
+`);
+  }
+  const finalPrompt = rawPrompt.replace("{{memory_format}}", MEMORY_FORMAT_BLOCK).replace("{{current_memories}}", memsText);
+  return ensureWrapped(finalPrompt, "memory_system");
+}
+function parseMemoryBlockFromText(text) {
+  const m = text.match(/```memory-update\s*([\s\S]*?)```/i);
+  if (!m)
+    return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(m[1].trim());
+  } catch {
+    try {
+      parsed = JSON.parse(m[1].trim().replace(/,\s*]/g, "]").replace(/,\s*}/g, "}"));
+    } catch {
+      return null;
+    }
+  }
+  return Array.isArray(parsed) ? parsed : null;
+}
+function stripMemoryBlock(text) {
+  return text.replace(/```memory-update[\s\S]*?```/gi, "").trim();
+}
+function applyMemoryUpdates(all, updates, ctx, now, makeId) {
+  const memories = all.map((m) => ({ ...m }));
+  const applied = [];
+  for (const ch of updates) {
+    if (ch.action === "add" && ch.key && ch.value) {
+      const targetScope = normalizeScope(ch.scope);
+      const mem = visibleMemories(memories, ctx).find((m) => m.scope === targetScope && m.key === ch.key);
+      if (mem) {
+        const newVal = mem.value + `
+` + ch.value;
+        mem.key = ch.key.trim();
+        mem.value = newVal.trim();
+        mem.updatedAt = now;
+        applied.push({ action: "update", key: ch.key, value: newVal });
+      } else {
+        memories.push({
+          id: makeId(),
+          key: ch.key.trim(),
+          value: ch.value.trim(),
+          createdAt: now,
+          scope: normalizeScope(ch.scope),
+          characterId: ctx.characterId,
+          characterName: ctx.characterName,
+          chatId: ctx.chatId,
+          chatName: ctx.chatName,
+          sessionId: ctx.sessionId,
+          sessionName: ctx.sessionName,
+          disabled: false
+        });
+        applied.push({ action: "add", key: ch.key, value: ch.value });
+      }
+    } else if ((ch.action === "edit" || ch.action === "update") && ch.scope && ch.key && ch.value) {
+      const mem = visibleMemories(memories, ctx).find((m) => m.scope === ch.scope && m.key === ch.key);
+      if (mem) {
+        mem.key = ch.key.trim();
+        mem.value = ch.value.trim();
+        mem.updatedAt = now;
+        applied.push({ action: "update", key: ch.key, value: ch.value });
+      }
+    } else if (ch.action === "delete" && ch.scope && ch.key) {
+      const mem = visibleMemories(memories, ctx).find((m) => m.scope === ch.scope && m.key === ch.key);
+      if (mem) {
+        applied.push({ action: "delete", key: mem.key, value: "" });
+        memories.splice(memories.indexOf(mem), 1);
+      }
+    }
+  }
+  return { memories, applied };
+}
+
 // src/backend/regex.ts
 var JS_FLAGS = /^[dgimsuvy]*$/;
 function parseFindRegex(find, flags = "") {
@@ -2547,6 +3109,14 @@ async function buildMessages(deps, input) {
     regex
   }), null);
   const visibleIndices = settings.contextDepth > 0 || picks !== null ? roleplayMessages.filter((m) => !m.hidden || settings.includeHiddenMessages).map((m) => m.index) : [];
+  const memories = visibleMemories(input.memories ?? [], {
+    characterId: chat.character_id || null,
+    characterName: "",
+    chatId,
+    chatName: "",
+    sessionId: session.id,
+    sessionName: ""
+  });
   const messages = assembleMessages({
     settings,
     userName: persona.name,
@@ -2557,11 +3127,14 @@ async function buildMessages(deps, input) {
     picked: picks !== null,
     storySummary: settings.includeStorySummary ? extractSummary(chat.metadata) : "",
     roleplaySystemPrompt: settings.includeSystemPrompt ? systemPrompt : "",
+    memoryBlock: buildMemoryContextBlock(memories, settings),
     lorebookBlock: lorebook?.block ?? "",
     moduleBlocks: [
+      buildMemoryInstructions(memories, settings),
       buildLorebookInstructions(settings, lorebook?.active ?? []),
       buildCharEditInstructions(settings),
-      buildChatEditInstructions(settings, visibleIndices, chat.name ?? "")
+      buildChatEditInstructions(settings, visibleIndices, chat.name ?? ""),
+      buildToolsInstructions(settings)
     ],
     history: input.history,
     pendingUserText: input.pendingUserText
@@ -3121,7 +3694,439 @@ function createCharacterHandlers(deps, store, options = {}) {
   };
 }
 
+// src/shared/tool-exec.ts
+function parseQueries(input) {
+  const raw = Array.isArray(input.queries) ? input.queries : Array.isArray(input.query) ? input.query : [input.query || ""];
+  return raw.map((q) => {
+    const s = String(q);
+    const regexMatch = s.match(/^\/(.+)\/([gimsuy]*)$/);
+    if (regexMatch) {
+      try {
+        return { type: "regex", re: new RegExp(regexMatch[1], regexMatch[2]) };
+      } catch {}
+    }
+    return { type: "text", lq: s.toLowerCase() };
+  });
+}
+function queryMatches(q, text) {
+  if (q.type === "regex") {
+    q.re.lastIndex = 0;
+    return q.re.test(text);
+  }
+  return text.toLowerCase().includes(q.lq);
+}
+function rowName(row, names) {
+  return row.name || (row.isUser ? names.user || "User" : names.char || "Character");
+}
+function searchChat(rows, input, names) {
+  const queries = parseQueries(input);
+  const role = input.role || "all";
+  const lastIndex = rows.length ? rows[rows.length - 1].index : -1;
+  const fromIdx = input.from_index ?? 0;
+  const toIdx = input.to_index ?? lastIndex;
+  const maxResults = Math.min(input.max_results ?? 10, 50);
+  const includeContent = input.include_content !== false;
+  const inRange = rows.filter((row) => row.index >= Math.max(0, fromIdx) && row.index <= toIdx);
+  const results = [];
+  for (const row of inRange) {
+    if (role === "user" && !row.isUser)
+      continue;
+    if (role === "assistant" && row.isUser)
+      continue;
+    const text = row.content || "";
+    let matched = false;
+    for (const q of queries) {
+      if (queryMatches(q, text)) {
+        matched = true;
+        break;
+      }
+      if (q.type === "text") {
+        const tokens = q.lq.split(/\s+/).filter(Boolean);
+        if (tokens.length > 1 && tokens.every((t) => text.toLowerCase().includes(t))) {
+          matched = true;
+          break;
+        }
+      }
+    }
+    if (matched) {
+      const entry = {
+        index: row.index,
+        role: row.isUser ? "user" : "assistant",
+        name: rowName(row, names)
+      };
+      if (includeContent)
+        entry.content = text.length > 500 ? text.slice(0, 500) + "...[truncated]" : text;
+      results.push(entry);
+      if (results.length >= maxResults)
+        break;
+    }
+  }
+  return {
+    found: results.length,
+    results,
+    note: `Use 'index' values in chat-changes proposals. Total messages searched: ${inRange.length}`
+  };
+}
+function isOutletEntry(book, entryIndex) {
+  const entry = book.entries[entryIndex];
+  const outlet = outletName(entry);
+  return { isOutlet: outlet !== "" || entry.position === 7, outlet };
+}
+function searchLorebook(books, input) {
+  const queries = parseQueries(input);
+  const targetBook = typeof input.book_name === "string" ? input.book_name : "";
+  const searchIn = input.search_in || "all";
+  const onlyConstant = !!input.only_constant;
+  const onlyOutlet = !!input.only_outlet;
+  const results = [];
+  for (const book of books) {
+    if (targetBook && !book.name.toLowerCase().includes(targetBook.toLowerCase()))
+      continue;
+    for (let i = 0;i < book.entries.length; i++) {
+      const entry = book.entries[i];
+      const { isOutlet, outlet } = isOutletEntry(book, i);
+      if (onlyConstant && !entry.constant)
+        continue;
+      if (onlyOutlet && !isOutlet)
+        continue;
+      const name = entry.comment || "";
+      const keys = (entry.key || []).join(" ");
+      const text = entry.content || "";
+      const matches = (q) => {
+        switch (searchIn) {
+          case "all":
+            return queryMatches(q, name) || queryMatches(q, keys) || queryMatches(q, text);
+          case "name":
+            return queryMatches(q, name);
+          case "keys":
+            return queryMatches(q, keys);
+          case "content":
+            return queryMatches(q, text);
+          default:
+            return false;
+        }
+      };
+      const matched = queries.some(matches);
+      if (matched) {
+        results.push({
+          book: book.name,
+          uid: entry.id,
+          name: entry.comment || `Entry #${entry.id}`,
+          keys: entry.key || [],
+          content_preview: text.slice(0, 200) + (text.length > 200 ? "..." : ""),
+          is_constant: !!entry.constant,
+          is_outlet: isOutlet,
+          outlet_name: outlet || null,
+          disabled: !!entry.disabled
+        });
+        if (results.length >= 20)
+          break;
+      }
+    }
+    if (results.length >= 20)
+      break;
+  }
+  return { found: results.length, results };
+}
+function getLorebooks(books, input) {
+  const includeEntries = !!input.include_entries;
+  const specificBook = typeof input.book_name === "string" ? input.book_name : "";
+  if (!includeEntries) {
+    return {
+      lorebooks: books.map((book) => ({ name: book.name, internal_name: book.id })),
+      total: books.length
+    };
+  }
+  const toProcess = specificBook ? books.filter((book) => book.id === specificBook || book.name === specificBook) : books;
+  const result = {};
+  for (const book of toProcess) {
+    result[book.name] = book.entries.map((entry, i) => {
+      const { isOutlet, outlet } = isOutletEntry(book, i);
+      return {
+        name: entry.comment || `#${entry.id}`,
+        uid: entry.id,
+        is_constant: !!entry.constant,
+        is_outlet: isOutlet,
+        outlet_name: outlet || null,
+        disabled: !!entry.disabled
+      };
+    });
+  }
+  return { lorebooks: result };
+}
+var CHAR_FIELDS = new Set([
+  "id",
+  "name",
+  "description",
+  "personality",
+  "scenario",
+  "first_mes",
+  "mes_example",
+  "system_prompt",
+  "post_history_instructions",
+  "creator_notes",
+  "depth_prompt"
+]);
+function getCharInfo(character, input) {
+  if (!character)
+    return { error: "No active character." };
+  const requested = Array.isArray(input.fields) ? input.fields : ["description", "personality", "scenario"];
+  const result = { name: character.name };
+  for (const raw of requested) {
+    const f = String(raw);
+    if (f === "tags")
+      result.tags = character.tags;
+    else if (f === "alternate_greetings")
+      result.alternate_greetings = character.alternate_greetings;
+    else if (f === "character_note")
+      result.character_note = character.depth_prompt;
+    else if (CHAR_FIELDS.has(f))
+      result[f] = character[f] ?? "";
+    else
+      result[f] = "";
+  }
+  return result;
+}
+function bounds(rows) {
+  return rows.length ? { first: rows[0].index, last: rows[rows.length - 1].index } : { first: 0, last: -1 };
+}
+function getChatStats(rows, names) {
+  const totalChars = rows.reduce((sum, row) => sum + (row.content || "").length, 0);
+  const { first, last } = bounds(rows);
+  return {
+    total_messages: rows.length,
+    user_messages: rows.filter((row) => row.isUser).length,
+    assistant_messages: rows.filter((row) => !row.isUser).length,
+    approx_tokens: Math.ceil(totalChars / 3.5),
+    first_message_index: first,
+    last_message_index: last,
+    char_name: names.char || "Character",
+    user_name: names.user || "User"
+  };
+}
+function getRecentMessages(rows, input, names) {
+  const count = Math.min(input.count ?? 10, 50);
+  const fromEnd = input.from_end !== false;
+  const role = input.role || "all";
+  let filtered = rows;
+  if (role === "user")
+    filtered = filtered.filter((row) => row.isUser);
+  if (role === "assistant")
+    filtered = filtered.filter((row) => !row.isUser);
+  filtered = fromEnd ? filtered.slice(-count) : filtered.slice(0, count);
+  return {
+    messages: filtered.map((row) => {
+      const text = row.content || "";
+      return {
+        index: row.index,
+        role: row.isUser ? "user" : "assistant",
+        name: rowName(row, names),
+        content: text.length > 600 ? text.slice(0, 600) + "...[truncated]" : text
+      };
+    }),
+    note: 'Use "index" values in chat-changes proposals for precise targeting.'
+  };
+}
+function executeTool(name, input, data, enabled) {
+  switch (name) {
+    case "search_chat":
+    case "search_lorebook_entry":
+    case "get_lorebooks":
+    case "ask_user":
+    case "get_char_info":
+    case "get_chat_stats":
+    case "get_recent_messages":
+      break;
+    default:
+      return { error: `Unknown tool: ${name}` };
+  }
+  if (!enabled.some((def) => def.name === name)) {
+    return { error: `Tool "${name}" is disabled.` };
+  }
+  switch (name) {
+    case "search_chat":
+      return searchChat(data.rows, input, data.names);
+    case "search_lorebook_entry":
+      return searchLorebook(data.books, input);
+    case "get_lorebooks":
+      return getLorebooks(data.books, input);
+    case "ask_user":
+      return { __ask_user: true, question: input.question, context: input.context };
+    case "get_char_info":
+      return getCharInfo(data.character, input);
+    case "get_chat_stats":
+      return getChatStats(data.rows, data.names);
+    default:
+      return getRecentMessages(data.rows, input, data.names);
+  }
+}
+function isErrorResult(result) {
+  return !!result && typeof result === "object" && !Array.isArray(result) && "error" in result;
+}
+
+// src/backend/memory.ts
+var SCOPES2 = ["global", "character", "chat", "session"];
+function makeMemoryId() {
+  return `mem_${Date.now()}_${Math.random().toString(36).slice(2, 6).padEnd(4, "0")}`;
+}
+function newestFirst(memories) {
+  return memories.slice().reverse().sort((a, b) => b.createdAt - a.createdAt);
+}
+function requireText(value, name) {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text)
+    throw new Error(`${name} is required.`);
+  return text;
+}
+async function memoryContext(deps, store, userId, chatId, sessionId) {
+  const ctx = { characterId: null, characterName: "", chatId: null, chatName: "", sessionId: null, sessionName: "" };
+  if (!chatId)
+    return ctx;
+  const chat = await readChat(deps, userId, chatId);
+  ctx.chatId = chatId;
+  ctx.chatName = chat.name ?? "";
+  ctx.characterId = chat.character_id || null;
+  if (ctx.characterId) {
+    try {
+      ctx.characterName = (await deps.spindle.characters.get(ctx.characterId, userId))?.name ?? "";
+    } catch (error) {
+      deps.log("warn", `characters.get(${ctx.characterId}) failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (sessionId) {
+    const session = (await store.read(userId, chatId)).sessions.find((s) => s.id === sessionId);
+    ctx.sessionId = sessionId;
+    ctx.sessionName = session?.name ?? "";
+  }
+  return ctx;
+}
+function bind(memory, ctx) {
+  return { ...memory, ...ctx };
+}
+async function applyReplyMemory(deps, store, userId, chatId, sessionId, updates) {
+  const ctx = await memoryContext(deps, store, userId, chatId, sessionId);
+  const { value } = await store.mutateMemories(userId, (all) => {
+    const { memories, applied } = applyMemoryUpdates(all, updates, ctx, Date.now(), makeMemoryId);
+    return { memories: applied.length ? memories : all, value: applied };
+  });
+  return value;
+}
+function createMemoryHandlers(deps, store) {
+  const find = (memories, id) => {
+    const index = typeof id === "string" ? memories.findIndex((m) => m.id === id) : -1;
+    if (index === -1)
+      throw new Error("Memory not found.");
+    return index;
+  };
+  return {
+    "memory.list": async (_params, ctx) => newestFirst(await store.getMemories(ctx.userId)),
+    "memory.save": async (params, ctx) => {
+      const key = requireText(params?.key, "Key");
+      const value = requireText(params.value, "Value");
+      if (!SCOPES2.includes(params.scope))
+        throw new Error(`Invalid scope "${String(params.scope)}".`);
+      const scope = params.scope;
+      const chatId = typeof params.chatId === "string" && params.chatId ? params.chatId : undefined;
+      const sessionId = typeof params.sessionId === "string" && params.sessionId ? params.sessionId : undefined;
+      const existing = params.id ? (await store.getMemories(ctx.userId)).find((m) => m.id === params.id) : undefined;
+      if (params.id && !existing)
+        throw new Error("Memory not found.");
+      const rebind = !existing || existing.scope !== scope;
+      const where = rebind ? await memoryContext(deps, store, ctx.userId, chatId, sessionId) : null;
+      const { value: saved } = await store.mutateMemories(ctx.userId, (all) => {
+        const now = Date.now();
+        if (!params.id) {
+          const memory = { id: makeMemoryId(), key, value, scope, createdAt: now, ...where, disabled: false };
+          return { memories: [...all, memory], value: memory };
+        }
+        const index = find(all, params.id);
+        let memory = { ...all[index], key, value, updatedAt: now };
+        if (memory.scope !== scope)
+          memory = bind({ ...memory, scope }, where);
+        const memories = all.slice();
+        memories[index] = memory;
+        return { memories, value: memory };
+      });
+      return saved;
+    },
+    "memory.setDisabled": async (params, ctx) => {
+      const { value } = await store.mutateMemories(ctx.userId, (all) => {
+        const index = find(all, params?.id);
+        const disabled = params.disabled === true;
+        if (all[index].disabled === disabled)
+          return { memories: all, value: all[index] };
+        const memories = all.slice();
+        memories[index] = { ...all[index], disabled };
+        return { memories, value: memories[index] };
+      });
+      return value;
+    },
+    "memory.delete": async (params, ctx) => {
+      await store.mutateMemories(ctx.userId, (all) => {
+        const memories = all.filter((m) => m.id !== params?.id);
+        return { memories: memories.length === all.length ? all : memories, value: undefined };
+      });
+      return { ok: true };
+    },
+    "memory.clear": async (_params, ctx) => {
+      await store.mutateMemories(ctx.userId, (all) => ({ memories: all.length ? [] : all, value: undefined }));
+      return { ok: true };
+    }
+  };
+}
+
+// src/backend/tools.ts
+var NO_DATA = { rows: [], books: [], character: null, names: { user: "", char: "" } };
+async function loadToolData(deps, userId, chatId) {
+  const chat = await readChat(deps, userId, chatId);
+  const [raw, { characters }, persona] = await Promise.all([
+    fetchMessages(deps, chatId),
+    loadChatCharacters(deps, userId, chat),
+    resolveChatPersona(deps, userId, chat)
+  ]);
+  const books = deps.lorebooks ? await deps.lorebooks.activeBooksFor(userId, chat, characters) : [];
+  const main = characters.find((c) => c.id === chat.character_id) ?? characters[0] ?? null;
+  const rows = raw.slice().sort((a, b) => a.index_in_chat - b.index_in_chat).map((m) => ({
+    index: m.index_in_chat,
+    isUser: m.is_user === true && !isSystemRow(m),
+    name: m.name ?? "",
+    content: typeof m.content === "string" ? m.content : ""
+  }));
+  return {
+    rows,
+    books,
+    character: main ? toCharacterInfo(main) : null,
+    names: { user: persona?.name?.trim() || "", char: main?.name?.trim() || "" }
+  };
+}
+function createToolRunner(deps, userId, chatId, enabled) {
+  let data = null;
+  return {
+    async run(name, input) {
+      const needsData = name !== "ask_user" && enabled.some((def) => def.name === name);
+      if (!needsData)
+        return executeTool(name, input, NO_DATA, enabled);
+      data ??= loadToolData(deps, userId, chatId);
+      return executeTool(name, input, await data, enabled);
+    }
+  };
+}
+
 // src/backend/generate.ts
+function stripMemoryKeepSpacing(part) {
+  const stripped = stripMemoryBlock(part);
+  if (stripped === part.trim())
+    return part;
+  const lead = /^\s*/.exec(part)?.[0] ?? "";
+  const trail = stripped ? /\s*$/.exec(part)?.[0] ?? "" : "";
+  return lead + stripped + trail;
+}
+function callsOf(text) {
+  return toolFenceSegments(text).flatMap((s) => s.kind === "tools" ? s.calls : []);
+}
+function isAskUser(result) {
+  return !!result && typeof result === "object" && result.__ask_user === true;
+}
 function errText4(error) {
   if (error instanceof Error)
     return error.message;
@@ -3193,7 +4198,9 @@ function numberOrUndefined(value) {
 function createGenerator(deps, store, options = {}) {
   const coalesceMs = options.coalesceMs ?? 50;
   const syncMs = options.syncMs ?? 1000;
+  const askTimeoutMs = options.askTimeoutMs ?? 10 * 60 * 1000;
   const running = new Set;
+  const asks = new Map;
   const { spindle: spindle2, log } = deps;
   async function callModel(settings, messages, userId, signal, acc, onToken, onReasoning) {
     const profileId = typeof settings.connectionProfileId === "string" ? settings.connectionProfileId : "";
@@ -3332,6 +4339,9 @@ function createGenerator(deps, store, options = {}) {
   function normalise(text, outcome) {
     return outcome.names ? normalizeCharNamesInBlock(text, outcome.names.charName, outcome.names.userName) : text;
   }
+  function cleanStored(text, outcome) {
+    return outsideToolFences(text, (part) => normalise(stripMemoryKeepSpacing(part), outcome)).trim();
+  }
   function applyOutcome(session, plan, outcome) {
     const message = session.messages.find((m) => m.id === plan.messageId);
     if (!message)
@@ -3343,17 +4353,18 @@ function createGenerator(deps, store, options = {}) {
       if (outcome.aborted && !hasText && !reasoning)
         return deleteMessage(session, message.id);
       return updateMessage(session, message.id, {
-        content: normalise(outcome.content, outcome),
+        content: outcome.content,
         reasoning,
         pending: false,
         error: outcome.error,
-        ...outcome.usage ? { usage: outcome.usage } : {}
+        ...outcome.usage ? { usage: outcome.usage } : {},
+        ...outcome.toolCalls?.length ? { toolCalls: outcome.toolCalls } : {}
       });
     }
     if (plan.mode === "swipe") {
       if (failed && !hasText)
         return updateMessage(session, message.id, { pending: false });
-      const swiped = addSwipe(session, message.id, normalise(outcome.content, outcome), reasoning);
+      const swiped = addSwipe(session, message.id, outcome.content, reasoning, outcome.toolCalls);
       return updateMessage(swiped, message.id, {
         pending: false,
         error: outcome.error,
@@ -3363,11 +4374,50 @@ function createGenerator(deps, store, options = {}) {
     if (failed && !hasText)
       return updateMessage(session, message.id, { pending: false });
     return updateMessage(session, message.id, {
-      content: hasText ? normalise(joinContinuation(message.content, outcome.content), outcome) : message.content,
+      content: hasText ? cleanStored(joinContinuation(message.content, outcome.content), outcome) : message.content,
       pending: false,
       error: outcome.error,
       ...outcome.usage ? { usage: addUsage(message.usage, outcome.usage) } : {}
     });
+  }
+  function settleRecords(records, content, emitNow) {
+    const calls = callsOf(content);
+    for (const record of records) {
+      if (record.status !== "running")
+        continue;
+      record.status = "skipped";
+      delete record.result;
+      emitNow({ type: "tool", call: { ...record } });
+    }
+    for (let i = records.length;i < calls.length; i++) {
+      const record = { id: genId("tc"), name: calls[i].name, input: calls[i].input, status: "skipped" };
+      records.push(record);
+      emitNow({ type: "tool", call: { ...record } });
+    }
+    if (records.length > calls.length)
+      log("warn", `${records.length} tool records for ${calls.length} fences`);
+    return records.map((r) => ({ ...r }));
+  }
+  async function loadMemories(userId) {
+    try {
+      return await store.getMemories(userId);
+    } catch (error) {
+      log("warn", `could not read memories: ${errText4(error)}`);
+      return [];
+    }
+  }
+  async function applyMemory(settings, userId, chatId, sessionId, text) {
+    if (!settings.memoryEnabled || !text)
+      return [];
+    const updates = parseMemoryBlockFromText(text);
+    if (!updates?.length)
+      return [];
+    try {
+      return await applyReplyMemory(deps, store, userId, chatId, sessionId, updates);
+    } catch (error) {
+      log("warn", `memory update failed: ${errText4(error)}`);
+      return [];
+    }
   }
   async function finalize(userId, chatId, sessionId, plan, outcome) {
     const bucket = await store.mutate(userId, chatId, (b) => {
@@ -3403,25 +4453,40 @@ function createGenerator(deps, store, options = {}) {
       emit({ type: "start", bucket, messageId: plan.messageId });
       const tokens = createCoalescer((text) => emit({ type: "token", text }), coalesceMs);
       const reasoningOut = createCoalescer((text) => emit({ type: "reasoning", text }), coalesceMs);
-      const acc = { content: "", reasoning: "" };
+      const emitNow = (chunk) => {
+        tokens.flush();
+        reasoningOut.flush();
+        emit(chunk);
+      };
+      const settings = effectiveSettings(globals, findSession(bucket, sessionId).overrides);
+      const tools = plan.mode === "continue" ? [] : enabledTools(settings);
+      const trimStrings = String(settings.reasoningTrimStrings ?? "");
+      const rounds = [];
+      const reasonings = [];
+      const records = [];
+      let acc = { content: "", reasoning: "" };
+      let usage;
       let outcome;
       let thrown;
       let lastSync = Date.now();
+      const joinRounds = (parts) => parts.filter(Boolean).join(`
+
+`);
       try {
-        const settings = effectiveSettings(globals, findSession(bucket, sessionId).overrides);
         const messages = await buildMessages(deps, {
           userId,
           chatId,
           settings,
           session: findSession(bucket, sessionId),
           history: plan.history,
-          pendingUserText: plan.pendingUserText
+          pendingUserText: plan.pendingUserText,
+          memories: await loadMemories(userId)
         });
         const syncProgress = () => {
           if (plan.mode !== "new" || syncMs <= 0 || Date.now() - lastSync < syncMs)
             return;
           lastSync = Date.now();
-          const partial = { content: acc.content, reasoning: acc.reasoning };
+          const partial = { content: joinRounds([...rounds, acc.content]), reasoning: joinRounds([...reasonings, acc.reasoning]) };
           store.mutate(userId, chatId, (b) => {
             const session = b.sessions.find((s) => s.id === sessionId);
             const message = session?.messages.find((m) => m.id === plan.messageId);
@@ -3430,37 +4495,133 @@ function createGenerator(deps, store, options = {}) {
             return replaceSession(b, updateMessage(session, message.id, { content: partial.content, reasoning: partial.reasoning || undefined }));
           }, { silent: true }).catch(() => {});
         };
-        const output = await callModel(settings, messages, userId, signal, acc, (text) => {
-          tokens.push(text);
-          syncProgress();
-        }, (text) => reasoningOut.push(text));
-        tokens.flush();
-        reasoningOut.flush();
-        if (signal.aborted)
-          throw makeAbortError();
-        const content = applyTrimStrings(output.content, String(settings.reasoningTrimStrings ?? ""));
-        if (!content.trim())
-          throw new Error("The model returned an empty response.");
-        const usage = await computeUsage(output.usage, messages, content, settings, userId);
-        outcome = { content, reasoning: output.reasoning, usage };
+        const runModel = async (request, first) => {
+          acc = { content: "", reasoning: "" };
+          let reasoningStarted = false;
+          const output = await callModel(settings, request, userId, signal, acc, (text) => {
+            tokens.push(text);
+            syncProgress();
+          }, (text) => {
+            if (!reasoningStarted && reasonings.some(Boolean))
+              reasoningOut.push(`
+
+`);
+            reasoningStarted = true;
+            reasoningOut.push(text);
+          });
+          tokens.flush();
+          reasoningOut.flush();
+          if (signal.aborted)
+            throw makeAbortError();
+          const text = applyTrimStrings(output.content, trimStrings);
+          if (first && !text.trim())
+            throw new Error("The model returned an empty response.");
+          usage = addUsage(usage, await computeUsage(output.usage, request, text, settings, userId));
+          const closed = tools.length ? closeOpenFence(text) : text;
+          if (closed !== text)
+            tokens.push(closed.slice(text.length));
+          rounds.push(closed);
+          reasonings.push(output.reasoning);
+          acc = { content: "", reasoning: "" };
+        };
+        const waitForAnswer = (ask) => new Promise((resolve, reject) => {
+          if (signal.aborted)
+            return reject(makeAbortError());
+          const askId = genId("ask");
+          const done = () => {
+            clearTimeout(timer);
+            signal.removeEventListener("abort", onAbort);
+            asks.delete(askId);
+          };
+          const onAbort = () => {
+            done();
+            reject(makeAbortError());
+          };
+          const timer = setTimeout(() => {
+            done();
+            reject(new Error(`No answer from the user within ${Math.round(askTimeoutMs / 60000)} minutes.`));
+          }, askTimeoutMs);
+          signal.addEventListener("abort", onAbort, { once: true });
+          asks.set(askId, {
+            userId,
+            resolve: (answer) => {
+              done();
+              resolve(answer);
+            }
+          });
+          const question = typeof ask.question === "string" ? ask.question : String(ask.question ?? "");
+          const context = typeof ask.context === "string" && ask.context ? ask.context : undefined;
+          emitNow({ type: "ask", askId, question, ...context ? { context } : {} });
+        });
+        const runCall = async (record, runner) => {
+          let result;
+          try {
+            result = await runner.run(record.name, record.input);
+            if (isAskUser(result))
+              result = await waitForAnswer(result);
+          } catch (error) {
+            if (signal.aborted)
+              throw makeAbortError();
+            result = { error: errText4(error) };
+          }
+          record.result = resultText(result);
+          record.status = isErrorResult(result) ? "error" : "done";
+        };
+        await runModel(messages, true);
+        if (tools.length) {
+          const runner = createToolRunner(deps, userId, chatId, tools);
+          const maxRounds = Math.max(1, Math.floor(Number(settings.toolsMaxRounds)) || 5);
+          const turns = [];
+          for (let round = 1;round <= maxRounds; round++) {
+            const roundText = rounds[rounds.length - 1];
+            const calls = callsOf(roundText);
+            if (!calls.length)
+              break;
+            const roundRecords = [];
+            for (const call of calls) {
+              const record = { id: genId("tc"), name: call.name, input: call.input, status: "running" };
+              records.push(record);
+              roundRecords.push(record);
+              emitNow({ type: "tool", call: { ...record } });
+              await runCall(record, runner);
+              emitNow({ type: "tool", call: { ...record } });
+              if (signal.aborted)
+                throw makeAbortError();
+            }
+            turns.push({ role: "assistant", content: stripMemoryBlock(roundText) }, { role: "user", content: formatToolResults(roundRecords) });
+            emitNow({ type: "round", round: round + 1, maxRounds: maxRounds + 1 });
+            tokens.push(`
+
+`);
+            await runModel([...messages, ...turns], false);
+          }
+        }
+        outcome = { content: joinRounds(rounds), reasoning: joinRounds(reasonings), usage };
       } catch (error) {
         tokens.flush();
         reasoningOut.flush();
         thrown = signal.aborted ? makeAbortError() : error;
         outcome = {
-          content: acc.content,
-          reasoning: acc.reasoning,
+          content: joinRounds([...rounds, tools.length ? closeOpenFence(acc.content) : acc.content]),
+          reasoning: joinRounds([...reasonings, acc.reasoning]),
           error: signal.aborted ? "Stopped" : errText4(error),
           aborted: signal.aborted
         };
       }
+      const memoryText = plan.mode === "swipe" ? "" : outcome.content;
       if (outcome.content.includes("```character-") || plan.mode === "continue") {
         outcome.names = await resolveProposalNames(deps, userId, chatId);
       }
+      if (plan.mode !== "continue") {
+        outcome.content = cleanStored(outcome.content, outcome);
+        if (tools.length)
+          outcome.toolCalls = settleRecords(records, outcome.content, emitNow);
+      }
+      const applied = thrown === undefined ? await applyMemory(settings, userId, chatId, sessionId, memoryText) : [];
       const finalBucket = await finalize(userId, chatId, sessionId, plan, outcome);
       if (thrown !== undefined)
         throw thrown;
-      return { bucket: finalBucket, messageId: plan.messageId };
+      return { bucket: finalBucket, messageId: plan.messageId, ...applied.length ? { memory: applied } : {} };
     } finally {
       running.delete(guard);
     }
@@ -3504,9 +4665,17 @@ function createGenerator(deps, store, options = {}) {
         settings,
         session,
         history: session.messages,
-        pendingUserText: draft.trim() ? draft : null
+        pendingUserText: draft.trim() ? draft : null,
+        memories: await loadMemories(userId)
       });
       return { messages, text: formatPayloadAsText(messages), tokens: sumTokens(messages) };
+    },
+    answer(ctx, params) {
+      const pending = typeof params?.askId === "string" ? asks.get(params.askId) : undefined;
+      if (!pending || pending.userId !== ctx.userId)
+        return { ok: false };
+      pending.resolve(typeof params.answer === "string" ? params.answer : String(params.answer ?? ""));
+      return { ok: true };
     }
   };
 }
@@ -4105,11 +5274,45 @@ function createLorebookHandlers(deps, store, lorebooks) {
 
 // src/backend/store.ts
 var SETTINGS_PATH = "settings.json";
+var MEMORIES_PATH = "memories.json";
 var INTERRUPTED = "Interrupted (the backend restarted).";
 function bucketPath(chatId) {
   if (!/^[A-Za-z0-9_.-]+$/.test(chatId) || chatId.includes(".."))
     throw new Error("Invalid chat id.");
   return `sessions/${chatId}.json`;
+}
+function stringOrNull(value) {
+  return typeof value === "string" && value ? value : null;
+}
+function normalizeMemories(raw) {
+  if (!Array.isArray(raw))
+    return [];
+  const out = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object")
+      continue;
+    const m = item;
+    if (typeof m.id !== "string" || !m.id || typeof m.key !== "string" || typeof m.value !== "string")
+      continue;
+    const memory = {
+      id: m.id,
+      key: m.key,
+      value: m.value,
+      scope: normalizeScope(m.scope),
+      createdAt: typeof m.createdAt === "number" ? m.createdAt : 0,
+      characterId: stringOrNull(m.characterId),
+      characterName: typeof m.characterName === "string" ? m.characterName : "",
+      chatId: stringOrNull(m.chatId),
+      chatName: typeof m.chatName === "string" ? m.chatName : "",
+      sessionId: stringOrNull(m.sessionId),
+      sessionName: typeof m.sessionName === "string" ? m.sessionName : "",
+      disabled: m.disabled === true
+    };
+    if (typeof m.updatedAt === "number")
+      memory.updatedAt = m.updatedAt;
+    out.push(memory);
+  }
+  return out;
 }
 function key(userId, chatId) {
   return `${userId}\x00${chatId}`;
@@ -4121,6 +5324,7 @@ class Store {
   log;
   opts;
   settings = new Map;
+  memories = new Map;
   buckets = new Map;
   dirty = new Map;
   queues = new Map;
@@ -4163,6 +5367,34 @@ class Store {
       this.settings.set(userId, settings);
       this.opts.onSettingsChanged?.(userId, settings);
       return settings;
+    });
+  }
+  async loadMemories(userId) {
+    const cached = this.memories.get(userId);
+    if (cached)
+      return cached;
+    const raw = await this.storage.getJson(MEMORIES_PATH, { fallback: null, userId });
+    const memories = normalizeMemories(raw);
+    this.memories.set(userId, memories);
+    return memories;
+  }
+  getMemories(userId) {
+    return this.enqueue(`memories\x00${userId}`, () => this.loadMemories(userId));
+  }
+  mutateMemories(userId, fn) {
+    return this.enqueue(`memories\x00${userId}`, async () => {
+      const current = await this.loadMemories(userId);
+      const result = fn(current);
+      if (result.memories === current)
+        return result;
+      await this.storage.setJson(MEMORIES_PATH, result.memories, { userId });
+      this.memories.set(userId, result.memories);
+      try {
+        this.opts.onMemoriesChanged?.(userId, result.memories);
+      } catch (error) {
+        this.log("warn", `onMemoriesChanged failed: ${String(error)}`);
+      }
+      return result;
     });
   }
   async load(userId, chatId) {
@@ -4291,9 +5523,10 @@ function createBackend(spindle2, options) {
     debounceMs: options.debounceMs,
     log,
     onBucketChanged: (userId, chatId, bucket) => broadcast("bucket.changed", { chatId, bucket }, userId),
-    onSettingsChanged: (userId, settings) => broadcast("settings.changed", { settings }, userId)
+    onSettingsChanged: (userId, settings) => broadcast("settings.changed", { settings }, userId),
+    onMemoriesChanged: (userId, memories) => broadcast("memory.changed", { memories: newestFirst(memories) }, userId)
   });
-  const generator = createGenerator(deps, store, { coalesceMs: options.coalesceMs, syncMs: options.syncMs });
+  const generator = createGenerator(deps, store, { coalesceMs: options.coalesceMs, syncMs: options.syncMs, askTimeoutMs: options.askTimeoutMs });
   const edit = (ctx, chatId, fn) => store.mutate(ctx.userId, requireString4(chatId, "chatId"), fn);
   const handlers = {
     ping: () => ({ version: options.version }),
@@ -4341,8 +5574,16 @@ function createBackend(spindle2, options) {
     "message.update": (params, ctx) => edit(ctx, params.chatId, (b) => {
       const session = findSession2(b, params.sessionId);
       const patch = {};
-      if (typeof params.patch?.content === "string")
+      if (typeof params.patch?.content === "string") {
         patch.content = params.patch.content;
+        const message = session.messages.find((m) => m.id === params.messageId);
+        const records = message && (message.swipes?.length ? message.swipes[message.swipeIndex ?? 0]?.toolCalls : message.toolCalls);
+        if (records) {
+          const kept = keepMatchingRecords(records, patch.content);
+          if (kept !== records)
+            patch.toolCalls = kept;
+        }
+      }
       if (typeof params.patch?.starred === "boolean")
         patch.starred = params.patch.starred;
       if (!Object.keys(patch).length)
@@ -4367,9 +5608,11 @@ function createBackend(spindle2, options) {
     "generate.regenerate": (params, ctx) => generator.regenerate(ctx, params),
     "generate.continue": (params, ctx) => generator.continue(ctx, params),
     "generate.preview": (params, ctx) => generator.preview(ctx, params),
+    "generate.answer": (params, ctx) => generator.answer(ctx, params),
     ...createLorebookHandlers(deps, store, lorebooks),
     ...createCharacterHandlers(deps, store, { onChanged: (userId, characterId) => broadcast("character.changed", { characterId }, userId) }),
-    ...createChatEditHandlers(deps, store)
+    ...createChatEditHandlers(deps, store),
+    ...createMemoryHandlers(deps, store)
   };
   return {
     handlers,

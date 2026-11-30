@@ -342,3 +342,193 @@ test('toast tone defaults to error and can be success', async () => {
     expect(controller.store.get().toast?.tone).toBe('success');
     controller.dispose();
 });
+
+// ---- phase 4: tools, ask_user, memory -----------------------------------------------------------------------------
+
+const startChunk = (chatId: string, existing?: CopilotMessage): GenerationChunk => ({
+    type: 'start',
+    bucket: bucket(chatId, [existing ?? message('m1', 'assistant', '', { pending: true })]),
+    messageId: 'm1',
+});
+const tc = (id: string, status: 'running' | 'done', result?: string) => ({ id, name: 'search_chat', input: { queries: ['x'] }, status, result }) as const;
+
+test('tool chunks upsert live records by id, round and ask land on the stream, and all of it clears with the stream', async () => {
+    const handlers = baseHandlers();
+    const seen: any[] = [];
+    handlers['generate.send'] = async ({ chatId }, options) => {
+        const emit = options!.onChunk!;
+        emit(startChunk(chatId));
+        expect(controller.store.get().stream).toEqual({ messageId: 'm1', content: '', reasoning: '' }); // tool fields absent until sent
+        emit({ type: 'tool', call: tc('tc_1', 'running') });
+        emit({ type: 'tool', call: tc('tc_1', 'done', 'found') });
+        emit({ type: 'tool', call: tc('tc_2', 'running') });
+        emit({ type: 'round', round: 2, maxRounds: 5 });
+        emit({ type: 'ask', askId: 'ask_1', question: 'Which?', context: 'ctx' });
+        seen.push(controller.store.get().stream);
+        return { bucket: bucket(chatId, [message('m1', 'assistant', 'ok')]), messageId: 'm1' } satisfies GenerationResult;
+    };
+    const { controller } = setup(handlers);
+    controller.start();
+    await wait(20);
+    await controller.send('hi');
+    expect(seen[0].toolCalls.map((r: any) => [r.id, r.status, r.result])).toEqual([['tc_1', 'done', 'found'], ['tc_2', 'running', undefined]]);
+    expect(seen[0].round).toEqual({ round: 2, maxRounds: 5 });
+    expect(seen[0].ask).toEqual({ askId: 'ask_1', question: 'Which?', context: 'ctx' });
+    expect(controller.store.get().stream).toBeNull();
+    controller.dispose();
+});
+
+test('a continuation starts from the stored tool records of the message', async () => {
+    const handlers = baseHandlers();
+    const stored = [{ id: 'tc_old', name: 'search_chat', input: {}, status: 'done', result: 'r' }] as const;
+    const existing = message('m1', 'assistant', 'before', { toolCalls: [...stored] });
+    handlers['bucket.get'] = ({ chatId }) => bucket(chatId, [existing]);
+    let seen: any;
+    handlers['generate.continue'] = async ({ chatId }, options) => {
+        options!.onChunk!(startChunk(chatId, existing));
+        options!.onChunk!({ type: 'token', text: ' more' });
+        seen = controller.store.get().stream;
+        return { bucket: bucket(chatId, [existing]), messageId: 'm1' } satisfies GenerationResult;
+    };
+    const { controller } = setup(handlers);
+    controller.start();
+    await wait(20);
+    await controller.continueReply();
+    expect(seen.content).toBe('before more');
+    expect(seen.toolCalls).toEqual([...stored]);
+    controller.dispose();
+});
+
+test('answerAsk sends generate.answer and clears the box; an empty answer is ignored', async () => {
+    const handlers = baseHandlers();
+    const answers: any[] = [];
+    handlers['generate.answer'] = (params) => (answers.push(params), { ok: true });
+    let release: () => void = () => {};
+    handlers['generate.send'] = ({ chatId }, options) =>
+        new Promise((resolve) => {
+            options!.onChunk!(startChunk(chatId));
+            options!.onChunk!({ type: 'ask', askId: 'ask_1', question: 'Which?' });
+            release = () => resolve({ bucket: bucket(chatId, [message('m1', 'assistant', 'done')]), messageId: 'm1' });
+        });
+    const { controller } = setup(handlers);
+    controller.start();
+    await wait(20);
+    const done = controller.send('go');
+    await wait(10);
+    await controller.answerAsk('ask_1', '   ');
+    expect(answers).toEqual([]);
+    expect(controller.store.get().stream?.ask?.askId).toBe('ask_1');
+    await controller.answerAsk('ask_other', 'x');
+    expect(answers).toEqual([]);
+    await controller.answerAsk('ask_1', '  blue  ');
+    expect(answers).toEqual([{ askId: 'ask_1', answer: 'blue' }]);
+    expect(controller.store.get().stream?.ask).toBeUndefined();
+    release();
+    await done;
+    controller.dispose();
+});
+
+test('a failed generate.answer toasts and brings the box back', async () => {
+    const handlers = baseHandlers();
+    handlers['generate.answer'] = () => {
+        throw new Error('Backend down');
+    };
+    let release: () => void = () => {};
+    handlers['generate.send'] = ({ chatId }, options) =>
+        new Promise((resolve) => {
+            options!.onChunk!(startChunk(chatId));
+            options!.onChunk!({ type: 'ask', askId: 'ask_1', question: 'Which?' });
+            release = () => resolve({ bucket: bucket(chatId, [message('m1', 'assistant', 'done')]), messageId: 'm1' });
+        });
+    const { controller } = setup(handlers);
+    controller.start();
+    await wait(20);
+    const done = controller.send('go');
+    await wait(10);
+    await controller.answerAsk('ask_1', 'blue');
+    expect(controller.store.get().toast?.text).toBe('Backend down');
+    expect(controller.store.get().stream?.ask?.askId).toBe('ask_1');
+    release();
+    await done;
+    controller.dispose();
+});
+
+test('stop removes the ask box at once', async () => {
+    const handlers = baseHandlers();
+    handlers['generate.send'] = ({ chatId }, options) =>
+        new Promise((_, reject) => {
+            options!.onChunk!(startChunk(chatId));
+            options!.onChunk!({ type: 'ask', askId: 'ask_1', question: 'Which?' });
+            options!.signal!.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { aborted: true })));
+        });
+    const { controller } = setup(handlers);
+    controller.start();
+    await wait(20);
+    const done = controller.send('go');
+    await wait(10);
+    expect(controller.store.get().stream?.ask).toBeDefined();
+    controller.stop();
+    expect(controller.store.get().stream?.ask).toBeUndefined();
+    await done;
+    expect(controller.store.get().stream).toBeNull();
+    controller.dispose();
+});
+
+test('a reply that changed the memory toasts "Memory Updated (n)" with up to 3 lines, unless memoryNotify is off', async () => {
+    const applied = [
+        { action: 'add', key: 'Pet', value: 'a cat' },
+        { action: 'update', key: 'Age', value: '30' },
+        { action: 'delete', key: 'Old', value: '' },
+        { action: 'add', key: 'Fourth', value: 'not shown' },
+    ] as const;
+    const handlers = baseHandlers();
+    handlers['generate.send'] = async ({ chatId }) => ({ bucket: bucket(chatId, [message('m1', 'assistant', 'ok')]), messageId: 'm1', memory: [...applied] }) satisfies GenerationResult;
+    const on = setup(handlers);
+    on.controller.start();
+    await wait(20);
+    await on.controller.send('hi');
+    expect(on.controller.store.get().toast).toMatchObject({ tone: 'success', text: 'Memory Updated (4)\n✦ Pet: a cat\n✎ Age: 30\n✕ Old: (deleted)' });
+    on.controller.dispose();
+
+    const off = setup(handlers, 'a', { ...DEFAULT_SETTINGS, memoryNotify: false });
+    off.controller.start();
+    await wait(20);
+    await off.controller.send('hi');
+    expect(off.controller.store.get().toast).toBeNull();
+    off.controller.dispose();
+});
+
+test('memories load fail-soft, follow memory.changed, and the writes update the list', async () => {
+    const handlers = baseHandlers();
+    const m1 = { id: 'mem_1', key: 'A', value: 'a', scope: 'global', createdAt: 1, characterId: null, characterName: '', chatId: null, chatName: '', sessionId: null, sessionName: '', disabled: false } as const;
+    handlers['memory.list'] = () => [m1];
+    handlers['memory.setDisabled'] = ({ id, disabled }) => ({ ...m1, id, disabled });
+    handlers['memory.save'] = (params) => ({ ...m1, id: 'mem_2', key: params.key, value: params.value, scope: params.scope });
+    handlers['memory.delete'] = () => ({ ok: true });
+    handlers['memory.clear'] = () => ({ ok: true });
+    const { controller, calls, emit } = setup(handlers);
+    controller.start();
+    await wait(30);
+    expect(controller.store.get().memories.map((m) => m.id)).toEqual(['mem_1']);
+    emit('memory.changed', { memories: [m1, { ...m1, id: 'mem_9' }] });
+    expect(controller.store.get().memories.map((m) => m.id)).toEqual(['mem_1', 'mem_9']);
+    await controller.setMemoryDisabled('mem_1', true);
+    expect(controller.store.get().memories.find((m) => m.id === 'mem_1')?.disabled).toBe(true);
+    expect(await controller.saveMemory({ key: 'B', value: 'b', scope: 'chat' })).toBe(true);
+    expect(calls.find((c) => c.method === 'memory.save')?.params).toEqual({ key: 'B', value: 'b', scope: 'chat', chatId: 'a', sessionId: 's_a' });
+    expect(controller.store.get().memories[0].id).toBe('mem_2');
+    await controller.deleteMemory('mem_2');
+    expect(controller.store.get().memories.some((m) => m.id === 'mem_2')).toBe(false);
+    await controller.clearMemories();
+    expect(controller.store.get().memories).toEqual([]);
+    controller.dispose();
+});
+
+test('without a memory.list backend the list stays empty and nothing throws', async () => {
+    const { controller } = setup(baseHandlers());
+    controller.start();
+    await wait(30);
+    expect(controller.store.get().phase).toBe('ready');
+    expect(controller.store.get().memories).toEqual([]);
+    controller.dispose();
+});

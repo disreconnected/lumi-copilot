@@ -11,6 +11,7 @@ import { chatIdFromEvent } from '../lib/chat-events';
 import { createCharacterActions } from './character-actions';
 import { createGenerationActions } from './generation-actions';
 import { createLorebookActions } from './lorebook-actions';
+import { createMemoryActions } from './memory-actions';
 import { createSessionActions } from './session-actions';
 import { createSettingsActions } from './settings-actions';
 import { createStore } from './store';
@@ -45,6 +46,7 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
         dialog: null,
         connections: [],
         isMobile,
+        memories: [],
     });
     const api = createApi(rpc);
     const cleanups: Array<() => void> = [];
@@ -66,11 +68,11 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
         api,
         rpc,
         ctx,
-        toast(text, tone = 'error') {
+        toast(text, tone = 'error', durationMs = 5000) {
             if (toastTimer) clearTimeout(toastTimer);
             toastId += 1;
             store.set({ toast: { id: toastId, text, tone } });
-            toastTimer = setTimeout(() => store.set({ toast: null }), 5000);
+            toastTimer = setTimeout(() => store.set({ toast: null }), durationMs);
         },
         async confirm({ title, message, confirmLabel, cancelLabel, danger }) {
             try {
@@ -116,6 +118,7 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
     const generation = createGenerationActions(env);
     const lorebook = createLorebookActions(env);
     const characters = createCharacterActions(env);
+    const memory = createMemoryActions(env);
 
     // ---- chat tracking ---------------------------------------------------------------------------------------
 
@@ -207,6 +210,7 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
             settingsActions.setLoadedSettings(settings);
             store.set({ phase: 'ready' });
             void loadConnections();
+            void memory.loadMemories();
             await setChat(currentChatFromHost());
         } catch (error) {
             if (!disposed) store.set({ phase: 'error', error: errorMessage(error) });
@@ -233,6 +237,7 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
                 if (event.chatId !== state.chatId || state.busy) return;
                 store.set({ bucket: event.bucket });
             }),
+            rpc.onEvent('memory.changed', (data) => memory.applyMemories((data as ApiEvents['memory.changed']).memories)),
             rpc.onEvent('settings.changed', (data) => settingsActions.applyRemoteSettings((data as ApiEvents['settings.changed']).settings)),
             rpc.onHello(() => {
                 // A restarted backend: reload everything once it is up.
@@ -266,6 +271,7 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
         ...generation,
         ...lorebook,
         ...characters,
+        ...memory,
         start,
         init,
         dispose,
