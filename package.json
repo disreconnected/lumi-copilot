@@ -12,6 +12,8 @@
     "sync": "bun run scripts/build.mjs && bun run scripts/dev-sync.mjs"
   },
   "dependencies": {
+    "dompurify": "^3.5.0",
+    "marked": "^18.3.0",
     "preact": "^11.2.0"
   },
   "devDependencies": {
