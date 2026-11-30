@@ -4,7 +4,7 @@ import type { ComponentChildren } from 'preact';
 export type IconName =
     | 'bot' | 'ghost' | 'sliders' | 'x' | 'chevronDown' | 'chevronLeft' | 'chevronRight' | 'plus' | 'pencil' | 'trash'
     | 'download' | 'upload' | 'clock' | 'send' | 'stop' | 'regen' | 'forward' | 'zap' | 'eye' | 'copy' | 'check' | 'star'
-    | 'starFill' | 'arrowUp' | 'arrowDown' | 'rotateCcw' | 'save' | 'link';
+    | 'starFill' | 'arrowUp' | 'arrowDown' | 'rotateCcw' | 'save' | 'link' | 'book' | 'search';
 
 const PATHS: Record<IconName, ComponentChildren> = {
     bot: (
@@ -60,6 +60,13 @@ const PATHS: Record<IconName, ComponentChildren> = {
     arrowDown: <path d="M12 5v14m7-7-7 7-7-7" />,
     rotateCcw: <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5" />,
     save: <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8" />,
+    book: <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />,
+    search: (
+        <>
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+        </>
+    ),
     link: <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />,
 };
 

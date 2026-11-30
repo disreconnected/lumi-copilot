@@ -271,6 +271,18 @@ export function updateMessage(session: Session, messageId: string, patch: Partia
     });
 }
 
+/** Write content and history lines into a swipe that is not the shown one (use updateMessage for the shown one). */
+export function updateSwipe(session: Session, messageId: string, swipeIndex: number, patch: { content: string; historyLines?: string[] }): Session {
+    return updateMessageAt(session, messageId, (message) => {
+        if (!message.swipes?.[swipeIndex]) return message;
+        const swipes = message.swipes.slice();
+        const swipe: Swipe = { ...swipes[swipeIndex], content: patch.content };
+        if (patch.historyLines?.length) swipe.historyLines = patch.historyLines.slice();
+        swipes[swipeIndex] = swipe;
+        return { ...message, swipes };
+    });
+}
+
 export function deleteMessage(session: Session, messageId: string): Session {
     const index = session.messages.findIndex((m) => m.id === messageId);
     if (index === -1) return session;

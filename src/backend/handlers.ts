@@ -22,6 +22,8 @@ import { OVERRIDE_KEYS } from '../shared/settings';
 import type { Bucket, CopilotMessage, Session } from '../shared/types';
 import { createGenerator, type GenerateOptions } from './generate';
 import { getCharacterName, getChatInfo, type Deps } from './gather';
+import { createLorebookHandlers } from './lorebook-handlers';
+import { createLorebooks } from './lorebooks';
 import type { Handler, HandlerContext } from './rpc-server';
 import { Store, type LogFn } from './store';
 
@@ -71,7 +73,10 @@ function isOverrideKey(key: string): boolean {
 export function createBackend(spindle: SpindleAPI, options: BackendOptions) {
     const log = options.log ?? makeLog(spindle);
     const deps: Deps = { spindle, log };
-    let broadcast: (name: keyof ApiEvents, data: unknown, userId: string) => void = () => {};
+    let broadcast: (name: keyof ApiEvents, data: unknown, userId: string | undefined) => void = () => {};
+    // World book events are not always tied to a user; then every frontend is told (broadcast without a userId).
+    const lorebooks = createLorebooks(deps, { onChanged: (userId, bookId) => broadcast('lorebook.changed', { bookId }, userId) });
+    deps.lorebooks = lorebooks;
 
     const store = new Store(spindle.userStorage, {
         debounceMs: options.debounceMs,
@@ -169,13 +174,15 @@ export function createBackend(spindle: SpindleAPI, options: BackendOptions) {
         'generate.regenerate': (params, ctx) => generator.regenerate(ctx, params),
         'generate.continue': (params, ctx) => generator.continue(ctx, params),
         'generate.preview': (params, ctx) => generator.preview(ctx, params),
+
+        ...createLorebookHandlers(deps, store, lorebooks),
     };
 
     return {
         handlers: handlers as unknown as Record<string, Handler>,
         store,
         /** Wire the RPC server's broadcast in once it exists (events go to every frontend of that user). */
-        setBroadcast(fn: (name: keyof ApiEvents, data: unknown, userId: string) => void) {
+        setBroadcast(fn: (name: keyof ApiEvents, data: unknown, userId: string | undefined) => void) {
             broadcast = fn;
         },
         flushAll: () => store.flushAll(),

@@ -24,6 +24,8 @@ export type GenerationKind = 'send' | 'regenerate' | 'continue';
 export interface ToastState {
     id: number;
     text: string;
+    /** 'error' (default, red) or 'success' (green). */
+    tone: 'error' | 'success';
 }
 
 /** An in-window dialog asking for a name (and optionally a checkbox). Resolved through DialogRequest.resolve. */
@@ -67,7 +69,7 @@ export interface Env {
     api: TypedApi;
     rpc: RpcClient;
     ctx: SpindleFrontendContext;
-    toast(text: string): void;
+    toast(text: string, tone?: ToastState['tone']): void;
     confirm(options: { title: string; message: string; confirmLabel?: string; danger?: boolean }): Promise<boolean>;
     activeSession(): Session | null;
     /** chatId + sessionId of the active session, or null when there is no chat or no session. */

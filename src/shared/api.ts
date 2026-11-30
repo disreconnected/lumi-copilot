@@ -120,8 +120,10 @@ export interface Api {
      * applied changes that failed. `results` lines up with `apply`.
      */
     'lorebook.resolve': {
-        params: { chatId: string; sessionId: string; messageId: string; apply: LbChange[]; reject: LbChange[]; dismiss: LbChange[]; keep: LbChange[] };
-        result: { bucket: Bucket; results: { ok: boolean; error?: string }[] };
+        /** `swipeIndex`: the swipe the card was shown on; the result is written there even if another swipe is shown by then. */
+        params: { chatId: string; sessionId: string; messageId: string; swipeIndex?: number; apply: LbChange[]; reject: LbChange[]; dismiss: LbChange[]; keep: LbChange[] };
+        /** `note`: an applied change worth a word, e.g. a new book that could not be linked to a character. */
+        result: { bucket: Bucket; results: { ok: boolean; error?: string; note?: string }[] };
     };
 }
 

@@ -1,7 +1,7 @@
 import type { CharField, CopilotSettings } from '../../../shared/settings';
 import { useAppState, useController } from '../context';
 import { Section, Toggle } from '../ui';
-import { CONTEXT_FIELDS, FieldControl, GENERATION_FIELDS } from './fields';
+import { CONTEXT_FIELDS, FieldControl, GENERATION_FIELDS, LOREBOOK_FIELDS, LOREBOOK_PROMPT_FIELD } from './fields';
 import { ProfilesSection } from './profiles-section';
 import { PromptSection } from './prompt-section';
 import { QuickPromptsSection } from './quick-prompts-section';
@@ -58,6 +58,17 @@ export function GlobalTab() {
                             onChange={(checked) => controller.updateSettings({ charEditFields: { ...settings.charEditFields, [field]: checked } })}
                         />
                     ))}
+                </div>
+            </Section>
+            <Section title="Lorebooks">
+                {LOREBOOK_FIELDS.map((def) => (
+                    <FieldControl key={def.key} def={def} value={value(def.key)} onChange={change(def.key)} connections={connections} />
+                ))}
+                <FieldControl def={LOREBOOK_PROMPT_FIELD} value={settings.lorebookManagePrompt} onChange={change('lorebookManagePrompt')} connections={connections} />
+                <div class="lcp-btn-row">
+                    <button type="button" class="lcp-btn" disabled={!settings.lorebookManagePrompt} onClick={() => controller.updateSettings({ lorebookManagePrompt: '' })}>
+                        Reset to default
+                    </button>
                 </div>
             </Section>
             <PromptSection />

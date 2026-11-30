@@ -1,6 +1,9 @@
 // Pure helpers for session overrides and profile state. They do not call src/shared/settings.ts, so they stay testable
 // on their own; the controller uses pruneOverrides/applyProfile/snapshotProfile from there at runtime.
-import { DEFAULT_SYSTEM_PROMPT } from '../../shared/prompts';
+import { DEFAULT_LB_MANAGE_PROMPT, DEFAULT_SYSTEM_PROMPT } from '../../shared/prompts';
+
+/** Text settings where '' means "use the built-in text": the default text and '' are the same value. */
+const DEFAULT_TEXTS: Record<string, string> = { systemPrompt: DEFAULT_SYSTEM_PROMPT, lorebookManagePrompt: DEFAULT_LB_MANAGE_PROMPT };
 
 export function deepEqual(a: unknown, b: unknown): boolean {
     if (Object.is(a, b)) return true;
@@ -31,11 +34,11 @@ export function effectiveValue<T>(globals: Record<string, unknown>, overrides: O
 
 /**
  * What to store when the user sets `key` to `value` in a session: `null` (delete the override) when the value equals
- * the global, otherwise the value itself. The system prompt treats '' and the default text as the same value.
+ * the global, otherwise the value itself. The prompts with a built-in text treat '' and that text as the same value.
  */
 export function overrideToStore(globals: Record<string, unknown>, key: string, value: unknown): unknown {
     let next = value;
-    if (key === 'systemPrompt' && next === DEFAULT_SYSTEM_PROMPT) next = '';
+    if (key in DEFAULT_TEXTS && next === DEFAULT_TEXTS[key]) next = '';
     return deepEqual(next, globals[key]) ? null : next;
 }
 

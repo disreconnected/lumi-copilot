@@ -18,7 +18,7 @@ export interface FakeOptions {
     character?: Record<string, unknown> | null;
     characters?: Record<string, Record<string, unknown>>;
     messages?: RawMessage[];
-    persona?: { name: string; description: string } | null;
+    persona?: { name: string; description: string; attached_world_book_id?: string | null } | null;
     scripts?: unknown[];
     capabilities?: Record<string, number> | null;
     /** Make getMessages throw whenever it is called with options. */
@@ -27,6 +27,10 @@ export interface FakeOptions {
     tokens?: boolean;
     files?: Map<string, string>;
     streamDelayMs?: number;
+    /** World books and their entries (partial entries get full defaults). */
+    books?: Array<{ id: string; name: string }>;
+    entries?: Record<string, Array<Record<string, unknown>>>;
+    globalBooks?: string[];
 }
 
 export interface StreamCall {
@@ -75,7 +79,40 @@ export function createFakeSpindle(options: FakeOptions = {}) {
         macros: [] as string[],
         writes: [] as string[], // anything that would change the roleplay chat
         logs: [] as string[],
+        bookPages: [] as Array<{ offset: number; limit: number }>,
+        entryPages: [] as Array<{ bookId: string; offset: number; limit: number }>,
+        /** Every world book / character write: { op, ...args } */
+        wbWrites: [] as Array<Record<string, any>>,
+        getGlobal: 0,
     };
+    let entrySeq = 0;
+    const wbBooks: Array<{ id: string; name: string; description: string; metadata: Record<string, unknown> }> = (options.books ?? []).map((b) => ({
+        description: '',
+        metadata: {},
+        ...b,
+    }));
+    const wbEntries = new Map<string, any[]>();
+    const makeEntry = (bookId: string, partial: Record<string, unknown>) => {
+        const id = (partial.id as string) ?? `e${++entrySeq}`;
+        return {
+            id, uid: id, world_book_id: bookId, key: [], keysecondary: [], content: '', comment: '', position: 0, depth: 4, role: null, order_value: 100,
+            selective: false, constant: false, disabled: false, group_name: '', group_override: false, group_weight: 100, probability: 100,
+            scan_depth: null, exclude_greeting: false, case_sensitive: false, match_whole_words: false, automation_id: null, use_regex: false,
+            prevent_recursion: false, exclude_recursion: false, delay_until_recursion: false, priority: 10, sticky: 0, cooldown: 0, delay: 0,
+            selective_logic: 0, use_probability: true, vectorized: false, extensions: {}, created_at: 0, updated_at: 0,
+            ...partial,
+        };
+    };
+    for (const [bookId, list] of Object.entries(options.entries ?? {})) wbEntries.set(bookId, list.map((e) => makeEntry(bookId, e)));
+    const findEntry = (id: string) => {
+        for (const list of wbEntries.values()) {
+            const entry = list.find((e) => e.id === id);
+            if (entry) return { list, entry };
+        }
+        return null;
+    };
+    const handlers = new Map<string, Array<(payload: unknown, userId?: string) => void>>();
+    const characterStore = new Map<string, any>();
     let script: Step[] = ['ok'];
     let getJsonDelay = 0;
     let failReads = false;
@@ -87,6 +124,8 @@ export function createFakeSpindle(options: FakeOptions = {}) {
             ? null
             : { id: 'char1', name: 'Alice', description: 'A baker.', personality: '', scenario: '', first_mes: '', mes_example: '', creator_notes: '', system_prompt: '', post_history_instructions: '', tags: ['cozy'], alternate_greetings: [], extensions: { depth_prompt: { prompt: 'note', depth: 4 } }, ...(options.character ?? {}) };
     const messages = options.messages ?? [];
+    if (character) characterStore.set(character.id as string, character);
+    for (const [id, c] of Object.entries(options.characters ?? {})) characterStore.set(id, { id, ...c });
 
     async function* runScript(request: any, kind: StreamCall['kind']): AsyncGenerator<any, void, void> {
         calls.stream.push({ kind, request });
@@ -164,8 +203,19 @@ export function createFakeSpindle(options: FakeOptions = {}) {
         },
         characters: {
             async get(id: string) {
-                if (options.characters?.[id]) return { id, ...options.characters[id] };
-                return character && id === character.id ? character : null;
+                const found = characterStore.get(id);
+                if (!found) return null;
+                const extensions = found.extensions ?? {};
+                return { ...found, world_book_ids: (extensions.world_book_ids as string[] | undefined) ?? found.world_book_ids ?? [] };
+            },
+            async update(id: string, input: Record<string, any>) {
+                calls.wbWrites.push({ op: 'characters.update', id, input });
+                const found = characterStore.get(id);
+                if (!found) throw new Error('Character not found');
+                // Like the REST API: extensions is replaced, not merged.
+                const next = { ...found, ...(input.extensions ? { extensions: input.extensions } : {}), ...(input.world_book_ids ? { world_book_ids: input.world_book_ids } : {}) };
+                characterStore.set(id, next);
+                return next;
             },
         },
         personas: {
@@ -175,6 +225,64 @@ export function createFakeSpindle(options: FakeOptions = {}) {
             async getActive() {
                 return options.persona === undefined ? { id: 'p1', name: 'Sam', description: 'A traveller.' } : options.persona;
             },
+        },
+        world_books: {
+            async list(opts?: { limit?: number; offset?: number }) {
+                const offset = opts?.offset ?? 0;
+                const limit = Math.min(1000, opts?.limit ?? 1000);
+                calls.bookPages.push({ offset, limit });
+                return { data: wbBooks.slice(offset, offset + limit).map((b) => ({ ...b })), total: wbBooks.length };
+            },
+            async get(id: string) {
+                return wbBooks.find((b) => b.id === id) ?? null;
+            },
+            async create(input: { name: string; description?: string }) {
+                calls.wbWrites.push({ op: 'world_books.create', input });
+                const book = { id: `b_new${wbBooks.length + 1}`, name: input.name, description: input.description ?? '', metadata: {} };
+                wbBooks.push(book);
+                wbEntries.set(book.id, []);
+                return book;
+            },
+            async getGlobal() {
+                calls.getGlobal++;
+                return options.globalBooks ?? [];
+            },
+            entries: {
+                async list(bookId: string, opts?: { limit?: number; offset?: number }) {
+                    const offset = opts?.offset ?? 0;
+                    const limit = Math.min(1000, opts?.limit ?? 1000);
+                    calls.entryPages.push({ bookId, offset, limit });
+                    const list = wbEntries.get(bookId) ?? [];
+                    return { data: list.slice(offset, offset + limit).map((e) => ({ ...e })), total: list.length };
+                },
+                async get(id: string) {
+                    return findEntry(id)?.entry ?? null;
+                },
+                async create(bookId: string, input: Record<string, unknown>) {
+                    calls.wbWrites.push({ op: 'entries.create', bookId, input });
+                    const entry = makeEntry(bookId, input);
+                    wbEntries.set(bookId, [...(wbEntries.get(bookId) ?? []), entry]);
+                    return entry;
+                },
+                async update(id: string, input: Record<string, unknown>) {
+                    calls.wbWrites.push({ op: 'entries.update', id, input });
+                    const found = findEntry(id);
+                    if (!found) throw new Error('Entry not found');
+                    Object.assign(found.entry, input); // partial, as verified on a scratch book
+                    return found.entry;
+                },
+                async delete(id: string) {
+                    calls.wbWrites.push({ op: 'entries.delete', id });
+                    const found = findEntry(id);
+                    if (!found) return false;
+                    found.list.splice(found.list.indexOf(found.entry), 1);
+                    return true;
+                },
+            },
+        },
+        on(event: string, handler: (payload: unknown, userId?: string) => void) {
+            handlers.set(event, [...(handlers.get(event) ?? []), handler]);
+            return () => handlers.set(event, (handlers.get(event) ?? []).filter((h) => h !== handler));
         },
         regex_scripts: {
             async getActive() {
@@ -228,6 +336,21 @@ export function createFakeSpindle(options: FakeOptions = {}) {
         setGetJsonDelay(ms: number) {
             getJsonDelay = ms;
         },
+        /** Deliver a host event to the backend's subscribers. */
+        emit(event: string, payload: unknown, userId?: string) {
+            for (const handler of handlers.get(event) ?? []) handler(payload, userId);
+        },
+        /** World book data, for changing it behind the backend's back (what another Lumiverse client would do). */
+        world: {
+            books: wbBooks,
+            entries: wbEntries,
+            addEntry: (bookId: string, partial: Record<string, unknown>) => {
+                const entry = makeEntry(bookId, partial);
+                wbEntries.set(bookId, [...(wbEntries.get(bookId) ?? []), entry]);
+                return entry;
+            },
+            character: (id: string) => characterStore.get(id),
+        },
     };
 }
 
@@ -242,7 +365,7 @@ export interface CallOptions {
 export function createHarness(options: FakeOptions = {}, backendOptions: { debounceMs?: number; coalesceMs?: number; syncMs?: number } = {}) {
     const fake = createFakeSpindle(options);
     const backend = createBackend(fake.spindle, { version: 'test', debounceMs: 20, coalesceMs: 0, syncMs: 0, ...backendOptions });
-    const events: Array<{ name: string; data: unknown; userId: string }> = [];
+    const events: Array<{ name: string; data: unknown; userId: string | undefined }> = [];
     backend.setBroadcast((name, data, userId) => events.push({ name, data, userId }));
 
     async function call<M extends ApiMethod>(

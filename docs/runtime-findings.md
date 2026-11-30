@@ -128,3 +128,46 @@ Notes:
 - Opening a chat writes an empty session file for it. ST-Copilot does the same (spec Part 2, storage load step 8).
 - Lumiverse shows "Extension update available: Copilot" while the installed clone differs from GitHub. Run
   `git -C "G:/Lumiverse Data/extensions/lumi_copilot/repo" checkout -- dist` before using Lumiverse's Update.
+
+## Phase 2 test in Lumiverse (2026-11-30)
+
+The test ran on the "Cocolia" chat (read only), plus a scratch character, chat and lorebook that were deleted
+afterwards. The Copilot settings matched the backup exactly at the end.
+
+Passed:
+
+- **Scanner on a large book:** the chat book "Honkai Star Rail" has 1509 entries. It is read across two pages, and
+  `lorebook.overview` takes about 0.6 s. The scan picks 35 entries for the Cocolia chat (Cocolia, Bronya, Belobog,
+  Silvermane Guards and so on), with nothing omitted. The chat's `wi_state` cannot serve as ground truth: its ids
+  belong to no book attached to this chat.
+- **Scanner on the scratch book:** the constant entry is in. The keyword entry stays out until a Copilot message
+  mentions its key, since Copilot's own messages are scanned too.
+- **Patch proposal:** the model gave the real entry id. The card validated, and the diff showed only `212` → `230`
+  highlighted. After Apply, only `content` changed. The block was removed from the message, a history line was
+  added and the toast said "Change applied."
+- **Reject + add into a new book:** the reject line names the entry. The add created "LCP Scratch Extra", appended
+  it to the character's `extensions.world_book_ids` with the other extension keys intact, and created the entry.
+  The rejected patch was never written.
+- **Manager:** the override cycle (force on, force off, default) and the book toggle (selected, excluded, default)
+  each change the scan as expected. Save sends only the edited field. New entry works, and Delete asks through the
+  host confirm, which stacks above the Manager.
+- **Events:** an entry edited through REST outside Copilot raises `lorebook.changed` with the book id, and the
+  next read shows the change at once (the cache is dropped).
+
+Fixed after the test and the code review:
+
+- History lines named entries `Entry #<id>` when the model gave no name. They now use the entry's own name.
+- The Manager re-split keys that contain a comma when only another field was saved.
+- An exact entry id lost to a name match from the active-entries hint in another book.
+- Emptying the Keys box on a card made the entry constant. Empty now keeps the original keys; the Constant toggle
+  is the way to make an entry constant.
+- An apply that is still running wrote to whichever swipe is shown when it finishes. The card now sends its swipe.
+- A book that cannot be linked to a character (group chat, or a chat without a character) now gets a note on the
+  toast.
+- Items left on a card are validated again after an apply.
+
+Notes:
+
+- The browser pane was hidden during the test, so screenshots did not show host modals. The checks read the DOM
+  instead.
+- `GET /api/v1/world-books/<id>/entries/<entryId>` does not exist; the SPA answers it with HTML.

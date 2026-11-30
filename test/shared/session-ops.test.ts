@@ -23,6 +23,7 @@ import {
     truncateAfter,
     truncateFrom,
     updateMessage,
+    updateSwipe,
 } from '../../src/shared/session-ops';
 import type { Bucket, CopilotMessage, Session } from '../../src/shared/types';
 
@@ -292,6 +293,17 @@ describe('message ops', () => {
         const next = updateMessage(session('s', { messages: [message] }), 'm1', { content: 'b2' });
         expect(next.messages[0].swipes).toEqual([{ content: 'a' }, { content: 'b2' }]);
         expect(next.messages[0].content).toBe('b2');
+    });
+
+    test('updateSwipe writes a swipe that is not shown and leaves the shown one alone', () => {
+        const message = msg('m1', 'assistant', 'b');
+        message.swipes = [{ content: 'a', historyLines: ['old'] }, { content: 'b' }];
+        message.swipeIndex = 1;
+        const next = updateSwipe(session('s', { messages: [message] }), 'm1', 0, { content: 'a2', historyLines: ['old', 'new'] });
+        expect(next.messages[0].swipes).toEqual([{ content: 'a2', historyLines: ['old', 'new'] }, { content: 'b' }]);
+        expect(next.messages[0].content).toBe('b');
+        expect(next.messages[0].swipeIndex).toBe(1);
+        expect(message.swipes[0].content).toBe('a');
     });
 
     test('deleteMessage / truncateAfter / truncateFrom', () => {

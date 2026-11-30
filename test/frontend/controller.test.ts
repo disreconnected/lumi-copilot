@@ -296,3 +296,49 @@ test('the CTX maximum follows chat growth and keeps "all" sticky', async () => {
     expect(controller.store.get().settings.contextDepth).toBe(12);
     controller.dispose();
 });
+
+test('lorebook.resolve: the returned bucket replaces the store bucket and results are handed back', async () => {
+    const handlers = baseHandlers();
+    const seen: any[] = [];
+    handlers['lorebook.resolve'] = (params) => {
+        seen.push(params);
+        return {
+            bucket: bucket(params.chatId, [message('m1', 'assistant', 'rewritten')]),
+            results: [{ ok: true }, { ok: false, error: 'Entry not found' }],
+        };
+    };
+    const { controller } = setup(handlers);
+    controller.start();
+    await wait(20);
+    const change = { action: 'edit' as const, uid: '1', worldName: 'Book' };
+    const results = await controller.resolveProposal('m1', { apply: [change, change], reject: [], dismiss: [], keep: [] });
+    expect(results).toEqual([{ ok: true }, { ok: false, error: 'Entry not found' }]);
+    expect(seen[0]).toMatchObject({ chatId: 'a', sessionId: 's_a', messageId: 'm1' });
+    expect(controller.store.get().bucket?.sessions[0].messages[0].content).toBe('rewritten');
+    controller.dispose();
+});
+
+test('lorebook.resolve failing leaves the bucket alone, toasts, and returns null', async () => {
+    const handlers = baseHandlers();
+    handlers['lorebook.resolve'] = () => {
+        throw new Error('Backend down');
+    };
+    const { controller } = setup(handlers);
+    controller.start();
+    await wait(20);
+    const before = controller.store.get().bucket;
+    const results = await controller.resolveProposal('m1', { apply: [], reject: [], dismiss: [], keep: [] });
+    expect(results).toBeNull();
+    expect(controller.store.get().bucket).toBe(before);
+    expect(controller.store.get().toast).toMatchObject({ text: 'Backend down', tone: 'error' });
+    controller.dispose();
+});
+
+test('toast tone defaults to error and can be success', async () => {
+    const { controller } = setup(baseHandlers());
+    controller.env.toast('plain');
+    expect(controller.store.get().toast?.tone).toBe('error');
+    controller.env.toast('[LB] Change applied.', 'success');
+    expect(controller.store.get().toast?.tone).toBe('success');
+    controller.dispose();
+});

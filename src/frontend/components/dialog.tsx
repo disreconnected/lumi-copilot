@@ -52,7 +52,7 @@ export function Toast() {
     const { toast } = useAppState();
     if (!toast) return null;
     return (
-        <div class="lcp-toast" role="status" key={toast.id}>
+        <div class={`lcp-toast${toast.tone === 'success' ? ' lcp-success' : ''}`} role="status" key={toast.id}>
             <span>{toast.text}</span>
             <button type="button" class="lcp-iconbtn lcp-small" title="Dismiss" onClick={() => controller.dismissToast()}>
                 <Icon name="x" size={12} />

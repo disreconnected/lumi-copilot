@@ -104,6 +104,8 @@ This phase alone already answers the original request.
 
 ### Phase 2: lorebooks
 
+**Status: done and tested in Lumiverse on 2026-11-30** (see `runtime-findings.md`, "Phase 2 test").
+
 Design and contracts: `docs/phase2-design.md`.
 
 1. Lorebook selection and scanner: books from global, character, persona and chat sources; three-state book toggle;

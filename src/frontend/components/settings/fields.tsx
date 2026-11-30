@@ -1,11 +1,11 @@
 // Field definitions shared by the Global and "This session" settings tabs.
 import type { CopilotSettings } from '../../../shared/settings';
-import { DEFAULT_SYSTEM_PROMPT } from '../../../shared/prompts';
+import { DEFAULT_LB_MANAGE_PROMPT, DEFAULT_SYSTEM_PROMPT } from '../../../shared/prompts';
 import type { ConnectionOption } from '../../controller/types';
 import { Field, NumberField, SelectField, TextAreaField, Toggle } from '../ui';
 import type { ComponentChildren } from 'preact';
 
-export type FieldKind = 'toggle' | 'number' | 'textarea' | 'connection' | 'streaming' | 'systemPrompt';
+export type FieldKind = 'toggle' | 'number' | 'textarea' | 'connection' | 'streaming' | 'systemPrompt' | 'defaultText';
 
 export interface FieldDef {
     key: keyof CopilotSettings;
@@ -15,6 +15,8 @@ export interface FieldDef {
     min?: number;
     max?: number;
     rows?: number;
+    /** kind 'defaultText': the text used when the setting is empty (shown in the box; typing it back stores ''). */
+    defaultText?: string;
 }
 
 export const GENERATION_FIELDS: FieldDef[] = [
@@ -35,6 +37,23 @@ export const CONTEXT_FIELDS: FieldDef[] = [
     { key: 'applyRegexToContext', kind: 'toggle', label: 'Apply regex scripts', hint: 'Clean roleplay messages with your regex scripts.' },
 ];
 
+export const LOREBOOK_FIELDS: FieldDef[] = [
+    { key: 'lorebookAutoKeyword', kind: 'toggle', label: 'Auto-keywords', hint: 'Also send entries whose keys appear in recent messages. Off: only selected books and forced entries.' },
+    { key: 'lorebookSTScanDepth', kind: 'number', label: 'Roleplay scan depth', hint: 'Roleplay messages scanned for keywords.', min: 0, max: 200 },
+    { key: 'lorebookCopilotScanDepth', kind: 'number', label: 'Copilot scan depth', hint: 'Copilot messages scanned for keywords (0 = all).', min: 0, max: 200 },
+    { key: 'lorebookMaxEntries', kind: 'number', label: 'Max entries', hint: 'Most entries in the lorebook block sent to Copilot (0 = no limit).', min: 0, max: 5000 },
+    { key: 'lorebookAIManageEnabled', kind: 'toggle', label: 'AI lorebook management', hint: 'Let Copilot propose lorebook changes you can apply from a card.' },
+];
+
+export const LOREBOOK_PROMPT_FIELD: FieldDef = {
+    key: 'lorebookManagePrompt',
+    kind: 'defaultText',
+    label: 'Lorebook management prompt',
+    hint: 'Empty uses the default. {{active_lorebooks}} and {{lorebook_output}} are placeholders filled in when the prompt is sent.',
+    rows: 8,
+    defaultText: DEFAULT_LB_MANAGE_PROMPT,
+};
+
 export const SYSTEM_PROMPT_FIELD: FieldDef = { key: 'systemPrompt', kind: 'systemPrompt', label: 'System prompt', hint: 'Instructions for Copilot itself.', rows: 8 };
 
 /** Session overrides the UI offers, in display order. */
@@ -45,6 +64,9 @@ export const OVERRIDE_FIELDS: FieldDef[] = [
     GENERATION_FIELDS[1],
     GENERATION_FIELDS[2],
     ...CONTEXT_FIELDS.slice(2),
+    LOREBOOK_FIELDS[0],
+    LOREBOOK_FIELDS[4],
+    LOREBOOK_PROMPT_FIELD,
     GENERATION_FIELDS[3],
     SYSTEM_PROMPT_FIELD,
 ];
@@ -56,7 +78,7 @@ export function connectionOptions(connections: ConnectionOption[], current: stri
     return options;
 }
 
-const isInline = (kind: FieldKind) => kind !== 'textarea' && kind !== 'systemPrompt';
+const isInline = (kind: FieldKind) => kind !== 'textarea' && kind !== 'systemPrompt' && kind !== 'defaultText';
 
 /** One labelled control. `value` is the effective value; `onChange` receives the new one. */
 export function FieldControl(props: {
@@ -91,6 +113,15 @@ export function FieldControl(props: {
                     value={String(value ?? '') || DEFAULT_SYSTEM_PROMPT}
                     rows={def.rows}
                     onCommit={(text) => onChange(text === DEFAULT_SYSTEM_PROMPT ? '' : text)}
+                />
+            );
+            break;
+        case 'defaultText':
+            control = (
+                <TextAreaField
+                    value={String(value ?? '') || def.defaultText || ''}
+                    rows={def.rows}
+                    onCommit={(text) => onChange(text === def.defaultText ? '' : text)}
                 />
             );
             break;

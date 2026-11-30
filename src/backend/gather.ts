@@ -3,14 +3,18 @@
 import type { CharacterDTO, ChatDTO, DryRunResultDTO, PersonaDTO, RegexScriptDTO, SpindleAPI } from 'lumiverse-spindle-types';
 import type { ChatInfo } from '../shared/api';
 import { assembleMessages } from '../shared/context';
+import { buildLorebookContext, buildLorebookInstructions, buildScanText, expandOutlets } from '../shared/lorebook';
 import type { EffectiveSettings } from '../shared/settings';
-import type { CharacterInfo, CopilotMessage, LlmMessage, RoleplayMessage, Session } from '../shared/types';
+import type { ActiveEntry, CharacterInfo, CopilotMessage, LbBook, LlmMessage, RoleplayMessage, Session } from '../shared/types';
+import type { Lorebooks } from './lorebooks';
 import { createRegexRunner, type RegexRunner } from './regex';
 import type { LogFn } from './store';
 
 export interface Deps {
     spindle: SpindleAPI;
     log: LogFn;
+    /** World book access (lorebook features). Without it Copilot sends no lorebook context. */
+    lorebooks?: Lorebooks;
 }
 
 /** The fields of a `spindle.chat.getMessages` row that Copilot reads. */
@@ -132,6 +136,13 @@ async function loadCharacters(deps: Deps, userId: string, ids: string[]): Promis
         ids.slice(0, 12).map((id) => safe(deps, `characters.get(${id})`, () => deps.spindle.characters.get(id, userId), null)),
     );
     return rows.filter((c): c is CharacterDTO => c !== null);
+}
+
+/** The chat's characters as buildMessages sees them: group detection from the recent messages, members loaded. */
+export async function loadChatCharacters(deps: Deps, userId: string, chat: ChatDTO): Promise<{ isGroup: boolean; characters: CharacterDTO[] }> {
+    const recent = await safe(deps, 'chat.getMessages', () => fetchMessages(deps, chat.id, 30), [] as RawMessage[]);
+    const { isGroup, characterIds } = detectGroup(chat, recent);
+    return { isGroup, characters: await loadCharacters(deps, userId, characterIds) };
 }
 
 export async function getChatInfo(deps: Deps, userId: string, chatId: string): Promise<ChatInfo> {
@@ -281,6 +292,93 @@ async function collectRoleplay(
     return out;
 }
 
+// ---- lorebooks --------------------------------------------------------------------------------------------------
+
+export interface LorebookState {
+    /** Every active book of the chat, excluded ones too (outlets and the manager use all of them). */
+    books: LbBook[];
+    /** The context block (excluded books left out) and what went into it. */
+    block: string;
+    active: ActiveEntry[];
+    omitted: number;
+}
+
+export interface LorebookStateInput {
+    userId: string;
+    chatId: string;
+    chat: ChatDTO;
+    characters: CharacterDTO[];
+    settings: EffectiveSettings;
+    session: Session | null;
+    /** Copilot history for the scan (the session's messages for generation or for the manager). */
+    history: CopilotMessage[];
+    pendingUserText: string | null;
+    /** Roleplay messages already collected for the prompt; reused for the scan when they reach far enough. */
+    collected?: { messages: RoleplayMessage[]; depth: number; picked: boolean };
+    /** undefined: build one from the chat's scripts (when applyRegexToContext is on). */
+    regex?: RegexRunner | null;
+}
+
+async function makeRegex(deps: Deps, userId: string, chatId: string, chat: ChatDTO, settings: EffectiveSettings): Promise<RegexRunner | null> {
+    if (!settings.applyRegexToContext) return null;
+    const scripts = await safe(
+        deps,
+        'regex_scripts.getActive',
+        () => deps.spindle.regex_scripts.getActive({ target: 'prompt', chatId, characterId: chat.character_id || undefined, userId }),
+        [] as RegexScriptDTO[],
+    );
+    return scripts.length ? createRegexRunner(scripts, (text) => resolveMacros(deps, userId, chatId, chat.character_id || undefined, text)) : null;
+}
+
+/** The roleplay messages the keyword scan reads: the picked ones, else the last `depth` messages, regex-cleaned. */
+async function collectScanMessages(deps: Deps, input: LorebookStateInput, depth: number): Promise<RoleplayMessage[]> {
+    const { userId, chatId, chat, settings, session, collected } = input;
+    const picks = session?.pickedChatIndices?.length ? new Set(session.pickedChatIndices) : null;
+    if (picks && collected?.picked) return collected.messages;
+    if (!picks && collected && !collected.picked && collected.depth >= depth) return collected.messages.slice(-depth);
+    const regex = input.regex !== undefined ? input.regex : await makeRegex(deps, userId, chatId, chat, settings);
+    const raw = await fetchMessages(deps, chatId, picks ? undefined : depth);
+    return collectRoleplay(raw, picks, regex);
+}
+
+/**
+ * Active books and the lorebook context block, computed one way for generation, the payload inspector, the Lorebook
+ * Manager and proposal validation (so "what is in context" is the same everywhere).
+ */
+export async function buildLorebookState(deps: Deps, input: LorebookStateInput): Promise<LorebookState> {
+    const { settings } = input;
+    const books = deps.lorebooks ? await deps.lorebooks.activeBooksFor(input.userId, input.chat, input.characters) : [];
+    const excluded = new Set(Array.isArray(settings.lorebookExcludedBooks) ? settings.lorebookExcludedBooks : []);
+    const used = books.filter((book) => !excluded.has(book.id));
+    if (!used.length) return { books, block: '', active: [], omitted: 0 };
+
+    let scanText = '';
+    if (settings.lorebookAutoKeyword) {
+        const configured = Math.floor(Number(settings.lorebookSTScanDepth));
+        const depth = Math.max(1, Number.isFinite(configured) ? configured : 5);
+        const roleplay = (await safe(deps, 'lorebook scan messages', () => collectScanMessages(deps, input, depth), [] as RoleplayMessage[])).filter(
+            (m) => !m.hidden || settings.includeHiddenMessages,
+        );
+        const copilot: CopilotMessage[] = input.history.filter((m) => !m.pending);
+        if (input.pendingUserText) copilot.push({ id: 'pending', role: 'user', content: input.pendingUserText, timestamp: 0 });
+        scanText = buildScanText(roleplay, copilot, Number(settings.lorebookCopilotScanDepth));
+    }
+
+    const { block, active, omitted } = buildLorebookContext(used, settings, scanText);
+    return { books, block, active, omitted };
+}
+
+/** Expand `{{outlet::name}}` in every text of the outgoing messages (spec 3.2.5). */
+function expandOutletsInMessages(messages: LlmMessage[], books: LbBook[]): LlmMessage[] {
+    return messages.map((message) => {
+        if (typeof message.content === 'string') return { ...message, content: expandOutlets(message.content, books) };
+        return {
+            ...message,
+            content: message.content.map((part) => (part.type === 'text' ? { ...part, text: expandOutlets(part.text, books) } : part)),
+        };
+    });
+}
+
 export async function buildMessages(deps: Deps, input: GatherInput): Promise<LlmMessage[]> {
     const { userId, chatId, settings, session } = input;
     const chat = await readChat(deps, userId, chatId);
@@ -311,7 +409,26 @@ export async function buildMessages(deps: Deps, input: GatherInput): Promise<Llm
         : null;
     const roleplayMessages = await collectRoleplay(raw, picks, regex);
 
-    return assembleMessages({
+    const lorebook = await safe(
+        deps,
+        'lorebook context',
+        () =>
+            buildLorebookState(deps, {
+                userId,
+                chatId,
+                chat,
+                characters,
+                settings,
+                session,
+                history: input.history,
+                pendingUserText: input.pendingUserText,
+                collected: { messages: roleplayMessages, depth, picked: picks !== null },
+                regex,
+            }),
+        null,
+    );
+
+    const messages = assembleMessages({
         settings,
         userName: persona.name,
         personaText: settings.includeUserPersonality ? persona.description : '',
@@ -321,7 +438,10 @@ export async function buildMessages(deps: Deps, input: GatherInput): Promise<Llm
         picked: picks !== null,
         storySummary: settings.includeStorySummary ? extractSummary(chat.metadata) : '',
         roleplaySystemPrompt: settings.includeSystemPrompt ? systemPrompt : '',
+        lorebookBlock: lorebook?.block ?? '',
+        moduleBlocks: [buildLorebookInstructions(settings, lorebook?.active ?? [])],
         history: input.history,
         pendingUserText: input.pendingUserText,
     });
+    return lorebook?.books.length ? expandOutletsInMessages(messages, lorebook.books) : messages;
 }

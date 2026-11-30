@@ -9,6 +9,7 @@ import { createApi } from '../api';
 import type { RpcClient } from '../rpc-client';
 import { chatIdFromEvent } from '../lib/chat-events';
 import { createGenerationActions } from './generation-actions';
+import { createLorebookActions } from './lorebook-actions';
 import { createSessionActions } from './session-actions';
 import { createSettingsActions } from './settings-actions';
 import { createStore } from './store';
@@ -64,10 +65,10 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
         api,
         rpc,
         ctx,
-        toast(text) {
+        toast(text, tone = 'error') {
             if (toastTimer) clearTimeout(toastTimer);
             toastId += 1;
-            store.set({ toast: { id: toastId, text } });
+            store.set({ toast: { id: toastId, text, tone } });
             toastTimer = setTimeout(() => store.set({ toast: null }), 5000);
         },
         async confirm({ title, message, confirmLabel, danger }) {
@@ -111,6 +112,7 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
     const settingsActions = createSettingsActions(env, ask);
     const sessionActions = createSessionActions(env, ask);
     const generation = createGenerationActions(env);
+    const lorebook = createLorebookActions(env);
 
     // ---- chat tracking ---------------------------------------------------------------------------------------
 
@@ -259,6 +261,7 @@ export function createController(ctx: SpindleFrontendContext, rpc: RpcClient) {
         ...settingsActions,
         ...sessionActions,
         ...generation,
+        ...lorebook,
         start,
         init,
         dispose,

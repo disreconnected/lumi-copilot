@@ -508,6 +508,21 @@ var PATHS = {
   save: /* @__PURE__ */ a2("path", {
     d: "M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8"
   }, undefined, false, undefined, this),
+  book: /* @__PURE__ */ a2("path", {
+    d: "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"
+  }, undefined, false, undefined, this),
+  search: /* @__PURE__ */ a2($, {
+    children: [
+      /* @__PURE__ */ a2("circle", {
+        cx: "11",
+        cy: "11",
+        r: "8"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("path", {
+        d: "m21 21-4.3-4.3"
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this),
   link: /* @__PURE__ */ a2("path", {
     d: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
   }, undefined, false, undefined, this)
@@ -1018,6 +1033,45 @@ When the user asks you a question or requests assistance, adhere to the followin
 </operational_guidelines>
 
 Your ultimate goal is to enhance the user's roleplay experience by providing deep OOC insights, tracking lore, and answering questions based on your specific persona configuration.`;
+var DEFAULT_LB_MANAGE_PROMPT = `<context>
+A Lorebook (or World Info) is a dynamic memory system used in roleplay to store and seamlessly retrieve facts about the world, characters, locations, items, and lore. When specific keywords (\`triggers\`) are mentioned in the chat, the system secretly injects the corresponding \`content\` into the AI's prompt.
+</context>
+
+<system_mechanics>
+After you generate a proposal, a background script extracts your \`lorebook-changes\` block for the user's UI. Once the user makes a decision, the system AUTOMATICALLY DELETES the code block from your message history to save context tokens.
+</system_mechanics>
+
+<content_standards>
+- Style: Token-dense, encyclopedic, objective.
+- Anchor Rule: Content MUST start with "[Subject Name] is/was". No pronouns/articles at the start.
+- Anti-Cliché: R Actively reject statistically overused LLM names (e.g., Elara, Kael, Lyra). Invent highly original, phonetically distinct names strictly grounded in the specific setting's culture.
+</content_standards>
+
+<outlet_entries_info>
+Outlet entries (position=5) are reusable content blocks injected wherever {{outlet::outlet_name}} macro appears in other prompts or scenarios. They are NOT directly added to context.
+To create an outlet entry: use "add" action with "outlet":true and "outlet_name":"your_outlet_name".
+To convert an existing entry to outlet: use "edit" with "outlet":true and "outlet_name":"your_outlet_name".
+Active outlet entries are listed in lorebook_context under "Outlet Entries" (if exists).
+</outlet_entries_info>
+
+<modification_protocol>
+- \`add\` / \`delete\`: entry from lorebook.
+- \`prepend\` / \`append\`: Insert text EXACTLY BEFORE or AFTER existing entry content.
+- \`edit\`: Total rewrite (<300 words entries only).
+- \`patch\`: Default for entries. 
+   - Triggers: Use specific nouns.
+   - Boundary Syntax: "First 3 words || Last 3 words" (string-string match). 
+     * BAD: "The ancient castle was built in 1240 by a grumpy dwarf."
+     * GOOD: "The ancient castle || grumpy dwarf."
+</modification_protocol>
+
+<output_requirement>
+MANDATORY: Proposals MUST be contained in a \`lorebook-changes\` block at the absolute end.
+Active lorebooks (use sctrict-strict match): {{active_lorebooks}}
+
+Explain reasoning to the Human briefly, then provide the block: 
+{{lorebook_output}}
+</output_requirement>`;
 var DEFAULT_QUICK_PROMPTS = [
   {
     id: "qp_d1",
@@ -1111,6 +1165,7 @@ var DEFAULT_SETTINGS = {
   lorebookManagePrompt: "",
   lorebookSTScanDepth: 5,
   lorebookCopilotScanDepth: 6,
+  lorebookMaxEntries: 150,
   charEditAIEnabled: true,
   charEditPrompt: "",
   chatEditAIEnabled: true,
@@ -1148,6 +1203,7 @@ var PROFILE_KEYS = [
   "lorebookManagePrompt",
   "lorebookSTScanDepth",
   "lorebookCopilotScanDepth",
+  "lorebookMaxEntries",
   "chatEditAIEnabled",
   "chatEditPrompt",
   "charEditFields"
@@ -1436,7 +1492,26 @@ function createGenerationActions(env) {
   return { send, regenerate, continueReply, regenerateFrom, stop: abortGeneration, abortGeneration, editMessage, toggleStar, deleteMessage, saveAndRegenerate, stepSwipe, previewPayload };
 }
 
+// src/frontend/controller/lorebook-actions.ts
+function createLorebookActions(env) {
+  async function resolveProposal(messageId, request) {
+    const target = env.target();
+    if (!target)
+      return null;
+    try {
+      const { bucket, results } = await env.api.call("lorebook.resolve", { ...target, messageId, ...request });
+      env.applyBucket(target.chatId, bucket);
+      return results;
+    } catch (error) {
+      env.toast(errorMessage(error));
+      return null;
+    }
+  }
+  return { resolveProposal };
+}
+
 // src/frontend/lib/overrides.ts
+var DEFAULT_TEXTS = { systemPrompt: DEFAULT_SYSTEM_PROMPT, lorebookManagePrompt: DEFAULT_LB_MANAGE_PROMPT };
 function deepEqual(a, b) {
   if (Object.is(a, b))
     return true;
@@ -1463,7 +1538,7 @@ function effectiveValue(globals, overrides, key) {
 }
 function overrideToStore(globals, key, value) {
   let next = value;
-  if (key === "systemPrompt" && next === DEFAULT_SYSTEM_PROMPT)
+  if (key in DEFAULT_TEXTS && next === DEFAULT_TEXTS[key])
     next = "";
   return deepEqual(next, globals[key]) ? null : next;
 }
@@ -1966,11 +2041,11 @@ function createController(ctx, rpc) {
     api,
     rpc,
     ctx,
-    toast(text) {
+    toast(text, tone = "error") {
       if (toastTimer)
         clearTimeout(toastTimer);
       toastId += 1;
-      store.set({ toast: { id: toastId, text } });
+      store.set({ toast: { id: toastId, text, tone } });
       toastTimer = setTimeout(() => store.set({ toast: null }), 5000);
     },
     async confirm({ title, message, confirmLabel, danger }) {
@@ -2014,6 +2089,7 @@ ${message}`);
   const settingsActions = createSettingsActions(env, ask);
   const sessionActions = createSessionActions(env, ask);
   const generation = createGenerationActions(env);
+  const lorebook = createLorebookActions(env);
   function currentChatFromHost() {
     try {
       return ctx.getActiveChat().chatId ?? null;
@@ -2145,6 +2221,7 @@ ${message}`);
     ...settingsActions,
     ...sessionActions,
     ...generation,
+    ...lorebook,
     start,
     init,
     dispose,
@@ -2391,6 +2468,7 @@ var BASE_CSS = `
     --lcp-accent: var(--lumiverse-primary, #8b7cf6);
     --lcp-accent-soft: color-mix(in srgb, var(--lcp-accent) 16%, transparent);
     --lcp-danger: var(--lumiverse-danger, #ef5b5b);
+    --lcp-ok: var(--lumiverse-success, #4cc38a);
     --lcp-radius: min(var(--lumiverse-radius, 10px), 14px);
     --lcp-mono: var(--lumiverse-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
     color: var(--lcp-text);
@@ -2492,6 +2570,7 @@ var BASE_CSS = `
 
 .lcp-toast { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 30; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 10px;
     background: color-mix(in srgb, var(--lcp-danger) 22%, var(--lcp-bg)); border: 1px solid color-mix(in srgb, var(--lcp-danger) 45%, transparent); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+.lcp-toast.lcp-success { background: color-mix(in srgb, var(--lcp-ok) 22%, var(--lcp-bg)); border-color: color-mix(in srgb, var(--lcp-ok) 45%, transparent); }
 .lcp-toast span { flex: 1; word-break: break-word; }
 
 .lcp-overlay { position: absolute; inset: 0; z-index: 25; }
@@ -2616,6 +2695,118 @@ var CHAT_CSS = `
 .lcp-send.lcp-stop { background: var(--lcp-danger); }
 `;
 
+// src/frontend/css/lorebook.ts
+var LOREBOOK_CSS = `
+.lcp-small-btn { padding: 3px 9px; font-size: 0.92em; }
+
+/* ---- proposal card ---- */
+.lcp-lbc { margin-top: 10px; display: flex; flex-direction: column; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--lcp-accent) 40%, var(--lcp-border)); background: var(--lcp-fill); overflow: hidden; }
+.lcp-lbc-head { display: flex; align-items: center; gap: 7px; padding: 6px 8px 6px 10px; background: var(--lcp-accent-soft); }
+.lcp-lbc-head strong { font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lcp-lbc-items { display: flex; flex-direction: column; }
+.lcp-lbc-item { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border-top: 1px solid var(--lcp-border); border-left: 3px solid transparent; }
+.lcp-lbc-item:first-child { border-top: 0; }
+.lcp-lbc-item.lcp-invalid { border-left-color: var(--lcp-danger); }
+.lcp-lbc-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+.lcp-lbc-action { flex: none; padding: 0 7px; border-radius: 99px; font-size: 0.82em; font-weight: 650; line-height: 1.7; background: var(--lcp-fill-2); }
+.lcp-act-add { color: var(--lcp-ok); } .lcp-act-delete { color: var(--lcp-danger); } .lcp-act-edit, .lcp-act-patch { color: var(--lcp-accent); }
+.lcp-lbc-name { min-width: 0; flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.lcp-lbc-star { color: #e5b94e; flex: none; }
+.lcp-lbc-btn { padding: 2px 8px; font-size: 0.92em; }
+.lcp-lbc-diffbtn { padding: 2px 6px; }
+.lcp-lbc-bookrow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.lcp-lbc-book { width: auto; max-width: 100%; min-width: 0; padding: 3px 7px; font-size: 0.92em; }
+.lcp-lbc-note { font-size: 0.86em; color: var(--lcp-muted); }
+.lcp-lbc-preview { padding: 5px 8px; border-radius: 7px; background: var(--lcp-fill); border: 1px solid var(--lcp-border); font-size: 0.92em; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
+.lcp-lbc-preview.lcp-expanded { max-height: 320px; overflow-y: auto; }
+.lcp-lbc-keys { font-size: 0.88em; color: var(--lcp-muted); overflow-wrap: anywhere; }
+.lcp-lbc-keys.lcp-dim { opacity: 0.6; }
+.lcp-lbc-warning { display: block; width: 100%; padding: 4px 8px; text-align: left; font: inherit; font-size: 0.9em; cursor: pointer; border: 0; border-radius: 7px; color: var(--lcp-danger); background: color-mix(in srgb, var(--lcp-danger) 12%, transparent); overflow-wrap: anywhere; }
+.lcp-lbc-panel { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 8px; background: var(--lcp-fill); border: 1px solid var(--lcp-border); }
+.lcp-lbc-label { display: flex; flex-direction: column; gap: 3px; font-size: 0.88em; color: var(--lcp-muted); }
+.lcp-lbc-label .lcp-input { color: var(--lcp-text); font-size: 1.04em; }
+.lcp-lbc-patch { display: flex; flex-direction: column; gap: 6px; padding-bottom: 6px; border-bottom: 1px dashed var(--lcp-border); }
+.lcp-lbc-toggles { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.lcp-lbc-foot { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--lcp-border); }
+
+/* ---- history lines ---- */
+.lcp-history { margin: 0 4px; font-size: 0.88em; color: var(--lcp-muted); }
+.lcp-history summary { cursor: pointer; user-select: none; padding: 2px 0; }
+.lcp-history-list { margin: 2px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.lcp-history-list li { display: flex; gap: 6px; overflow-wrap: anywhere; }
+.lcp-history-glyph { flex: none; width: 1em; text-align: center; }
+.lcp-history-accepted { color: var(--lcp-ok); } .lcp-history-rejected { color: var(--lcp-danger); } .lcp-history-other { color: var(--lcp-muted); }
+
+/* ---- diff viewer ---- */
+.lcp-diff { display: flex; flex-direction: column; gap: 10px; min-height: 0; max-height: 640px; }
+.lcp-diff .lcp-tabs { align-self: flex-start; }
+.lcp-diff-body { overflow: auto; border-radius: 9px; border: 1px solid var(--lcp-border); background: var(--lcp-fill); font-family: var(--lcp-mono); font-size: 0.9em; }
+.lcp-diff-empty-note { margin: 0; padding: 14px; font-family: inherit; }
+.lcp-diff-split { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.lcp-diff-split th { position: sticky; top: 0; padding: 4px 8px; text-align: left; font-family: var(--lumiverse-font-family, inherit); font-size: 0.86em; color: var(--lcp-muted); background: var(--lcp-fill-2); }
+.lcp-diff-split td { width: 50%; padding: 1px 8px; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.45em; }
+.lcp-diff-split td + td, .lcp-diff-split th + th { border-left: 1px solid var(--lcp-border); }
+.lcp-diff-line { display: flex; gap: 6px; padding: 1px 8px; }
+.lcp-diff-sign { flex: none; width: 1ch; color: var(--lcp-muted); user-select: none; }
+.lcp-diff-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lcp-diff-add { background: color-mix(in srgb, var(--lcp-ok) 16%, transparent); }
+.lcp-diff-rem { background: color-mix(in srgb, var(--lcp-danger) 16%, transparent); }
+.lcp-diff-none { background: var(--lcp-fill-2); }
+.lcp-diff-hl { border-radius: 2px; }
+.lcp-diff-add .lcp-diff-hl { background: color-mix(in srgb, var(--lcp-ok) 45%, transparent); }
+.lcp-diff-rem .lcp-diff-hl { background: color-mix(in srgb, var(--lcp-danger) 45%, transparent); text-decoration: line-through; text-decoration-thickness: 1px; }
+
+/* ---- Lorebook Manager ---- */
+.lcp-lbm { display: flex; flex-direction: column; gap: 8px; min-height: 0; height: min(640px, 78vh); }
+.lcp-lbm-bar { display: flex; }
+.lcp-lbm-search { position: relative; flex: 1; display: flex; align-items: center; }
+.lcp-lbm-search .lcp-icon { position: absolute; left: 9px; color: var(--lcp-muted); pointer-events: none; }
+.lcp-lbm-search .lcp-input { padding-left: 28px; }
+.lcp-lbm-body { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; gap: 10px; overflow-y: auto; }
+.lcp-lbm-books { flex: 1 1 200px; max-width: 260px; min-width: 180px; display: flex; flex-direction: column; min-height: 0; max-height: 100%; border-radius: 10px; border: 1px solid var(--lcp-border); background: var(--lcp-fill); }
+.lcp-lbm-sidehead { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 10px; border-bottom: 1px solid var(--lcp-border); }
+.lcp-lbm-booklist { flex: 1; min-height: 0; overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+.lcp-lbm-empty { margin: 0; padding: 10px; text-align: center; }
+.lcp-lbm-book { display: flex; align-items: stretch; gap: 4px; border-radius: 8px; }
+.lcp-lbm-book.lcp-open { background: var(--lcp-accent-soft); }
+.lcp-lbm-book:not(.lcp-open):hover { background: var(--lcp-fill-2); }
+.lcp-lbm-tri { flex: none; align-self: center; width: 20px; height: 20px; margin-left: 4px; display: grid; place-items: center; padding: 0; cursor: pointer; border-radius: 5px; border: 1.5px solid var(--lcp-muted); background: transparent; color: #fff; }
+.lcp-st-selected .lcp-lbm-tri { background: var(--lcp-accent); border-color: var(--lcp-accent); }
+.lcp-st-excluded .lcp-lbm-tri { background: var(--lcp-danger); border-color: var(--lcp-danger); }
+.lcp-st-excluded .lcp-lbm-bookname { text-decoration: line-through; opacity: 0.7; }
+.lcp-lbm-bookmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 5px 6px; text-align: left; font: inherit; color: var(--lcp-text); background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
+.lcp-lbm-bookname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lcp-lbm-bookmeta { display: flex; align-items: center; gap: 6px; font-size: 0.84em; color: var(--lcp-muted); }
+.lcp-src-character { color: var(--lcp-accent); } .lcp-src-persona { color: #e5b94e; } .lcp-src-chat { color: var(--lcp-ok); }
+.lcp-lbm-main { flex: 3 1 320px; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; max-height: 100%; }
+.lcp-lbm-placeholder { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; border-radius: 10px; border: 1px dashed var(--lcp-border); }
+.lcp-lbm-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+.lcp-lbm-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lcp-lbm-naming { display: flex; gap: 6px; }
+.lcp-lbm-entries { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; border-radius: 10px; border: 1px solid var(--lcp-border); background: var(--lcp-fill); padding: 4px; }
+.lcp-lbm-entry { display: flex; align-items: stretch; gap: 4px; border-radius: 8px; }
+.lcp-lbm-entry:hover { background: var(--lcp-fill-2); }
+.lcp-lbm-entry.lcp-inctx { box-shadow: inset 3px 0 0 var(--lcp-accent); }
+.lcp-lbm-entry.lcp-disabled .lcp-lbm-entrymain { opacity: 0.5; }
+.lcp-lbm-ind { flex: none; align-self: center; width: 26px; height: 26px; margin-left: 4px; padding: 0; font: inherit; font-weight: 700; cursor: pointer; border-radius: 6px; border: 1px solid var(--lcp-border); background: transparent; color: var(--lcp-muted); }
+.lcp-ind-on { color: var(--lcp-ok); border-color: color-mix(in srgb, var(--lcp-ok) 55%, transparent); background: color-mix(in srgb, var(--lcp-ok) 12%, transparent); }
+.lcp-ind-off { color: var(--lcp-danger); border-color: color-mix(in srgb, var(--lcp-danger) 55%, transparent); background: color-mix(in srgb, var(--lcp-danger) 12%, transparent); }
+.lcp-ind-ctx { color: var(--lcp-accent); border-color: color-mix(in srgb, var(--lcp-accent) 55%, transparent); }
+.lcp-lbm-entrymain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 5px 6px; text-align: left; font: inherit; color: var(--lcp-text); background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
+.lcp-lbm-entryname { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lcp-lbm-entrykeys { font-size: 0.84em; color: var(--lcp-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lcp-lbm-more { align-self: center; margin: 6px 0; }
+.lcp-lbm-foot { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-top: 6px; border-top: 1px solid var(--lcp-border); font-size: 0.88em; color: var(--lcp-muted); }
+.lcp-lbm-notice { color: var(--lcp-text); }
+.lcp-lbd { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.lcp-lbd-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+.lcp-lbd-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lcp-lbd-form { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+.lcp-lbd-content { min-height: 160px; font-family: var(--lcp-mono); font-size: 0.92em; }
+.lcp-lbd-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
+.lcp-lbd-seg { display: inline-flex; gap: 4px; }
+`;
+
 // src/frontend/css/settings.ts
 var SETTINGS_CSS = `
 .lcp-settings { position: absolute; inset: 0; z-index: 15; display: flex; flex-direction: column; background: var(--lcp-surface); border-radius: inherit; }
@@ -2678,7 +2869,7 @@ var SETTINGS_CSS = `
 `;
 
 // src/frontend/styles.ts
-var STYLES = BASE_CSS + CHAT_CSS + SETTINGS_CSS;
+var STYLES = BASE_CSS + CHAT_CSS + LOREBOOK_CSS + SETTINGS_CSS;
 
 // src/frontend/components/composer.tsx
 var MAX_HEIGHT = 180;
@@ -2868,7 +3059,7 @@ function Toast() {
   if (!toast)
     return null;
   return /* @__PURE__ */ a2("div", {
-    class: "lcp-toast",
+    class: `lcp-toast${toast.tone === "success" ? " lcp-success" : ""}`,
     role: "status",
     children: [
       /* @__PURE__ */ a2("span", {
@@ -3142,6 +3333,269 @@ function memo(Inner) {
     }
   }
   return Memo;
+}
+
+// src/shared/anchor.ts
+var TOKEN_RE = /[a-zA-Z0-9À-ÿ]+/g;
+var TRAILING_PUNCT_RE = /^[^a-zA-Z0-9À-ÿ]+/;
+var LEADING_PUNCT_RE = /[^a-zA-Z0-9À-ÿ]+$/;
+function levenshtein(a, b) {
+  if (a === b)
+    return 0;
+  const l1 = a.length;
+  const l2 = b.length;
+  if (l1 === 0)
+    return l2;
+  if (l2 === 0)
+    return l1;
+  let prev = new Int32Array(l2 + 1);
+  let curr = new Int32Array(l2 + 1);
+  for (let j = 0;j <= l2; j++)
+    prev[j] = j;
+  for (let i = 1;i <= l1; i++) {
+    curr[0] = i;
+    for (let j = 1;j <= l2; j++) {
+      const cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+    }
+    const temp = prev;
+    prev = curr;
+    curr = temp;
+  }
+  return prev[l2];
+}
+function sim(t1, t2) {
+  if (t1 === t2)
+    return 1;
+  if (t1.length >= 3 && t2.length >= 3 && (t1.startsWith(t2) || t2.startsWith(t1)))
+    return 0.85;
+  return 1 - levenshtein(t1, t2) / Math.max(t1.length, t2.length);
+}
+function tokensWithOffsets(text) {
+  const tokens = [];
+  TOKEN_RE.lastIndex = 0;
+  let match;
+  while ((match = TOKEN_RE.exec(text)) !== null) {
+    tokens.push({ text: match[0].toLowerCase(), start: match.index, end: TOKEN_RE.lastIndex });
+  }
+  return tokens;
+}
+function queryTokens(text) {
+  TOKEN_RE.lastIndex = 0;
+  return text.toLowerCase().match(TOKEN_RE) ?? [];
+}
+function findFuzzyRange(srcText, queryText, minScore = 0.72) {
+  const srcTokens = tokensWithOffsets(srcText);
+  const q = queryTokens(queryText);
+  if (q.length === 0) {
+    const i = srcText.indexOf(queryText.trim());
+    return i !== -1 ? { start: i, end: i + queryText.trim().length, score: 1 } : null;
+  }
+  if (srcTokens.length === 0)
+    return null;
+  let best = 0;
+  let bestStartIdx = -1;
+  let bestEndIdx = -1;
+  const minWinSize = Math.max(1, q.length - 1);
+  const maxWinSize = q.length + 1;
+  for (let winSize = minWinSize;winSize <= maxWinSize; winSize++) {
+    for (let i = 0;i <= srcTokens.length - winSize; i++) {
+      let total = 0;
+      const compareCount = Math.max(q.length, winSize);
+      for (let j = 0;j < compareCount; j++) {
+        if (j >= q.length || j >= winSize)
+          continue;
+        total += sim(q[j], srcTokens[i + j].text);
+      }
+      const score = total / compareCount;
+      if (score > best) {
+        best = score;
+        bestStartIdx = i;
+        bestEndIdx = i + winSize - 1;
+      }
+    }
+  }
+  if (best < minScore)
+    return null;
+  let startPos = srcTokens[bestStartIdx].start;
+  let endPos = srcTokens[bestEndIdx].end;
+  const qLower = queryText.toLowerCase();
+  const lastTok = q[q.length - 1];
+  const lastTokIdx = qLower.lastIndexOf(lastTok);
+  if (lastTokIdx !== -1) {
+    const trail = queryText.slice(lastTokIdx + lastTok.length).match(TRAILING_PUNCT_RE);
+    if (trail && srcText.slice(endPos, endPos + trail[0].length) === trail[0])
+      endPos += trail[0].length;
+  }
+  const firstTok = q[0];
+  const firstTokIdx = qLower.indexOf(firstTok);
+  if (firstTokIdx > 0) {
+    const lead = queryText.slice(0, firstTokIdx).match(LEADING_PUNCT_RE);
+    if (lead && startPos >= lead[0].length && srcText.slice(startPos - lead[0].length, startPos) === lead[0]) {
+      startPos -= lead[0].length;
+    }
+  }
+  return { start: startPos, end: endPos, score: best };
+}
+function applySearchReplaceToField(fieldContent, searchText, replaceText) {
+  if (!fieldContent)
+    return { result: replaceText || "", matched: true };
+  const src = fieldContent;
+  const srch = searchText || "";
+  const repl = replaceText || "";
+  if (srch.trim()) {
+    const exactIdx = src.indexOf(srch.trim());
+    if (exactIdx !== -1) {
+      return {
+        result: src.slice(0, exactIdx) + repl + src.slice(exactIdx + srch.trim().length),
+        matched: true
+      };
+    }
+  }
+  let sepIdx = srch.indexOf(" || ");
+  let sepLen = 4;
+  if (sepIdx === -1) {
+    sepIdx = srch.indexOf("||");
+    sepLen = 2;
+  }
+  if (sepIdx === -1) {
+    sepIdx = srch.indexOf("...");
+    sepLen = 3;
+  }
+  if (sepIdx !== -1 && sepIdx > 0 && srch.length - sepIdx - sepLen > 0) {
+    const startPart = srch.slice(0, sepIdx).trim();
+    const endPart = srch.slice(sepIdx + sepLen).trim();
+    if (startPart && endPart) {
+      const startMatch = findFuzzyRange(src, startPart);
+      if (startMatch) {
+        const remainingSrc = src.slice(startMatch.end);
+        const endMatch = findFuzzyRange(remainingSrc, endPart);
+        if (endMatch) {
+          return {
+            result: src.slice(0, startMatch.start) + repl + src.slice(startMatch.end + endMatch.end),
+            matched: true
+          };
+        }
+      }
+    }
+  }
+  if (srch.trim()) {
+    const match = findFuzzyRange(src, srch);
+    if (match)
+      return { result: src.slice(0, match.start) + repl + src.slice(match.end), matched: true };
+  }
+  return { result: src, matched: false };
+}
+
+// src/shared/lb-changes.ts
+var LB_ACTIONS = ["add", "edit", "patch", "prepend", "append", "delete"];
+function repairJSON(raw) {
+  let s = raw;
+  s = s.replace(/,\s*([\}\]])/g, "$1");
+  const opens = (s.match(/[\[{]/g) ?? []).length;
+  const closes = (s.match(/[\]\}]/g) ?? []).length;
+  if (opens > closes) {
+    const stack = [];
+    for (const ch of s) {
+      if (ch === "{")
+        stack.push("}");
+      else if (ch === "[")
+        stack.push("]");
+      else if (ch === "}" || ch === "]")
+        stack.pop();
+    }
+    s += stack.reverse().join("");
+  }
+  return s;
+}
+function parseDiffPatch(str) {
+  const m = str.match(/<<<<<<< (?:SEARCH|ANCHOR)\r?\n([\s\S]*?)\r?\n=+\r?\n([\s\S]*?)\r?\n>>>>>>> REPLACE/);
+  return m ? { search: m[1], replace: m[2] } : null;
+}
+function sanitizeLBChanges(raw) {
+  if (!Array.isArray(raw))
+    return null;
+  const valid = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object")
+      continue;
+    const c = item;
+    if (!LB_ACTIONS.includes(c.action))
+      continue;
+    if (!c.worldName && !c.name && c.uid == null)
+      continue;
+    const change = { ...c };
+    change.action = c.action;
+    if (change.uid != null)
+      change.uid = String(change.uid);
+    if (c.triggers === "original" || c.triggers === "keep" || c.triggers === undefined || c.triggers === null) {
+      change.triggers = null;
+    } else if (!Array.isArray(c.triggers)) {
+      change.triggers = String(c.triggers).split(",").map((s) => s.trim()).filter(Boolean);
+    }
+    if (c.constant !== undefined)
+      change.constant = !!c.constant;
+    if (change.action === "patch" && Array.isArray(c.patches)) {
+      change.patches = c.patches.map((p) => {
+        if (typeof p === "string")
+          return parseDiffPatch(p);
+        if (p && typeof p === "object") {
+          const patch = p;
+          const search = patch.search || patch.anchor;
+          if (search !== undefined) {
+            return { search: String(search ?? ""), replace: String(patch.replace ?? "") };
+          }
+        }
+        return null;
+      }).filter((p) => p !== null);
+    }
+    valid.push(change);
+  }
+  return valid.length ? valid : null;
+}
+function parseLBChangesFromText(text) {
+  let raw = null;
+  const strict = text.match(/```lorebook-changes\s*([\s\S]*?)```/);
+  if (strict) {
+    raw = strict[1].trim();
+  } else {
+    const open = text.match(/```lorebook-changes\s*([\s\S]*?)(?=```|$)/);
+    if (open)
+      raw = open[1].trim();
+  }
+  if (!raw)
+    return null;
+  try {
+    const data = JSON.parse(raw);
+    if (Array.isArray(data.changes))
+      return sanitizeLBChanges(data.changes);
+  } catch {}
+  try {
+    const data = JSON.parse(repairJSON(raw));
+    if (Array.isArray(data.changes))
+      return sanitizeLBChanges(data.changes);
+  } catch {}
+  return null;
+}
+function stripLBChangesBlock(text) {
+  return text.replace(/```lorebook-changes[\s\S]*?```/g, "").replace(/```lorebook-changes[\s\S]*/g, "").trim();
+}
+function previewChangeContent(change, originalContent) {
+  let newContent = change.content || "";
+  if (change.action === "patch") {
+    let current = originalContent;
+    for (const patch of change.patches || []) {
+      current = applySearchReplaceToField(current, patch.search || "", patch.replace || "").result;
+    }
+    newContent = current;
+  } else if (change.action === "prepend") {
+    newContent = (change.content || "") + originalContent;
+  } else if (change.action === "append") {
+    newContent = originalContent + (change.content || "");
+  } else if (change.action === "delete") {
+    newContent = "";
+  }
+  return newContent;
 }
 
 // node_modules/dompurify/dist/purify.es.mjs
@@ -7293,6 +7747,1107 @@ function splitReasoning(content, reasoning) {
   return { content: text, reasoning: "" };
 }
 
+// src/frontend/lib/lorebook.ts
+function bookState(id, selected, excluded) {
+  if (excluded.includes(id))
+    return "excluded";
+  return selected.includes(id) ? "selected" : "default";
+}
+function cycleBookState(id, selected, excluded) {
+  const without = (list) => list.filter((item) => item !== id);
+  switch (bookState(id, selected, excluded)) {
+    case "default":
+      return { selected: [...without(selected), id], excluded: without(excluded) };
+    case "selected":
+      return { selected: without(selected), excluded: [...without(excluded), id] };
+    default:
+      return { selected: without(selected), excluded: without(excluded) };
+  }
+}
+var BOOK_STATE_TITLES = {
+  default: "Default: only keyword matches and forced entries are sent. Click to select the whole book.",
+  selected: "Selected: every entry is sent. Click to exclude the book.",
+  excluded: "Excluded: nothing from this book is sent. Click to go back to the default."
+};
+var SOURCE_LABELS = {
+  character: { short: "Char", title: "Linked to the chat's character" },
+  persona: { short: "Persona", title: "Attached to the chat's persona" },
+  chat: { short: "Chat", title: "Attached to this chat" },
+  global: { short: "Global", title: "Active in every chat" }
+};
+function footerText(opts) {
+  const ids = new Set(opts.books.map((book) => book.id));
+  const selected = opts.selected.filter((id) => ids.has(id) && !opts.excluded.includes(id)).length;
+  const excluded = opts.excluded.filter((id) => ids.has(id)).length;
+  return `${selected} selected · ${excluded} excluded · Auto-keywords ${opts.autoKeyword ? "ON" : "OFF"}`;
+}
+function nextOverride(current, entry) {
+  if (current === undefined)
+    return entry.constant && !entry.disabled ? false : true;
+  return current === true ? false : undefined;
+}
+function withOverride(overrides, entryId, value) {
+  const next = { ...overrides };
+  if (value === undefined)
+    delete next[entryId];
+  else
+    next[entryId] = value;
+  return next;
+}
+function withBulkOverrides(overrides, entries, value) {
+  const next = { ...overrides };
+  for (const entry of entries) {
+    if (value === undefined)
+      delete next[entry.id];
+    else
+      next[entry.id] = value;
+  }
+  return next;
+}
+function entryIndicator(entry, override, inContext) {
+  if (override === true)
+    return { kind: "on", glyph: "✓", title: "Forced on for Copilot. Click to force off." };
+  if (override === false)
+    return { kind: "off", glyph: "✕", title: "Forced off for Copilot. Click to use the default." };
+  if (entry.constant && !entry.disabled)
+    return { kind: "on", glyph: "✓", title: "Constant entry, sent by default. Click to force off." };
+  if (inContext)
+    return { kind: "ctx", glyph: "~", title: "In Copilot context now (keyword match). Click to force on." };
+  return { kind: "none", glyph: "~", title: "Default: sent only on a keyword match. Click to force on." };
+}
+function entryName(entry) {
+  return entry.comment?.trim() || `Entry ${entry.id.slice(0, 8)}`;
+}
+function keyPreview(entry, max = 5) {
+  const keys = (entry.key ?? []).filter(Boolean).slice(0, max);
+  return keys.length ? keys.join(" · ") : "—";
+}
+function filterEntries(entries, query) {
+  const q = query.trim().toLowerCase();
+  if (!q)
+    return [...entries];
+  return entries.filter((entry) => (entry.comment ?? "").toLowerCase().includes(q) || (entry.content ?? "").toLowerCase().includes(q) || (entry.key ?? []).join(" ").toLowerCase().includes(q));
+}
+function parseKeyList(text) {
+  return text.split(",").map((part) => part.trim()).filter(Boolean);
+}
+var sameList = (a, b) => a.length === b.length && a.every((item, i) => item === b[i]);
+function draftFromEntry(entry) {
+  return {
+    comment: entry.comment ?? "",
+    key: (entry.key ?? []).join(", "),
+    keysecondary: (entry.keysecondary ?? []).join(", "),
+    content: entry.content ?? ""
+  };
+}
+function changedEntryPatch(entry, draft) {
+  const patch = {};
+  const base = draftFromEntry(entry);
+  if (draft.comment !== (entry.comment ?? ""))
+    patch.comment = draft.comment;
+  if (draft.key !== base.key) {
+    const key = parseKeyList(draft.key);
+    if (!sameList(key, entry.key ?? []))
+      patch.key = key;
+  }
+  if (draft.keysecondary !== base.keysecondary) {
+    const secondary = parseKeyList(draft.keysecondary);
+    if (!sameList(secondary, entry.keysecondary ?? []))
+      patch.keysecondary = secondary;
+  }
+  if (draft.content !== (entry.content ?? ""))
+    patch.content = draft.content;
+  return patch;
+}
+function historySummary(lines) {
+  const applied = lines.filter((line) => line.includes("ACCEPTED")).length;
+  const rejected = lines.filter((line) => line.includes("REJECTED")).length;
+  const dismissed = lines.filter((line) => line.includes("DISMISSED")).length;
+  const parts = [applied && `${applied} applied`, rejected && `${rejected} rejected`, dismissed && `${dismissed} dismissed`].filter(Boolean);
+  if (parts.length)
+    return parts.join(", ");
+  return `${lines.length} change${lines.length === 1 ? "" : "s"}`;
+}
+function historyLineText(line) {
+  const plain = line.replace(/\*\*/g, "").replace(/`/g, "");
+  const match = plain.match(/(?:ACCEPTED|REJECTED|DISMISSED[^:]*): (.+)/);
+  return (match ? match[1] : plain).trim();
+}
+function historyTone(line) {
+  if (line.includes("ACCEPTED"))
+    return "accepted";
+  if (line.includes("REJECTED"))
+    return "rejected";
+  return "other";
+}
+function cloneChange(change) {
+  return {
+    ...change,
+    triggers: Array.isArray(change.triggers) ? [...change.triggers] : change.triggers,
+    patches: change.patches?.map((patch) => ({ ...patch }))
+  };
+}
+function changeKey(change) {
+  const entries = Object.entries(change).filter(([, value]) => value !== undefined).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  return JSON.stringify(entries);
+}
+var ACTION_LABELS = {
+  add: "+ Add",
+  edit: "✎ Edit",
+  patch: "✂ Patch",
+  prepend: "⬆ Prepend",
+  append: "⬇ Append",
+  delete: "✕ Remove"
+};
+function itemName(item) {
+  return item.change.name || item.validation?.originalName || `Entry #${item.change.uid ?? "?"}`;
+}
+function itemWarning(item) {
+  if (item.error)
+    return item.error;
+  if (item.validation && !item.validation.ok)
+    return item.validation.error || "This change cannot be applied.";
+  return null;
+}
+var isInvalid = (item) => !!item.validation && !item.validation.ok;
+function bookNameOptions(activeNames, own) {
+  const names = [];
+  for (const name of activeNames)
+    if (name && !names.includes(name))
+      names.push(name);
+  if (own && !names.includes(own))
+    names.unshift(own);
+  return names;
+}
+function planResolve(items, mode) {
+  const send = (chosen) => chosen.map((item) => item.change);
+  const plan = { apply: [], reject: [], dismiss: [], keep: [], applyIds: [], leaveIds: [] };
+  let chosen = [];
+  switch (mode.kind) {
+    case "apply-one":
+      chosen = items.filter((item) => item.id === mode.id);
+      plan.apply = send(chosen);
+      plan.applyIds = chosen.map((item) => item.id);
+      break;
+    case "apply-all":
+      chosen = items.filter((item) => !isInvalid(item));
+      plan.apply = send(chosen);
+      plan.applyIds = chosen.map((item) => item.id);
+      break;
+    case "reject-one":
+      chosen = items.filter((item) => item.id === mode.id);
+      plan.reject = send(chosen);
+      plan.leaveIds = chosen.map((item) => item.id);
+      break;
+    case "reject-all":
+      chosen = [...items];
+      plan.reject = send(chosen);
+      plan.leaveIds = chosen.map((item) => item.id);
+      break;
+    case "dismiss":
+      chosen = [...items];
+      plan.dismiss = send(chosen);
+      plan.leaveIds = chosen.map((item) => item.id);
+      break;
+  }
+  const chosenIds = new Set(chosen.map((item) => item.id));
+  plan.keep = send(items.filter((item) => !chosenIds.has(item.id)));
+  return plan;
+}
+function settleResolve(items, plan, results) {
+  const leaving = new Set(plan.leaveIds);
+  const outcome = new Map;
+  plan.applyIds.forEach((id, index) => outcome.set(id, results[index] ?? { ok: false, error: "No result from the backend." }));
+  const next = [];
+  for (const item of items) {
+    if (leaving.has(item.id))
+      continue;
+    const result = outcome.get(item.id);
+    if (!result)
+      next.push(item);
+    else if (!result.ok)
+      next.push({ ...item, error: result.error || "The change could not be applied." });
+  }
+  return next;
+}
+function reconcileItems(prev, parsed, nextId) {
+  const free = [...prev];
+  return parsed.map((change) => {
+    const key = changeKey(change);
+    const at = free.findIndex((item) => changeKey(item.change) === key);
+    if (at >= 0)
+      return free.splice(at, 1)[0];
+    return { id: nextId(), change: cloneChange(change) };
+  });
+}
+function appliedToast(count) {
+  if (count <= 0)
+    return null;
+  return count === 1 ? "[LB] Change applied." : `[LB] ${count} changes applied.`;
+}
+function keysLine(change) {
+  if (change.triggers == null)
+    return { text: "Keys: keep original", keep: true };
+  return { text: `Keys: ${change.triggers.length ? change.triggers.join(", ") : "(none)"}`, keep: false };
+}
+function previewSource(change) {
+  if (change.action === "patch")
+    return (change.patches ?? []).map((patch) => patch.replace).join(" … ");
+  return change.content ?? "";
+}
+function clip(text, max = 120) {
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+}
+
+// src/frontend/components/history-lines.tsx
+var GLYPHS = { accepted: "✓", rejected: "✕", other: "·" };
+var WORDS = { accepted: "Applied", rejected: "Rejected", other: "Dismissed" };
+function HistoryLines({ lines }) {
+  if (!lines.length)
+    return null;
+  return /* @__PURE__ */ a2("details", {
+    class: "lcp-history",
+    children: [
+      /* @__PURE__ */ a2("summary", {
+        children: /* @__PURE__ */ a2("span", {
+          class: "lcp-history-label",
+          children: historySummary(lines)
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("ul", {
+        class: "lcp-history-list",
+        children: lines.map((line, index) => {
+          const tone = historyTone(line);
+          return /* @__PURE__ */ a2("li", {
+            class: `lcp-history-${tone}`,
+            children: [
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-history-glyph",
+                role: "img",
+                "aria-label": WORDS[tone],
+                children: GLYPHS[tone]
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("span", {
+                children: historyLineText(line)
+              }, undefined, false, undefined, this)
+            ]
+          }, index, true, undefined, this);
+        })
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/shared/diff.ts
+var unchangedRow = (text) => ({
+  type: "unchanged",
+  left: [{ text, changed: false }],
+  right: [{ text, changed: false }]
+});
+var INLINE_TOKEN_RE = /[\w]+|[^\w\s]+|\s+/g;
+function computeLCS(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0 || n === 0)
+    return [];
+  const dp = Array.from({ length: m + 1 }, () => new Int32Array(n + 1));
+  for (let i = 1;i <= m; i++) {
+    for (let j = 1;j <= n; j++) {
+      dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+    }
+  }
+  const result = [];
+  let i = m;
+  let j = n;
+  while (i > 0 && j > 0) {
+    if (a[i - 1] === b[j - 1]) {
+      result.unshift([i - 1, j - 1]);
+      i--;
+      j--;
+    } else if (dp[i - 1][j] > dp[i][j - 1])
+      i--;
+    else
+      j--;
+  }
+  return result;
+}
+function splitLines(text) {
+  return text ? text.replace(/\r\n/g, `
+`).split(`
+`) : [];
+}
+function computeLineDiff(orig, mod) {
+  const a = splitLines(orig);
+  const b = splitLines(mod);
+  const lcs = computeLCS(a, b);
+  const result = [];
+  let ai = 0;
+  let bi = 0;
+  let li = 0;
+  while (ai < a.length || bi < b.length) {
+    if (li < lcs.length) {
+      while (ai < lcs[li][0])
+        result.push({ type: "removed", text: a[ai++] });
+      while (bi < lcs[li][1])
+        result.push({ type: "added", text: b[bi++] });
+      result.push({ type: "unchanged", text: a[ai++] });
+      bi++;
+      li++;
+    } else {
+      while (ai < a.length)
+        result.push({ type: "removed", text: a[ai++] });
+      while (bi < b.length)
+        result.push({ type: "added", text: b[bi++] });
+    }
+  }
+  return result;
+}
+function inlineDiff(oldLine, newLine) {
+  const a = oldLine.match(INLINE_TOKEN_RE) ?? [];
+  const b = newLine.match(INLINE_TOKEN_RE) ?? [];
+  const lcs = computeLCS(a, b);
+  const oldSegments = [];
+  const newSegments = [];
+  let ai = 0;
+  let bi = 0;
+  let li = 0;
+  const push = (segments, text, changed) => {
+    if (!text)
+      return;
+    segments.push({ text, changed });
+  };
+  while (ai < a.length || bi < b.length) {
+    if (li < lcs.length) {
+      let removed = "";
+      let added = "";
+      while (ai < lcs[li][0])
+        removed += a[ai++];
+      while (bi < lcs[li][1])
+        added += b[bi++];
+      push(oldSegments, removed, true);
+      push(newSegments, added, true);
+      push(oldSegments, a[ai], false);
+      push(newSegments, a[ai], false);
+      ai++;
+      bi++;
+      li++;
+    } else {
+      let removed = "";
+      let added = "";
+      while (ai < a.length)
+        removed += a[ai++];
+      while (bi < b.length)
+        added += b[bi++];
+      push(oldSegments, removed, true);
+      push(newSegments, added, true);
+    }
+  }
+  return { old: oldSegments, new: newSegments };
+}
+function unifiedRows(lines) {
+  const result = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (lines[i].type === "removed") {
+      const remStart = i;
+      while (i < lines.length && lines[i].type === "removed")
+        i++;
+      const remEnd = i;
+      const addStart = i;
+      while (i < lines.length && lines[i].type === "added")
+        i++;
+      const addEnd = i;
+      const remLines = lines.slice(remStart, remEnd);
+      const addLines = lines.slice(addStart, addEnd);
+      const maxLen = Math.max(remLines.length, addLines.length);
+      for (let j = 0;j < maxLen; j++) {
+        if (j < remLines.length && j < addLines.length) {
+          const pair = inlineDiff(remLines[j].text, addLines[j].text);
+          result.push({ type: "removed", segments: pair.old });
+          result.push({ type: "added", segments: pair.new });
+        } else if (j < remLines.length) {
+          result.push({ type: "removed", segments: [{ text: remLines[j].text, changed: true }] });
+        } else {
+          result.push({ type: "added", segments: [{ text: addLines[j].text, changed: true }] });
+        }
+      }
+    } else if (lines[i].type === "added") {
+      result.push({ type: "added", segments: [{ text: lines[i].text, changed: true }] });
+      i++;
+    } else {
+      result.push({ type: "unchanged", segments: [{ text: lines[i].text, changed: false }] });
+      i++;
+    }
+  }
+  return result;
+}
+function splitRows(orig, mod) {
+  const a = splitLines(orig);
+  const b = splitLines(mod);
+  const lcs = computeLCS(a, b);
+  const rows = [];
+  let ai = 0;
+  let bi = 0;
+  let li = 0;
+  const processMismatch = (startA, endA, startB, endB) => {
+    const remLines = a.slice(startA, endA);
+    const addLines = b.slice(startB, endB);
+    const maxLen = Math.max(remLines.length, addLines.length);
+    for (let j = 0;j < maxLen; j++) {
+      const hasRem = j < remLines.length;
+      const hasAdd = j < addLines.length;
+      if (hasRem && hasAdd) {
+        const pair = inlineDiff(remLines[j], addLines[j]);
+        rows.push({ type: "changed", left: pair.old, right: pair.new });
+      } else if (hasRem) {
+        rows.push({ type: "changed", left: [{ text: remLines[j], changed: true }], right: null });
+      } else {
+        rows.push({ type: "changed", left: null, right: [{ text: addLines[j], changed: true }] });
+      }
+    }
+  };
+  while (ai < a.length || bi < b.length) {
+    if (li < lcs.length) {
+      processMismatch(ai, lcs[li][0], bi, lcs[li][1]);
+      ai = lcs[li][0];
+      bi = lcs[li][1];
+      const text = a[ai];
+      rows.push(unchangedRow(text));
+      ai++;
+      bi++;
+      li++;
+    } else {
+      processMismatch(ai, a.length, bi, b.length);
+      ai = a.length;
+      bi = b.length;
+    }
+  }
+  return rows;
+}
+
+// src/frontend/components/host-modal.tsx
+function openHostModal(controller, options, view, onClosed) {
+  const { ctx } = controller.env;
+  let modal;
+  try {
+    modal = ctx.ui.showModal(options);
+  } catch (error) {
+    controller.env.toast(`Could not open the window: ${errorMessage(error)}`);
+    return null;
+  }
+  const root = modal.root;
+  root.classList.add("lcp-scope");
+  root.style.setProperty("--lcp-font-scale", String(controller.store.get().settings.fontScale));
+  Q(/* @__PURE__ */ a2(ControllerContext.Provider, {
+    value: controller,
+    children: view(modal)
+  }, undefined, false, undefined, this), root);
+  modal.onDismiss(() => {
+    Q(null, root);
+    onClosed?.();
+  });
+  return modal;
+}
+
+// src/frontend/components/diff-viewer.tsx
+function openDiffModal(controller, request) {
+  openHostModal(controller, { title: request.title, width: 900, maxHeight: 720 }, () => /* @__PURE__ */ a2(DiffView, {
+    original: request.original,
+    modified: request.modified
+  }, undefined, false, undefined, this));
+}
+function Segments({ segments }) {
+  return /* @__PURE__ */ a2($, {
+    children: segments.map((segment, index) => segment.changed ? /* @__PURE__ */ a2("span", {
+      class: "lcp-diff-hl",
+      children: segment.text
+    }, index, false, undefined, this) : segment.text)
+  }, undefined, false, undefined, this);
+}
+var SIGNS = { added: "+", removed: "-", unchanged: " " };
+var UNIFIED_CLASS = { added: "lcp-diff-add", removed: "lcp-diff-rem", unchanged: "lcp-diff-ctx" };
+function DiffView({ original, modified }) {
+  const [tab, setTab] = d2("split");
+  const lines = computeLineDiff(original, modified);
+  const rows = tab === "split" ? splitRows(original, modified) : [];
+  const unified = tab === "unified" ? unifiedRows(lines) : [];
+  const empty = lines.length === 0;
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-diff",
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-tabs",
+        role: "tablist",
+        children: [
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            role: "tab",
+            "aria-selected": tab === "split",
+            class: `lcp-tab${tab === "split" ? " lcp-active" : ""}`,
+            onClick: () => setTab("split"),
+            children: "Split"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            role: "tab",
+            "aria-selected": tab === "unified",
+            class: `lcp-tab${tab === "unified" ? " lcp-active" : ""}`,
+            onClick: () => setTab("unified"),
+            children: "Unified"
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-diff-body",
+        children: empty ? /* @__PURE__ */ a2("p", {
+          class: "lcp-muted lcp-diff-empty-note",
+          children: "No changes to display"
+        }, undefined, false, undefined, this) : tab === "split" ? /* @__PURE__ */ a2("table", {
+          class: "lcp-diff-split",
+          children: [
+            /* @__PURE__ */ a2("thead", {
+              children: /* @__PURE__ */ a2("tr", {
+                children: [
+                  /* @__PURE__ */ a2("th", {
+                    scope: "col",
+                    children: "Original"
+                  }, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2("th", {
+                    scope: "col",
+                    children: "Modified"
+                  }, undefined, false, undefined, this)
+                ]
+              }, undefined, true, undefined, this)
+            }, undefined, false, undefined, this),
+            /* @__PURE__ */ a2("tbody", {
+              children: rows.map((row, index) => /* @__PURE__ */ a2("tr", {
+                children: [
+                  /* @__PURE__ */ a2("td", {
+                    class: row.left ? row.type === "changed" ? "lcp-diff-rem" : "lcp-diff-ctx" : "lcp-diff-none",
+                    children: row.left && /* @__PURE__ */ a2(Segments, {
+                      segments: row.left
+                    }, undefined, false, undefined, this)
+                  }, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2("td", {
+                    class: row.right ? row.type === "changed" ? "lcp-diff-add" : "lcp-diff-ctx" : "lcp-diff-none",
+                    children: row.right && /* @__PURE__ */ a2(Segments, {
+                      segments: row.right
+                    }, undefined, false, undefined, this)
+                  }, undefined, false, undefined, this)
+                ]
+              }, index, true, undefined, this))
+            }, undefined, false, undefined, this)
+          ]
+        }, undefined, true, undefined, this) : /* @__PURE__ */ a2("div", {
+          class: "lcp-diff-unified",
+          children: unified.map((row, index) => /* @__PURE__ */ a2("div", {
+            class: `lcp-diff-line ${UNIFIED_CLASS[row.type]}`,
+            children: [
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-diff-sign",
+                "aria-hidden": "true",
+                children: SIGNS[row.type]
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-diff-text",
+                children: /* @__PURE__ */ a2(Segments, {
+                  segments: row.segments
+                }, undefined, false, undefined, this)
+              }, undefined, false, undefined, this)
+            ]
+          }, index, true, undefined, this))
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/proposal-card.tsx
+var NEW_BOOK = "__lcp_new_book__";
+var OUTLET_NOTE = "Lumiverse's roleplay does not use outlet entries; Copilot still sees them.";
+var DIFF_ACTIONS = ["edit", "patch", "prepend", "append"];
+function ProposalCard({ msgId, swipeIndex, changes }) {
+  const controller = useController();
+  const nextId = T2(0);
+  const newId = () => nextId.current += 1;
+  const [items, setItems] = d2(() => changes.map((change) => ({ id: newId(), change: cloneChange(change) })));
+  const [busy, setBusy] = d2(false);
+  const [bookNames, setBookNames] = d2([]);
+  const [created, setCreated] = d2([]);
+  const itemsRef = T2(items);
+  itemsRef.current = items;
+  const inflight = T2(new WeakSet);
+  const timers = T2(new Map);
+  const parsedKey = changes.map(changeKey).join("|");
+  const latestChanges = T2(changes);
+  latestChanges.current = changes;
+  const firstRun = T2(true);
+  A2(() => {
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
+    }
+    setItems((prev) => reconcileItems(prev, latestChanges.current, newId));
+  }, [parsedKey]);
+  A2(() => {
+    const target = controller.env.target();
+    if (!target)
+      return;
+    let alive = true;
+    controller.env.api.call("lorebook.overview", target).then((overview) => alive && setBookNames(overview.books.map((book) => book.name)), () => {});
+    return () => {
+      alive = false;
+    };
+  }, [controller]);
+  A2(() => () => timers.current.forEach((timer) => clearTimeout(timer)), []);
+  const validate = async (list) => {
+    const target = controller.env.target();
+    if (!target || !list.length)
+      return;
+    const sent = list.map((item) => ({ id: item.id, change: item.change }));
+    const matches = (item) => sent.findIndex((s) => s.id === item.id && s.change === item.change);
+    try {
+      const results = await controller.env.api.call("lorebook.validate", { chatId: target.chatId, changes: sent.map((s) => s.change) });
+      setItems((prev) => prev.map((item) => {
+        const at = matches(item);
+        return at < 0 ? item : { ...item, validation: results[at] ?? null };
+      }));
+    } catch {
+      setItems((prev) => prev.map((item) => matches(item) >= 0 && item.validation === undefined ? { ...item, validation: null } : item));
+    }
+  };
+  A2(() => {
+    const fresh = items.filter((item) => item.validation === undefined && !inflight.current.has(item.change));
+    if (!fresh.length)
+      return;
+    for (const item of fresh)
+      inflight.current.add(item.change);
+    validate(fresh);
+  }, [items]);
+  const revalidateLater = (id, delay) => {
+    const old = timers.current.get(id);
+    if (old)
+      clearTimeout(old);
+    timers.current.set(id, setTimeout(() => {
+      timers.current.delete(id);
+      const item = itemsRef.current.find((candidate) => candidate.id === id);
+      if (item)
+        validate([item]);
+    }, delay));
+  };
+  const edit = (id, patch, check) => {
+    setItems((prev) => prev.map((item) => item.id === id ? { ...item, change: { ...item.change, ...patch }, error: undefined } : item));
+    if (check)
+      revalidateLater(id, check === "now" ? 0 : 500);
+  };
+  const run = async (mode) => {
+    if (busy)
+      return;
+    const plan = planResolve(items, mode);
+    if (!plan.apply.length && !plan.reject.length && !plan.dismiss.length)
+      return;
+    setBusy(true);
+    const results = await controller.resolveProposal(msgId, { swipeIndex, apply: plan.apply, reject: plan.reject, dismiss: plan.dismiss, keep: plan.keep });
+    setBusy(false);
+    if (!results)
+      return;
+    const ok = results.filter((result) => result.ok).length;
+    const failed = results.length - ok;
+    const text = appliedToast(ok);
+    if (text)
+      controller.env.toast(text, "success");
+    else if (failed)
+      controller.env.toast(`[LB] ${failed === 1 ? "The change" : `${failed} changes`} could not be applied. See the warnings on the card.`);
+    for (const note of results.map((result) => result.note).filter(Boolean))
+      controller.env.toast(`[LB] ${note}`);
+    setItems((prev) => settleResolve(prev, plan, results).map((item) => ok ? { ...item, validation: undefined } : item));
+  };
+  if (!items.length)
+    return null;
+  const validCount = items.filter((item) => !isInvalid(item)).length;
+  const allBooks = [...bookNames, ...created];
+  return /* @__PURE__ */ a2("section", {
+    class: "lcp-lbc",
+    "aria-label": "Proposed lorebook changes",
+    "aria-busy": busy,
+    children: [
+      /* @__PURE__ */ a2("header", {
+        class: "lcp-lbc-head",
+        children: [
+          /* @__PURE__ */ a2(Icon, {
+            name: "book",
+            size: 15
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("strong", {
+            children: "Proposed lorebook changes"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-badge lcp-badge-accent",
+            children: [
+              items.length,
+              " pending"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-spacer"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(IconButton, {
+            icon: "x",
+            size: 14,
+            class: "lcp-small",
+            title: "Dismiss all pending changes",
+            disabled: busy,
+            onClick: () => void run({ kind: "dismiss" })
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-items",
+        children: items.map((item) => /* @__PURE__ */ a2(CardItemView, {
+          item,
+          busy,
+          bookNames: allBooks,
+          onEdit: (patch, check) => edit(item.id, patch, check),
+          onApply: () => void run({ kind: "apply-one", id: item.id }),
+          onReject: () => void run({ kind: "reject-one", id: item.id }),
+          onNewBook: async () => {
+            const result = await controller.ask({ title: "New lorebook", label: "Lorebook name", initial: "", okLabel: "Use" });
+            const name = result?.value.trim();
+            if (!name)
+              return false;
+            setCreated((prev) => prev.includes(name) ? prev : [...prev, name]);
+            edit(item.id, { worldName: name }, "now");
+            return true;
+          }
+        }, item.id, false, undefined, this))
+      }, undefined, false, undefined, this),
+      items.length > 1 && /* @__PURE__ */ a2("footer", {
+        class: "lcp-lbc-foot",
+        children: [
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-primary",
+            disabled: busy || validCount === 0,
+            title: validCount < items.length ? "Items with a warning are skipped" : undefined,
+            onClick: () => void run({ kind: "apply-all" }),
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "check",
+                size: 14
+              }, undefined, false, undefined, this),
+              " Apply all"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            disabled: busy,
+            onClick: () => void run({ kind: "reject-all" }),
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "x",
+                size: 14
+              }, undefined, false, undefined, this),
+              " Reject all"
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function CardItemView({ item, busy, bookNames, onEdit, onApply, onReject, onNewBook }) {
+  const controller = useController();
+  const [panel, setPanel] = d2(false);
+  const [expanded, setExpanded] = d2(false);
+  const { change, validation } = item;
+  const warning = itemWarning(item);
+  const name = itemName(item);
+  const book = change.worldName || validation?.bookName || "";
+  const options = bookNameOptions(bookNames, book);
+  const outlet = !!(change.outlet || change.outlet_name);
+  const preview = previewSource(change);
+  const keys = keysLine(change);
+  const canDiff = DIFF_ACTIONS.includes(change.action);
+  const original = validation?.originalContent;
+  const showDiff = () => {
+    if (original === undefined)
+      return;
+    openDiffModal(controller, {
+      title: `Diff: "${name}" in ${validation?.bookName || change.worldName || "?"}`,
+      original,
+      modified: previewChangeContent(change, original)
+    });
+  };
+  const togglePreview = () => {
+    if (window.getSelection()?.toString())
+      return;
+    setExpanded((value) => !value);
+  };
+  return /* @__PURE__ */ a2("article", {
+    class: `lcp-lbc-item${warning ? " lcp-invalid" : ""}`,
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-top",
+        children: [
+          /* @__PURE__ */ a2("span", {
+            class: `lcp-lbc-action lcp-act-${change.action}`,
+            children: ACTION_LABELS[change.action]
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-lbc-name",
+            title: name,
+            children: name
+          }, undefined, false, undefined, this),
+          change.constant === true && /* @__PURE__ */ a2("span", {
+            class: "lcp-lbc-star",
+            title: "Constant: always injected",
+            "aria-label": "Constant",
+            children: "★"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-spacer"
+          }, undefined, false, undefined, this),
+          change.action !== "delete" && /* @__PURE__ */ a2(IconButton, {
+            icon: "pencil",
+            size: 14,
+            class: "lcp-small",
+            title: panel ? "Close the editor" : "Edit this change",
+            active: panel,
+            disabled: busy,
+            onClick: () => setPanel((value) => !value)
+          }, undefined, false, undefined, this),
+          canDiff && /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-linkbtn lcp-lbc-diffbtn",
+            disabled: original === undefined,
+            title: original === undefined ? "The original entry is not available" : "Compare with the current entry",
+            onClick: showDiff,
+            children: "Diff"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-lbc-btn lcp-primary",
+            disabled: busy || isInvalid(item),
+            title: isInvalid(item) ? warning ?? undefined : "Apply this change",
+            onClick: onApply,
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "check",
+                size: 13
+              }, undefined, false, undefined, this),
+              " Apply"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-lbc-btn",
+            disabled: busy,
+            title: "Reject this change",
+            onClick: onReject,
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "x",
+                size: 13
+              }, undefined, false, undefined, this),
+              " Reject"
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-bookrow",
+        children: [
+          /* @__PURE__ */ a2("select", {
+            class: "lcp-input lcp-select lcp-lbc-book",
+            "aria-label": "Lorebook",
+            title: "Lorebook this change goes to",
+            value: book,
+            disabled: busy,
+            onChange: async (event) => {
+              const select = event.target;
+              if (select.value === NEW_BOOK) {
+                if (!await onNewBook())
+                  select.value = book;
+                return;
+              }
+              onEdit({ worldName: select.value }, "now");
+            },
+            children: [
+              !book && /* @__PURE__ */ a2("option", {
+                value: "",
+                disabled: true,
+                children: "Choose a lorebook…"
+              }, undefined, false, undefined, this),
+              options.map((optionName) => /* @__PURE__ */ a2("option", {
+                value: optionName,
+                children: optionName
+              }, optionName, false, undefined, this)),
+              change.action === "add" && /* @__PURE__ */ a2("option", {
+                value: NEW_BOOK,
+                children: "Create new lorebook…"
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          validation?.willCreateBook && /* @__PURE__ */ a2("span", {
+            class: "lcp-lbc-note",
+            children: [
+              'New lorebook "',
+              book,
+              '" will be created.'
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      outlet && /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-note",
+        children: OUTLET_NOTE
+      }, undefined, false, undefined, this),
+      preview && /* @__PURE__ */ a2("div", {
+        class: `lcp-lbc-preview${expanded ? " lcp-expanded" : ""}`,
+        role: "button",
+        tabIndex: 0,
+        "aria-expanded": expanded,
+        title: expanded ? "Click to collapse" : "Click to show everything",
+        onClick: togglePreview,
+        onKeyDown: (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setExpanded((value) => !value);
+          }
+        },
+        children: expanded ? preview : clip(preview)
+      }, undefined, false, undefined, this),
+      change.action !== "delete" && /* @__PURE__ */ a2("div", {
+        class: `lcp-lbc-keys${keys.keep ? " lcp-dim" : ""}`,
+        children: keys.text
+      }, undefined, false, undefined, this),
+      warning && /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: "lcp-lbc-warning",
+        onClick: () => change.action !== "delete" && setPanel(true),
+        title: change.action === "delete" ? undefined : "Open the editor",
+        children: [
+          "⚠ ",
+          warning
+        ]
+      }, undefined, true, undefined, this),
+      panel && change.action !== "delete" && /* @__PURE__ */ a2(EditPanel, {
+        change,
+        onEdit
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function EditPanel({ change, onEdit }) {
+  const [keysText, setKeysText] = d2(change.triggers ? change.triggers.join(", ") : "");
+  const isPatch = change.action === "patch";
+  const setPatch = (index, part, value) => onEdit({ patches: (change.patches ?? []).map((patch, i) => i === index ? { ...patch, [part]: value } : patch) }, part === "search" ? "later" : undefined);
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-lbc-panel",
+    children: [
+      /* @__PURE__ */ a2("label", {
+        class: "lcp-lbc-label",
+        children: [
+          "Name",
+          /* @__PURE__ */ a2("input", {
+            class: "lcp-input",
+            type: "text",
+            value: change.name ?? "",
+            onInput: (e) => onEdit({ name: e.target.value })
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("label", {
+        class: "lcp-lbc-label",
+        children: [
+          "Keys (comma-separated)",
+          /* @__PURE__ */ a2("input", {
+            class: "lcp-input",
+            type: "text",
+            value: keysText,
+            placeholder: "Empty keeps the original keys",
+            onInput: (e) => {
+              const text = e.target.value;
+              setKeysText(text);
+              const keys = parseKeyList(text);
+              onEdit({ triggers: keys.length ? keys : null });
+            }
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      isPatch ? (change.patches ?? []).map((patch, index) => /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-patch",
+        children: [
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Anchor (range)",
+              (change.patches?.length ?? 0) > 1 ? ` ${index + 1}` : "",
+              /* @__PURE__ */ a2("textarea", {
+                class: "lcp-input lcp-textarea",
+                rows: 2,
+                value: patch.search,
+                onInput: (e) => setPatch(index, "search", e.target.value)
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Replace",
+              /* @__PURE__ */ a2("textarea", {
+                class: "lcp-input lcp-textarea",
+                rows: 2,
+                value: patch.replace,
+                onInput: (e) => setPatch(index, "replace", e.target.value)
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, index, true, undefined, this)) : /* @__PURE__ */ a2("label", {
+        class: "lcp-lbc-label",
+        children: [
+          "Content",
+          /* @__PURE__ */ a2("textarea", {
+            class: "lcp-input lcp-textarea",
+            rows: 5,
+            value: change.content ?? "",
+            onInput: (e) => onEdit({ content: e.target.value })
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-toggles",
+        children: [
+          /* @__PURE__ */ a2(Toggle, {
+            label: "Constant (always inject)",
+            checked: change.constant === true,
+            onChange: (value) => onEdit({ constant: value })
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(Toggle, {
+            label: "Outlet entry",
+            checked: !!change.outlet,
+            onChange: (value) => onEdit({ outlet: value })
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      change.outlet && /* @__PURE__ */ a2("label", {
+        class: "lcp-lbc-label",
+        children: [
+          "Outlet name",
+          /* @__PURE__ */ a2("input", {
+            class: "lcp-input",
+            type: "text",
+            value: change.outlet_name ?? "",
+            onInput: (e) => onEdit({ outlet_name: e.target.value })
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
 // src/frontend/components/message.tsx
 var formatTime = (timestamp) => new Date(timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 function Markdown({ text }) {
@@ -7314,6 +8869,9 @@ function MessageView({ msg, live, isLastAssistant, busy }) {
   const swipeTotal = msg.swipes?.length ?? 1;
   const swipeIndex = msg.swipeIndex ?? 0;
   const showSwipes = !isUser && (swipeTotal > 1 || isLastAssistant);
+  const proposal = !isUser && !streaming && !msg.pending && !msg.error && !editing ? parseLBChangesFromText(parts.content) : null;
+  const shownText = proposal ? stripLBChangesBlock(parts.content) : parts.content;
+  const historyLines = (msg.swipes?.length ? msg.swipes[swipeIndex]?.historyLines : msg.historyLines) ?? [];
   A2(() => {
     const el = area.current;
     if (!editing || !el)
@@ -7398,9 +8956,9 @@ function MessageView({ msg, live, isLastAssistant, busy }) {
           }, undefined, true, undefined, this) : isUser ? /* @__PURE__ */ a2("div", {
             class: "lcp-text",
             children: msg.content
-          }, undefined, false, undefined, this) : parts.content ? /* @__PURE__ */ a2(Markdown, {
-            text: parts.content
-          }, undefined, false, undefined, this) : streaming ? /* @__PURE__ */ a2("div", {
+          }, undefined, false, undefined, this) : shownText ? /* @__PURE__ */ a2(Markdown, {
+            text: shownText
+          }, undefined, false, undefined, this) : proposal ? null : streaming ? /* @__PURE__ */ a2("div", {
             class: "lcp-typing",
             "aria-label": "Generating",
             children: [
@@ -7412,6 +8970,11 @@ function MessageView({ msg, live, isLastAssistant, busy }) {
             class: "lcp-muted",
             children: "(empty reply)"
           }, undefined, false, undefined, this) : null,
+          proposal && /* @__PURE__ */ a2(ProposalCard, {
+            msgId: msg.id,
+            swipeIndex: msg.swipes?.length ? swipeIndex : undefined,
+            changes: proposal
+          }, `${msg.id}:${swipeIndex}`, false, undefined, this),
           streaming && parts.content && /* @__PURE__ */ a2("span", {
             class: "lcp-cursor",
             "aria-hidden": "true"
@@ -7422,6 +8985,9 @@ function MessageView({ msg, live, isLastAssistant, busy }) {
           }, undefined, false, undefined, this)
         ]
       }, undefined, true, undefined, this),
+      !isUser && !streaming && historyLines.length > 0 && /* @__PURE__ */ a2(HistoryLines, {
+        lines: historyLines
+      }, undefined, false, undefined, this),
       !streaming && !editing && /* @__PURE__ */ a2("div", {
         class: "lcp-msg-foot",
         children: [
@@ -7655,6 +9221,21 @@ var CONTEXT_FIELDS = [
   { key: "includeStorySummary", kind: "toggle", label: "Story summary", hint: "Include Lumiverse's own story summary." },
   { key: "applyRegexToContext", kind: "toggle", label: "Apply regex scripts", hint: "Clean roleplay messages with your regex scripts." }
 ];
+var LOREBOOK_FIELDS = [
+  { key: "lorebookAutoKeyword", kind: "toggle", label: "Auto-keywords", hint: "Also send entries whose keys appear in recent messages. Off: only selected books and forced entries." },
+  { key: "lorebookSTScanDepth", kind: "number", label: "Roleplay scan depth", hint: "Roleplay messages scanned for keywords.", min: 0, max: 200 },
+  { key: "lorebookCopilotScanDepth", kind: "number", label: "Copilot scan depth", hint: "Copilot messages scanned for keywords (0 = all).", min: 0, max: 200 },
+  { key: "lorebookMaxEntries", kind: "number", label: "Max entries", hint: "Most entries in the lorebook block sent to Copilot (0 = no limit).", min: 0, max: 5000 },
+  { key: "lorebookAIManageEnabled", kind: "toggle", label: "AI lorebook management", hint: "Let Copilot propose lorebook changes you can apply from a card." }
+];
+var LOREBOOK_PROMPT_FIELD = {
+  key: "lorebookManagePrompt",
+  kind: "defaultText",
+  label: "Lorebook management prompt",
+  hint: "Empty uses the default. {{active_lorebooks}} and {{lorebook_output}} are placeholders filled in when the prompt is sent.",
+  rows: 8,
+  defaultText: DEFAULT_LB_MANAGE_PROMPT
+};
 var SYSTEM_PROMPT_FIELD = { key: "systemPrompt", kind: "systemPrompt", label: "System prompt", hint: "Instructions for Copilot itself.", rows: 8 };
 var OVERRIDE_FIELDS = [
   CONTEXT_FIELDS[0],
@@ -7663,6 +9244,9 @@ var OVERRIDE_FIELDS = [
   GENERATION_FIELDS[1],
   GENERATION_FIELDS[2],
   ...CONTEXT_FIELDS.slice(2),
+  LOREBOOK_FIELDS[0],
+  LOREBOOK_FIELDS[4],
+  LOREBOOK_PROMPT_FIELD,
   GENERATION_FIELDS[3],
   SYSTEM_PROMPT_FIELD
 ];
@@ -7674,7 +9258,7 @@ function connectionOptions(connections, current) {
     options.push({ value: current, label: "Unknown connection" });
   return options;
 }
-var isInline = (kind) => kind !== "textarea" && kind !== "systemPrompt";
+var isInline = (kind) => kind !== "textarea" && kind !== "systemPrompt" && kind !== "defaultText";
 function FieldControl(props) {
   const { def, value, onChange } = props;
   let control;
@@ -7718,6 +9302,13 @@ function FieldControl(props) {
         value: String(value ?? "") || DEFAULT_SYSTEM_PROMPT,
         rows: def.rows,
         onCommit: (text) => onChange(text === DEFAULT_SYSTEM_PROMPT ? "" : text)
+      }, undefined, false, undefined, this);
+      break;
+    case "defaultText":
+      control = /* @__PURE__ */ a2(TextAreaField, {
+        value: String(value ?? "") || def.defaultText || "",
+        rows: def.rows,
+        onCommit: (text) => onChange(text === def.defaultText ? "" : text)
       }, undefined, false, undefined, this);
       break;
   }
@@ -8297,6 +9888,33 @@ function GlobalTab() {
           }, undefined, false, undefined, this)
         ]
       }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2(Section, {
+        title: "Lorebooks",
+        children: [
+          LOREBOOK_FIELDS.map((def) => /* @__PURE__ */ a2(FieldControl, {
+            def,
+            value: value(def.key),
+            onChange: change(def.key),
+            connections
+          }, def.key, false, undefined, this)),
+          /* @__PURE__ */ a2(FieldControl, {
+            def: LOREBOOK_PROMPT_FIELD,
+            value: settings.lorebookManagePrompt,
+            onChange: change("lorebookManagePrompt"),
+            connections
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-btn-row",
+            children: /* @__PURE__ */ a2("button", {
+              type: "button",
+              class: "lcp-btn",
+              disabled: !settings.lorebookManagePrompt,
+              onClick: () => controller.updateSettings({ lorebookManagePrompt: "" }),
+              children: "Reset to default"
+            }, undefined, false, undefined, this)
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
       /* @__PURE__ */ a2(PromptSection, {}, undefined, false, undefined, this),
       /* @__PURE__ */ a2(QuickPromptsSection, {}, undefined, false, undefined, this),
       /* @__PURE__ */ a2(WindowSection, {}, undefined, false, undefined, this)
@@ -8583,6 +10201,742 @@ function Inspector({ load }) {
   }, undefined, true, undefined, this);
 }
 
+// src/frontend/components/lorebook-entry-detail.tsx
+function LorebookEntryDetail({ bookId, bookName, entry, override, onOverride, onSaved, onDeleted, onBack, notify }) {
+  const controller = useController();
+  const [baseline, setBaseline] = d2(entry);
+  const [draft, setDraft] = d2(() => draftFromEntry(entry));
+  const [busy, setBusy] = d2(false);
+  const patch = changedEntryPatch(baseline, draft);
+  const dirty = Object.keys(patch).length > 0;
+  const set = (part) => setDraft((prev) => ({ ...prev, ...part }));
+  const store = async (change) => {
+    setBusy(true);
+    try {
+      const saved = await controller.env.api.call("lorebook.saveEntry", { bookId, entryId: entry.id, patch: change });
+      return saved;
+    } catch (error) {
+      notify(`Could not save: ${errorMessage(error)}`, true);
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = async () => {
+    if (!dirty)
+      return;
+    const saved = await store(patch);
+    if (!saved)
+      return;
+    setBaseline(saved);
+    setDraft(draftFromEntry(saved));
+    onSaved(saved);
+    notify("Entry saved");
+  };
+  const setEnabled = async (enabled) => {
+    const saved = await store({ disabled: !enabled });
+    if (!saved)
+      return;
+    setBaseline((prev) => ({ ...prev, disabled: saved.disabled }));
+    onSaved(saved);
+    notify(enabled ? "Entry enabled" : "Entry disabled");
+  };
+  const remove = async () => {
+    const ok = await controller.env.confirm({
+      title: "Delete entry",
+      message: `Delete "${entryName(baseline)}" from "${bookName}"? This cannot be undone.`,
+      confirmLabel: "Delete",
+      danger: true
+    });
+    if (!ok)
+      return;
+    setBusy(true);
+    try {
+      await controller.env.api.call("lorebook.deleteEntry", { entryId: entry.id });
+      onDeleted(entry.id);
+    } catch (error) {
+      notify(`Could not delete: ${errorMessage(error)}`, true);
+      setBusy(false);
+    }
+  };
+  const copy = async () => notify(await copyText(draft.content) ? "Content copied" : "Could not copy", false);
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-lbd",
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-lbd-bar",
+        children: [
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-linkbtn",
+            onClick: onBack,
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "chevronLeft",
+                size: 14
+              }, undefined, false, undefined, this),
+              " Back"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("strong", {
+            class: "lcp-lbd-title",
+            title: entryName(baseline),
+            children: entryName(baseline)
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-spacer"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-linkbtn",
+            onClick: () => void copy(),
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "copy",
+                size: 13
+              }, undefined, false, undefined, this),
+              " Copy"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-primary",
+            disabled: busy || !dirty,
+            onClick: () => void save(),
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "save",
+                size: 13
+              }, undefined, false, undefined, this),
+              " Save"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-danger",
+            disabled: busy,
+            onClick: () => void remove(),
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "trash",
+                size: 13
+              }, undefined, false, undefined, this),
+              " Delete"
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-lbd-form",
+        children: [
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Name / comment",
+              /* @__PURE__ */ a2("input", {
+                class: "lcp-input",
+                type: "text",
+                value: draft.comment,
+                onInput: (e) => set({ comment: e.target.value })
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Keys (comma-separated)",
+              /* @__PURE__ */ a2("input", {
+                class: "lcp-input",
+                type: "text",
+                value: draft.key,
+                placeholder: "keyword, another, /regex/i",
+                onInput: (e) => set({ key: e.target.value })
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Secondary keys (comma-separated)",
+              /* @__PURE__ */ a2("input", {
+                class: "lcp-input",
+                type: "text",
+                value: draft.keysecondary,
+                onInput: (e) => set({ keysecondary: e.target.value })
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Content",
+              /* @__PURE__ */ a2("textarea", {
+                class: "lcp-input lcp-textarea lcp-lbd-content",
+                rows: 10,
+                value: draft.content,
+                onInput: (e) => set({ content: e.target.value })
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-lbd-row",
+            children: [
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-lbc-label",
+                children: "Lorebook status"
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2(Toggle, {
+                label: baseline.disabled ? "Disabled" : "Enabled",
+                checked: !baseline.disabled,
+                disabled: busy,
+                onChange: (on) => void setEnabled(on)
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-lbd-row",
+            children: [
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-lbc-label",
+                children: "Copilot context injection"
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("div", {
+                class: "lcp-lbd-seg",
+                role: "group",
+                "aria-label": "Copilot context injection",
+                children: [
+                  /* @__PURE__ */ a2("button", {
+                    type: "button",
+                    class: `lcp-btn lcp-small-btn${override === undefined ? " lcp-primary" : ""}`,
+                    "aria-pressed": override === undefined,
+                    onClick: () => onOverride(undefined),
+                    children: "Default"
+                  }, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2("button", {
+                    type: "button",
+                    class: `lcp-btn lcp-small-btn${override === true ? " lcp-primary" : ""}`,
+                    "aria-pressed": override === true,
+                    onClick: () => onOverride(true),
+                    children: "Force on"
+                  }, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2("button", {
+                    type: "button",
+                    class: `lcp-btn lcp-small-btn${override === false ? " lcp-primary" : ""}`,
+                    "aria-pressed": override === false,
+                    onClick: () => onOverride(false),
+                    children: "Force off"
+                  }, undefined, false, undefined, this)
+                ]
+              }, undefined, true, undefined, this)
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/lorebook-manager.tsx
+var PAGE = 300;
+var SEARCH_DELAY_MS = 200;
+var EVENT_DELAY_MS = 300;
+var remembered = { bookId: null, query: "" };
+var current = null;
+function openLorebookManager(controller) {
+  if (current)
+    return;
+  current = openHostModal(controller, { title: "Lorebook Manager", width: 940, maxHeight: 760 }, () => /* @__PURE__ */ a2(LorebookManager, {}, undefined, false, undefined, this), () => {
+    current = null;
+  });
+}
+function useDebounced(value, delay) {
+  const [debounced, setDebounced] = d2(value);
+  A2(() => {
+    const timer = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+  return debounced;
+}
+function LorebookManager() {
+  const controller = useController();
+  const state = useAppState();
+  const { settings, chatId } = state;
+  const sessionId = state.bucket?.activeSessionId ?? null;
+  const { api } = controller.env;
+  const [overview, setOverview] = d2(null);
+  const [error, setError] = d2(null);
+  const [bookId, setBookId] = d2(remembered.bookId);
+  const [entries, setEntries] = d2(null);
+  const [entriesError, setEntriesError] = d2(null);
+  const [detailId, setDetailId] = d2(null);
+  const [query, setQuery] = d2(remembered.query);
+  const [limit, setLimit] = d2(PAGE);
+  const [naming, setNaming] = d2(null);
+  const [notice, setNotice] = d2(null);
+  const noticeTimer = T2(null);
+  const overviewSeq = T2(0);
+  const entriesSeq = T2(0);
+  const search = useDebounced(query, SEARCH_DELAY_MS);
+  const namingInput = T2(null);
+  const bookIdRef = T2(bookId);
+  bookIdRef.current = bookId;
+  const notify = (text, isError = false) => {
+    if (noticeTimer.current)
+      clearTimeout(noticeTimer.current);
+    setNotice({ text, error: isError });
+    noticeTimer.current = setTimeout(() => setNotice(null), isError ? 8000 : 3500);
+  };
+  A2(() => () => noticeTimer.current && clearTimeout(noticeTimer.current), []);
+  const refreshOverview = async (flush) => {
+    const token = ++overviewSeq.current;
+    if (flush)
+      await controller.flushSettings();
+    const target = controller.env.target();
+    if (!target) {
+      setOverview(null);
+      return;
+    }
+    try {
+      const result = await api.call("lorebook.overview", target);
+      if (token !== overviewSeq.current || controller.store.get().chatId !== target.chatId)
+        return;
+      setOverview(result);
+      setError(null);
+    } catch (e) {
+      if (token === overviewSeq.current)
+        setError(errorMessage(e));
+    }
+  };
+  const loadEntries = async (id) => {
+    const token = ++entriesSeq.current;
+    try {
+      const result = await api.call("lorebook.entries", { bookId: id });
+      if (token !== entriesSeq.current)
+        return;
+      setEntries(result);
+      setEntriesError(null);
+    } catch (e) {
+      if (token === entriesSeq.current)
+        setEntriesError(errorMessage(e));
+    }
+  };
+  A2(() => {
+    setOverview(null);
+    refreshOverview(true);
+  }, [chatId, sessionId]);
+  A2(() => {
+    if (naming !== null)
+      namingInput.current?.focus();
+  }, [naming === null]);
+  A2(() => {
+    remembered.bookId = bookId;
+    setEntries(null);
+    setEntriesError(null);
+    setDetailId(null);
+    setLimit(PAGE);
+    if (bookId)
+      loadEntries(bookId);
+  }, [bookId, chatId]);
+  A2(() => {
+    remembered.query = search;
+    setLimit(PAGE);
+  }, [search]);
+  A2(() => {
+    let timer = null;
+    let touched = [];
+    const off = controller.env.rpc.onEvent("lorebook.changed", (data) => {
+      touched.push(data?.bookId ?? null);
+      if (timer)
+        clearTimeout(timer);
+      timer = setTimeout(() => {
+        const ids = touched;
+        touched = [];
+        refreshOverview(false);
+        if (bookIdRef.current && ids.some((id) => id === null || id === bookIdRef.current))
+          loadEntries(bookIdRef.current);
+      }, EVENT_DELAY_MS);
+    });
+    return () => {
+      off();
+      if (timer)
+        clearTimeout(timer);
+    };
+  }, [controller]);
+  const globals = settings;
+  const session = controller.env.activeSession();
+  const autoKeyword = effectiveValue(globals, session?.overrides, "lorebookAutoKeyword") !== false;
+  const books = overview?.books ?? [];
+  const openBook = books.find((book) => book.id === bookId) ?? null;
+  const activeIds = w2(() => new Set((overview?.active ?? []).filter((entry) => entry.bookId === bookId).map((entry) => entry.entryId)), [overview, bookId]);
+  const shown = w2(() => filterEntries(entries ?? [], search), [entries, search]);
+  const detailEntry = detailId ? (entries ?? []).find((entry) => entry.id === detailId) ?? null : null;
+  const changeSettings = (patch) => {
+    controller.updateSettings(patch);
+    refreshOverview(true);
+  };
+  const cycleBook = (id) => {
+    const next = cycleBookState(id, settings.lorebookSelectedBooks, settings.lorebookExcludedBooks);
+    changeSettings({ lorebookSelectedBooks: next.selected, lorebookExcludedBooks: next.excluded });
+  };
+  const overrides = settings.lorebookEntryOverrides;
+  const setOverrides = (next) => changeSettings({ lorebookEntryOverrides: next });
+  const bulk = async (value) => {
+    if (!entries || !openBook)
+      return;
+    if (value === undefined) {
+      const ok = await controller.env.confirm({
+        title: "Reset overrides",
+        message: `Reset all Copilot injection overrides for "${openBook.name}"?`,
+        confirmLabel: "Reset",
+        danger: true
+      });
+      if (!ok)
+        return;
+    }
+    setOverrides(withBulkOverrides(overrides, entries, value));
+  };
+  const createEntry = async () => {
+    const name = (naming ?? "").trim() || "New Entry";
+    if (!bookId)
+      return;
+    setNaming(null);
+    try {
+      const created = await api.call("lorebook.saveEntry", { bookId, patch: { comment: name } });
+      setEntries((prev) => [...prev ?? [], created]);
+      setDetailId(created.id);
+      refreshOverview(false);
+    } catch (e) {
+      notify(`Could not create the entry: ${errorMessage(e)}`, true);
+    }
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-lbm",
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-lbm-bar",
+        children: /* @__PURE__ */ a2("label", {
+          class: "lcp-lbm-search",
+          children: [
+            /* @__PURE__ */ a2(Icon, {
+              name: "search",
+              size: 14
+            }, undefined, false, undefined, this),
+            /* @__PURE__ */ a2("input", {
+              class: "lcp-input",
+              type: "search",
+              value: query,
+              placeholder: "Search entries by name, keys, content…",
+              "aria-label": "Search entries",
+              onInput: (e) => setQuery(e.target.value)
+            }, undefined, false, undefined, this)
+          ]
+        }, undefined, true, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-lbm-body",
+        children: [
+          /* @__PURE__ */ a2("aside", {
+            class: "lcp-lbm-books",
+            "aria-label": "Lorebooks",
+            children: [
+              /* @__PURE__ */ a2("div", {
+                class: "lcp-lbm-sidehead",
+                children: [
+                  /* @__PURE__ */ a2("strong", {
+                    children: "Lorebooks"
+                  }, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2(IconButton, {
+                    icon: "regen",
+                    size: 14,
+                    class: "lcp-small",
+                    title: "Refresh",
+                    onClick: () => {
+                      refreshOverview(true);
+                      if (bookId)
+                        loadEntries(bookId);
+                    }
+                  }, undefined, false, undefined, this)
+                ]
+              }, undefined, true, undefined, this),
+              /* @__PURE__ */ a2("div", {
+                class: "lcp-lbm-booklist",
+                children: !chatId || !sessionId ? /* @__PURE__ */ a2("p", {
+                  class: "lcp-muted lcp-lbm-empty",
+                  children: "Open a chat to see its lorebooks."
+                }, undefined, false, undefined, this) : error ? /* @__PURE__ */ a2("p", {
+                  class: "lcp-error-text lcp-lbm-empty",
+                  children: error
+                }, undefined, false, undefined, this) : !overview ? /* @__PURE__ */ a2("p", {
+                  class: "lcp-muted lcp-lbm-empty",
+                  children: "Loading…"
+                }, undefined, false, undefined, this) : books.length === 0 ? /* @__PURE__ */ a2("p", {
+                  class: "lcp-muted lcp-lbm-empty",
+                  children: "No active lorebooks found. Link one to the character, the persona or the chat, or make one global."
+                }, undefined, false, undefined, this) : books.map((book) => {
+                  const st = bookState(book.id, settings.lorebookSelectedBooks, settings.lorebookExcludedBooks);
+                  const source = SOURCE_LABELS[book.source];
+                  return /* @__PURE__ */ a2("div", {
+                    class: `lcp-lbm-book lcp-st-${st}${book.id === bookId ? " lcp-open" : ""}`,
+                    children: [
+                      /* @__PURE__ */ a2("button", {
+                        type: "button",
+                        class: "lcp-lbm-tri",
+                        title: BOOK_STATE_TITLES[st],
+                        "aria-label": `${book.name}: ${st}. ${BOOK_STATE_TITLES[st]}`,
+                        onClick: () => cycleBook(book.id),
+                        children: [
+                          st === "selected" && /* @__PURE__ */ a2(Icon, {
+                            name: "check",
+                            size: 12
+                          }, undefined, false, undefined, this),
+                          st === "excluded" && /* @__PURE__ */ a2(Icon, {
+                            name: "x",
+                            size: 12
+                          }, undefined, false, undefined, this)
+                        ]
+                      }, undefined, true, undefined, this),
+                      /* @__PURE__ */ a2("button", {
+                        type: "button",
+                        class: "lcp-lbm-bookmain",
+                        "aria-pressed": book.id === bookId,
+                        onClick: () => setBookId(book.id),
+                        children: [
+                          /* @__PURE__ */ a2("span", {
+                            class: "lcp-lbm-bookname",
+                            children: book.name
+                          }, undefined, false, undefined, this),
+                          /* @__PURE__ */ a2("span", {
+                            class: "lcp-lbm-bookmeta",
+                            children: [
+                              book.entryCount,
+                              " ",
+                              book.entryCount === 1 ? "entry" : "entries",
+                              /* @__PURE__ */ a2("span", {
+                                class: `lcp-badge lcp-src-${book.source}`,
+                                title: source.title,
+                                children: source.short
+                              }, undefined, false, undefined, this)
+                            ]
+                          }, undefined, true, undefined, this)
+                        ]
+                      }, undefined, true, undefined, this)
+                    ]
+                  }, book.id, true, undefined, this);
+                })
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("section", {
+            class: "lcp-lbm-main",
+            children: !openBook ? /* @__PURE__ */ a2("div", {
+              class: "lcp-lbm-placeholder",
+              children: [
+                /* @__PURE__ */ a2(Icon, {
+                  name: "book",
+                  size: 26
+                }, undefined, false, undefined, this),
+                /* @__PURE__ */ a2("span", {
+                  class: "lcp-muted",
+                  children: "Select a lorebook to view its entries"
+                }, undefined, false, undefined, this)
+              ]
+            }, undefined, true, undefined, this) : detailEntry ? /* @__PURE__ */ a2(LorebookEntryDetail, {
+              bookId: openBook.id,
+              bookName: openBook.name,
+              entry: detailEntry,
+              override: overrides[detailEntry.id],
+              onOverride: (value) => setOverrides(withOverride(overrides, detailEntry.id, value)),
+              onSaved: (saved) => setEntries((prev) => (prev ?? []).map((entry) => entry.id === saved.id ? saved : entry)),
+              onDeleted: (id) => {
+                setEntries((prev) => (prev ?? []).filter((entry) => entry.id !== id));
+                setDetailId(null);
+                refreshOverview(false);
+              },
+              onBack: () => {
+                setDetailId(null);
+                refreshOverview(false);
+              },
+              notify
+            }, detailEntry.id, false, undefined, this) : /* @__PURE__ */ a2($, {
+              children: [
+                /* @__PURE__ */ a2("div", {
+                  class: "lcp-lbm-toolbar",
+                  children: [
+                    /* @__PURE__ */ a2("strong", {
+                      class: "lcp-lbm-label",
+                      children: [
+                        openBook.name,
+                        " — ",
+                        entries ? search.trim() ? `${shown.length} of ${entries.length}` : entries.length : "…",
+                        " ",
+                        entries?.length === 1 ? "entry" : "entries"
+                      ]
+                    }, undefined, true, undefined, this),
+                    /* @__PURE__ */ a2("span", {
+                      class: "lcp-spacer"
+                    }, undefined, false, undefined, this),
+                    /* @__PURE__ */ a2("button", {
+                      type: "button",
+                      class: "lcp-btn lcp-small-btn",
+                      disabled: !entries?.length,
+                      onClick: () => void bulk(true),
+                      title: "Always send every entry of this book to Copilot",
+                      children: "Force all on"
+                    }, undefined, false, undefined, this),
+                    /* @__PURE__ */ a2("button", {
+                      type: "button",
+                      class: "lcp-btn lcp-small-btn",
+                      disabled: !entries?.length,
+                      onClick: () => void bulk(false),
+                      title: "Never send any entry of this book to Copilot",
+                      children: "Force all off"
+                    }, undefined, false, undefined, this),
+                    /* @__PURE__ */ a2("button", {
+                      type: "button",
+                      class: "lcp-btn lcp-small-btn",
+                      disabled: !entries?.length,
+                      onClick: () => void bulk(undefined),
+                      title: "Clear this book's overrides",
+                      children: "Reset"
+                    }, undefined, false, undefined, this),
+                    /* @__PURE__ */ a2("button", {
+                      type: "button",
+                      class: "lcp-btn lcp-small-btn lcp-primary",
+                      disabled: !entries || naming !== null,
+                      onClick: () => setNaming(""),
+                      children: [
+                        /* @__PURE__ */ a2(Icon, {
+                          name: "plus",
+                          size: 13
+                        }, undefined, false, undefined, this),
+                        " New entry"
+                      ]
+                    }, undefined, true, undefined, this)
+                  ]
+                }, undefined, true, undefined, this),
+                naming !== null && /* @__PURE__ */ a2("form", {
+                  class: "lcp-lbm-naming",
+                  onSubmit: (e) => {
+                    e.preventDefault();
+                    createEntry();
+                  },
+                  onKeyDown: (e) => e.key === "Escape" && (e.stopPropagation(), setNaming(null)),
+                  children: [
+                    /* @__PURE__ */ a2("input", {
+                      class: "lcp-input",
+                      type: "text",
+                      ref: namingInput,
+                      value: naming,
+                      placeholder: "Entry name",
+                      "aria-label": "Name of the new entry",
+                      onInput: (e) => setNaming(e.target.value)
+                    }, undefined, false, undefined, this),
+                    /* @__PURE__ */ a2("button", {
+                      type: "submit",
+                      class: "lcp-btn lcp-primary",
+                      children: "Create"
+                    }, undefined, false, undefined, this),
+                    /* @__PURE__ */ a2("button", {
+                      type: "button",
+                      class: "lcp-btn lcp-ghostbtn",
+                      onClick: () => setNaming(null),
+                      children: "Cancel"
+                    }, undefined, false, undefined, this)
+                  ]
+                }, undefined, true, undefined, this),
+                /* @__PURE__ */ a2("div", {
+                  class: "lcp-lbm-entries",
+                  children: entriesError ? /* @__PURE__ */ a2("p", {
+                    class: "lcp-error-text lcp-lbm-empty",
+                    children: entriesError
+                  }, undefined, false, undefined, this) : !entries ? /* @__PURE__ */ a2("p", {
+                    class: "lcp-muted lcp-lbm-empty",
+                    children: "Loading…"
+                  }, undefined, false, undefined, this) : shown.length === 0 ? /* @__PURE__ */ a2("p", {
+                    class: "lcp-muted lcp-lbm-empty",
+                    children: entries.length ? "No entry matches the search." : "This lorebook has no entries yet."
+                  }, undefined, false, undefined, this) : /* @__PURE__ */ a2($, {
+                    children: [
+                      shown.slice(0, limit).map((entry) => {
+                        const indicator = entryIndicator(entry, overrides[entry.id], activeIds.has(entry.id));
+                        const inContext = activeIds.has(entry.id);
+                        return /* @__PURE__ */ a2("div", {
+                          class: `lcp-lbm-entry${entry.disabled ? " lcp-disabled" : ""}${inContext ? " lcp-inctx" : ""}`,
+                          children: [
+                            /* @__PURE__ */ a2("button", {
+                              type: "button",
+                              class: `lcp-lbm-ind lcp-ind-${indicator.kind}`,
+                              title: indicator.title,
+                              "aria-label": `${entryName(entry)}: ${indicator.title}`,
+                              onClick: () => setOverrides(withOverride(overrides, entry.id, nextOverride(overrides[entry.id], entry))),
+                              children: indicator.glyph
+                            }, undefined, false, undefined, this),
+                            /* @__PURE__ */ a2("button", {
+                              type: "button",
+                              class: "lcp-lbm-entrymain",
+                              onClick: () => setDetailId(entry.id),
+                              children: [
+                                /* @__PURE__ */ a2("span", {
+                                  class: "lcp-lbm-entryname",
+                                  children: [
+                                    entryName(entry),
+                                    entry.disabled && /* @__PURE__ */ a2("span", {
+                                      class: "lcp-badge",
+                                      children: "disabled"
+                                    }, undefined, false, undefined, this),
+                                    inContext && /* @__PURE__ */ a2("span", {
+                                      class: "lcp-badge lcp-badge-accent",
+                                      children: "in context"
+                                    }, undefined, false, undefined, this)
+                                  ]
+                                }, undefined, true, undefined, this),
+                                /* @__PURE__ */ a2("span", {
+                                  class: "lcp-lbm-entrykeys",
+                                  children: keyPreview(entry)
+                                }, undefined, false, undefined, this)
+                              ]
+                            }, undefined, true, undefined, this)
+                          ]
+                        }, entry.id, true, undefined, this);
+                      }),
+                      shown.length > limit && /* @__PURE__ */ a2("button", {
+                        type: "button",
+                        class: "lcp-btn lcp-lbm-more",
+                        onClick: () => setLimit((value) => value + PAGE),
+                        children: [
+                          "Show more (",
+                          shown.length - limit,
+                          " left)"
+                        ]
+                      }, undefined, true, undefined, this)
+                    ]
+                  }, undefined, true, undefined, this)
+                }, undefined, false, undefined, this)
+              ]
+            }, undefined, true, undefined, this)
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("footer", {
+        class: "lcp-lbm-foot",
+        children: [
+          /* @__PURE__ */ a2("span", {
+            children: [
+              footerText({ books, selected: settings.lorebookSelectedBooks, excluded: settings.lorebookExcludedBooks, autoKeyword }),
+              overview && overview.omitted > 0 && ` · ${overview.omitted} left out by the entry limit`
+            ]
+          }, undefined, true, undefined, this),
+          notice && /* @__PURE__ */ a2("span", {
+            class: `lcp-lbm-notice${notice.error ? " lcp-error-text" : ""}`,
+            role: "status",
+            children: notice.text
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
 // src/frontend/components/toolbar.tsx
 function Toolbar() {
   const controller = useController();
@@ -8643,6 +10997,12 @@ function Toolbar() {
         title: settings.quickPromptsVisible ? "Hide quick prompts" : "Show quick prompts",
         active: settings.quickPromptsVisible,
         onClick: () => controller.updateSettings({ quickPromptsVisible: !settings.quickPromptsVisible })
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(IconButton, {
+        icon: "book",
+        title: "Lorebooks",
+        disabled: !session,
+        onClick: () => openLorebookManager(controller)
       }, undefined, false, undefined, this),
       /* @__PURE__ */ a2(IconButton, {
         icon: "eye",

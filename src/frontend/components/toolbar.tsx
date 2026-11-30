@@ -1,6 +1,7 @@
 import { contextDepthTarget, hasOverride } from '../lib/overrides';
 import { useAppState, useController } from './context';
 import { openInspector } from './inspector';
+import { openLorebookManager } from './lorebook-manager';
 import { IconButton, NumberField, Slider } from './ui';
 
 export function Toolbar() {
@@ -46,6 +47,7 @@ export function Toolbar() {
                 active={settings.quickPromptsVisible}
                 onClick={() => controller.updateSettings({ quickPromptsVisible: !settings.quickPromptsVisible })}
             />
+            <IconButton icon="book" title="Lorebooks" disabled={!session} onClick={() => openLorebookManager(controller)} />
             <IconButton icon="eye" title="Inspect what will be sent" disabled={!session} onClick={() => openInspector(controller)} />
             <IconButton icon="regen" title="Regenerate the last reply" disabled={!canRegenerate} onClick={() => void controller.regenerate()} />
             <IconButton icon="forward" title="Continue the last reply" disabled={!canContinue} onClick={() => void controller.continueReply()} />

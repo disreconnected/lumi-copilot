@@ -1,12 +1,15 @@
 import { memo } from '../lib/memo';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { parseLBChangesFromText, stripLBChangesBlock } from '../../shared/lb-changes';
 import type { CopilotMessage } from '../../shared/types';
 import type { StreamState } from '../controller/types';
 import { copyText } from '../lib/files';
 import { openLinkFromClick, renderMarkdown } from '../lib/markdown';
 import { splitReasoning } from '../lib/reasoning';
 import { useController } from './context';
+import { HistoryLines } from './history-lines';
 import { Icon } from './icons';
+import { ProposalCard } from './proposal-card';
 import { IconButton } from './ui';
 
 interface Props {
@@ -39,6 +42,10 @@ function MessageView({ msg, live, isLastAssistant, busy }: Props) {
     const swipeTotal = msg.swipes?.length ?? 1;
     const swipeIndex = msg.swipeIndex ?? 0;
     const showSwipes = !isUser && (swipeTotal > 1 || isLastAssistant);
+    // A finished reply with a lorebook-changes block: the text without the block, and a card for the changes.
+    const proposal = !isUser && !streaming && !msg.pending && !msg.error && !editing ? parseLBChangesFromText(parts.content) : null;
+    const shownText = proposal ? stripLBChangesBlock(parts.content) : parts.content;
+    const historyLines = (msg.swipes?.length ? msg.swipes[swipeIndex]?.historyLines : msg.historyLines) ?? [];
 
     useEffect(() => {
         const el = area.current;
@@ -96,16 +103,18 @@ function MessageView({ msg, live, isLastAssistant, busy }: Props) {
                     </div>
                 ) : isUser ? (
                     <div class="lcp-text">{msg.content}</div>
-                ) : parts.content ? (
-                    <Markdown text={parts.content} />
-                ) : streaming ? (
+                ) : shownText ? (
+                    <Markdown text={shownText} />
+                ) : proposal ? null : streaming ? (
                     <div class="lcp-typing" aria-label="Generating"><span /><span /><span /></div>
                 ) : !parts.reasoning && !msg.error ? (
                     <div class="lcp-muted">(empty reply)</div>
                 ) : null}
+                {proposal && <ProposalCard key={`${msg.id}:${swipeIndex}`} msgId={msg.id} swipeIndex={msg.swipes?.length ? swipeIndex : undefined} changes={proposal} />}
                 {streaming && parts.content && <span class="lcp-cursor" aria-hidden="true" />}
                 {msg.error && !streaming && <div class="lcp-msg-error">{msg.error}</div>}
             </div>
+            {!isUser && !streaming && historyLines.length > 0 && <HistoryLines lines={historyLines} />}
             {!streaming && !editing && (
                 <div class="lcp-msg-foot">
                     <span class="lcp-time">{formatTime(msg.timestamp)}</span>

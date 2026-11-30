@@ -52,3 +52,10 @@ test('isProfileDirty compares the live snapshot with the stored profile', () => 
     expect(isProfileDirty(stored, { maxTokens: 100, charEditFields: { a: false } })).toBe(true);
     expect(isProfileDirty(undefined, { maxTokens: 1 })).toBe(false);
 });
+
+test('overrideToStore treats an empty lorebook management prompt and its default text as the same value', async () => {
+    const { DEFAULT_LB_MANAGE_PROMPT } = await import('../../src/shared/prompts');
+    const g = { lorebookManagePrompt: '' };
+    expect(overrideToStore(g, 'lorebookManagePrompt', DEFAULT_LB_MANAGE_PROMPT)).toBeNull();
+    expect(overrideToStore(g, 'lorebookManagePrompt', 'My own')).toBe('My own');
+});

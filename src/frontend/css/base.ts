@@ -13,6 +13,7 @@ export const BASE_CSS = `
     --lcp-accent: var(--lumiverse-primary, #8b7cf6);
     --lcp-accent-soft: color-mix(in srgb, var(--lcp-accent) 16%, transparent);
     --lcp-danger: var(--lumiverse-danger, #ef5b5b);
+    --lcp-ok: var(--lumiverse-success, #4cc38a);
     --lcp-radius: min(var(--lumiverse-radius, 10px), 14px);
     --lcp-mono: var(--lumiverse-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
     color: var(--lcp-text);
@@ -114,6 +115,7 @@ export const BASE_CSS = `
 
 .lcp-toast { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 30; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 10px;
     background: color-mix(in srgb, var(--lcp-danger) 22%, var(--lcp-bg)); border: 1px solid color-mix(in srgb, var(--lcp-danger) 45%, transparent); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+.lcp-toast.lcp-success { background: color-mix(in srgb, var(--lcp-ok) 22%, var(--lcp-bg)); border-color: color-mix(in srgb, var(--lcp-ok) 45%, transparent); }
 .lcp-toast span { flex: 1; word-break: break-word; }
 
 .lcp-overlay { position: absolute; inset: 0; z-index: 25; }

@@ -12,6 +12,12 @@ function emptyBucket(chatId) {
 function isObject(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+function normalizeHistoryLines(raw) {
+  if (!Array.isArray(raw))
+    return;
+  const lines = raw.filter((line) => typeof line === "string");
+  return lines.length ? lines : undefined;
+}
 function normalizeSwipe(raw) {
   if (typeof raw === "string")
     return { content: raw };
@@ -20,6 +26,9 @@ function normalizeSwipe(raw) {
   const swipe = { content: raw.content };
   if (typeof raw.reasoning === "string")
     swipe.reasoning = raw.reasoning;
+  const historyLines = normalizeHistoryLines(raw.historyLines);
+  if (historyLines)
+    swipe.historyLines = historyLines;
   return swipe;
 }
 function normalizeMessage(raw) {
@@ -39,6 +48,9 @@ function normalizeMessage(raw) {
   };
   if (typeof raw.reasoning === "string")
     message.reasoning = raw.reasoning;
+  const historyLines = normalizeHistoryLines(raw.historyLines);
+  if (historyLines)
+    message.historyLines = historyLines;
   if (typeof raw.error === "string")
     message.error = raw.error;
   if (typeof raw.starred === "boolean")
@@ -204,11 +216,29 @@ function updateMessage(session, messageId, patch) {
         else
           delete swipe.reasoning;
       }
+      if ("historyLines" in patch) {
+        if (Array.isArray(patch.historyLines) && patch.historyLines.length)
+          swipe.historyLines = patch.historyLines.slice();
+        else
+          delete swipe.historyLines;
+      }
       swipes[index] = swipe;
       next.swipes = swipes;
       next.swipeIndex = index;
     }
     return next;
+  });
+}
+function updateSwipe(session, messageId, swipeIndex, patch) {
+  return updateMessageAt(session, messageId, (message) => {
+    if (!message.swipes?.[swipeIndex])
+      return message;
+    const swipes = message.swipes.slice();
+    const swipe = { ...swipes[swipeIndex], content: patch.content };
+    if (patch.historyLines?.length)
+      swipe.historyLines = patch.historyLines.slice();
+    swipes[swipeIndex] = swipe;
+    return { ...message, swipes };
   });
 }
 function deleteMessage(session, messageId) {
@@ -227,7 +257,13 @@ function truncateAfter(session, messageId) {
 }
 function addSwipe(session, messageId, content, reasoning) {
   return updateMessageAt(session, messageId, (message) => {
-    const swipes = message.swipes?.length ? message.swipes.map((s) => ({ ...s })) : [{ content: message.content, ...typeof message.reasoning === "string" ? { reasoning: message.reasoning } : {} }];
+    const swipes = message.swipes?.length ? message.swipes.map((s) => ({ ...s })) : [
+      {
+        content: message.content,
+        ...typeof message.reasoning === "string" ? { reasoning: message.reasoning } : {},
+        ...message.historyLines?.length ? { historyLines: message.historyLines.slice() } : {}
+      }
+    ];
     swipes.push(reasoning === undefined ? { content } : { content, reasoning });
     const swipeIndex = swipes.length - 1;
     const next = { ...message, swipes, swipeIndex, content };
@@ -235,6 +271,7 @@ function addSwipe(session, messageId, content, reasoning) {
       delete next.reasoning;
     else
       next.reasoning = reasoning;
+    delete next.historyLines;
     return next;
   });
 }
@@ -249,6 +286,10 @@ function selectSwipe(session, messageId, index) {
       next.reasoning = swipe.reasoning;
     else
       delete next.reasoning;
+    if (swipe.historyLines?.length)
+      next.historyLines = swipe.historyLines;
+    else
+      delete next.historyLines;
     return next;
   });
 }
@@ -303,6 +344,60 @@ When the user asks you a question or requests assistance, adhere to the followin
 </operational_guidelines>
 
 Your ultimate goal is to enhance the user's roleplay experience by providing deep OOC insights, tracking lore, and answering questions based on your specific persona configuration.`;
+var DEFAULT_LB_MANAGE_PROMPT = `<context>
+A Lorebook (or World Info) is a dynamic memory system used in roleplay to store and seamlessly retrieve facts about the world, characters, locations, items, and lore. When specific keywords (\`triggers\`) are mentioned in the chat, the system secretly injects the corresponding \`content\` into the AI's prompt.
+</context>
+
+<system_mechanics>
+After you generate a proposal, a background script extracts your \`lorebook-changes\` block for the user's UI. Once the user makes a decision, the system AUTOMATICALLY DELETES the code block from your message history to save context tokens.
+</system_mechanics>
+
+<content_standards>
+- Style: Token-dense, encyclopedic, objective.
+- Anchor Rule: Content MUST start with "[Subject Name] is/was". No pronouns/articles at the start.
+- Anti-Clich\xE9: R Actively reject statistically overused LLM names (e.g., Elara, Kael, Lyra). Invent highly original, phonetically distinct names strictly grounded in the specific setting's culture.
+</content_standards>
+
+<outlet_entries_info>
+Outlet entries (position=5) are reusable content blocks injected wherever {{outlet::outlet_name}} macro appears in other prompts or scenarios. They are NOT directly added to context.
+To create an outlet entry: use "add" action with "outlet":true and "outlet_name":"your_outlet_name".
+To convert an existing entry to outlet: use "edit" with "outlet":true and "outlet_name":"your_outlet_name".
+Active outlet entries are listed in lorebook_context under "Outlet Entries" (if exists).
+</outlet_entries_info>
+
+<modification_protocol>
+- \`add\` / \`delete\`: entry from lorebook.
+- \`prepend\` / \`append\`: Insert text EXACTLY BEFORE or AFTER existing entry content.
+- \`edit\`: Total rewrite (<300 words entries only).
+- \`patch\`: Default for entries. 
+   - Triggers: Use specific nouns.
+   - Boundary Syntax: "First 3 words || Last 3 words" (string-string match). 
+     * BAD: "The ancient castle was built in 1240 by a grumpy dwarf."
+     * GOOD: "The ancient castle || grumpy dwarf."
+</modification_protocol>
+
+<output_requirement>
+MANDATORY: Proposals MUST be contained in a \`lorebook-changes\` block at the absolute end.
+Active lorebooks (use sctrict-strict match): {{active_lorebooks}}
+
+Explain reasoning to the Human briefly, then provide the block: 
+{{lorebook_output}}
+</output_requirement>`;
+var LB_FORMAT_BLOCK = `\`\`\`lorebook-changes
+{"changes":[
+  {"action":"add","worldName":"BookName","name":"EntryName","triggers":["keyword"],"content":"Entry content","constant":false},
+  {"action":"add","worldName":"BookName","name":"OutletEntry","content":"Outlet content here","outlet":true,"outlet_name":"my_outlet_name"},
+  {"action":"delete","worldName":"BookName","uid":123,"name":"EntryName"}
+  {"action":"prepend","worldName":"BookName","uid":123,"content":"Text to add at the start"},
+  {"action":"append","worldName":"BookName","uid":123,"content":"Text to add at the end"},
+  {"action":"edit","worldName":"BookName","uid":123,"name":"NewName","triggers":null | ["newKw"],"content":"New content","constant":false},
+  {"action":"patch","worldName":"BookName","uid":123,"triggers":null | ["newKw"],"patches":[{"anchor":"first || last","replace":"replacement"}]},
+]}
+\`\`\`
+
+Triggers field rules:
+- Omit or set \`null\` to keep the original triggers unchanged (preferred for patches, appends and partial edits)
+- Provide an array to set new triggers`;
 var DEFAULT_QUICK_PROMPTS = [
   {
     id: "qp_d1",
@@ -398,6 +493,7 @@ var DEFAULT_SETTINGS = {
   lorebookManagePrompt: "",
   lorebookSTScanDepth: 5,
   lorebookCopilotScanDepth: 6,
+  lorebookMaxEntries: 150,
   charEditAIEnabled: true,
   charEditPrompt: "",
   chatEditAIEnabled: true,
@@ -448,6 +544,7 @@ var NUMBER_RANGES = {
   localHistoryLimit: [1, 500],
   lorebookSTScanDepth: [0, 200],
   lorebookCopilotScanDepth: [0, 200],
+  lorebookMaxEntries: [0, 5000],
   toolsMaxRounds: [1, 10],
   completionSoundVolume: [0, 100],
   pickerPreviewLines: [1, 20],
@@ -519,6 +616,200 @@ function isCharFieldIncluded(settings, characterId, field) {
   if (typeof override === "boolean")
     return override;
   return !!settings.charEditFields?.[field];
+}
+
+// src/shared/anchor.ts
+var TOKEN_RE = /[a-zA-Z0-9\u00C0-\u00FF]+/g;
+var TRAILING_PUNCT_RE = /^[^a-zA-Z0-9\u00C0-\u00FF]+/;
+var LEADING_PUNCT_RE = /[^a-zA-Z0-9\u00C0-\u00FF]+$/;
+function levenshtein(a, b) {
+  if (a === b)
+    return 0;
+  const l1 = a.length;
+  const l2 = b.length;
+  if (l1 === 0)
+    return l2;
+  if (l2 === 0)
+    return l1;
+  let prev = new Int32Array(l2 + 1);
+  let curr = new Int32Array(l2 + 1);
+  for (let j = 0;j <= l2; j++)
+    prev[j] = j;
+  for (let i = 1;i <= l1; i++) {
+    curr[0] = i;
+    for (let j = 1;j <= l2; j++) {
+      const cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
+      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+    }
+    const temp = prev;
+    prev = curr;
+    curr = temp;
+  }
+  return prev[l2];
+}
+function sim(t1, t2) {
+  if (t1 === t2)
+    return 1;
+  if (t1.length >= 3 && t2.length >= 3 && (t1.startsWith(t2) || t2.startsWith(t1)))
+    return 0.85;
+  return 1 - levenshtein(t1, t2) / Math.max(t1.length, t2.length);
+}
+function tokensWithOffsets(text) {
+  const tokens = [];
+  TOKEN_RE.lastIndex = 0;
+  let match;
+  while ((match = TOKEN_RE.exec(text)) !== null) {
+    tokens.push({ text: match[0].toLowerCase(), start: match.index, end: TOKEN_RE.lastIndex });
+  }
+  return tokens;
+}
+function queryTokens(text) {
+  TOKEN_RE.lastIndex = 0;
+  return text.toLowerCase().match(TOKEN_RE) ?? [];
+}
+function findFuzzyRange(srcText, queryText, minScore = 0.72) {
+  const srcTokens = tokensWithOffsets(srcText);
+  const q = queryTokens(queryText);
+  if (q.length === 0) {
+    const i = srcText.indexOf(queryText.trim());
+    return i !== -1 ? { start: i, end: i + queryText.trim().length, score: 1 } : null;
+  }
+  if (srcTokens.length === 0)
+    return null;
+  let best = 0;
+  let bestStartIdx = -1;
+  let bestEndIdx = -1;
+  const minWinSize = Math.max(1, q.length - 1);
+  const maxWinSize = q.length + 1;
+  for (let winSize = minWinSize;winSize <= maxWinSize; winSize++) {
+    for (let i = 0;i <= srcTokens.length - winSize; i++) {
+      let total = 0;
+      const compareCount = Math.max(q.length, winSize);
+      for (let j = 0;j < compareCount; j++) {
+        if (j >= q.length || j >= winSize)
+          continue;
+        total += sim(q[j], srcTokens[i + j].text);
+      }
+      const score = total / compareCount;
+      if (score > best) {
+        best = score;
+        bestStartIdx = i;
+        bestEndIdx = i + winSize - 1;
+      }
+    }
+  }
+  if (best < minScore)
+    return null;
+  let startPos = srcTokens[bestStartIdx].start;
+  let endPos = srcTokens[bestEndIdx].end;
+  const qLower = queryText.toLowerCase();
+  const lastTok = q[q.length - 1];
+  const lastTokIdx = qLower.lastIndexOf(lastTok);
+  if (lastTokIdx !== -1) {
+    const trail = queryText.slice(lastTokIdx + lastTok.length).match(TRAILING_PUNCT_RE);
+    if (trail && srcText.slice(endPos, endPos + trail[0].length) === trail[0])
+      endPos += trail[0].length;
+  }
+  const firstTok = q[0];
+  const firstTokIdx = qLower.indexOf(firstTok);
+  if (firstTokIdx > 0) {
+    const lead = queryText.slice(0, firstTokIdx).match(LEADING_PUNCT_RE);
+    if (lead && startPos >= lead[0].length && srcText.slice(startPos - lead[0].length, startPos) === lead[0]) {
+      startPos -= lead[0].length;
+    }
+  }
+  return { start: startPos, end: endPos, score: best };
+}
+function applySearchReplaceToField(fieldContent, searchText, replaceText) {
+  if (!fieldContent)
+    return { result: replaceText || "", matched: true };
+  const src = fieldContent;
+  const srch = searchText || "";
+  const repl = replaceText || "";
+  if (srch.trim()) {
+    const exactIdx = src.indexOf(srch.trim());
+    if (exactIdx !== -1) {
+      return {
+        result: src.slice(0, exactIdx) + repl + src.slice(exactIdx + srch.trim().length),
+        matched: true
+      };
+    }
+  }
+  let sepIdx = srch.indexOf(" || ");
+  let sepLen = 4;
+  if (sepIdx === -1) {
+    sepIdx = srch.indexOf("||");
+    sepLen = 2;
+  }
+  if (sepIdx === -1) {
+    sepIdx = srch.indexOf("...");
+    sepLen = 3;
+  }
+  if (sepIdx !== -1 && sepIdx > 0 && srch.length - sepIdx - sepLen > 0) {
+    const startPart = srch.slice(0, sepIdx).trim();
+    const endPart = srch.slice(sepIdx + sepLen).trim();
+    if (startPart && endPart) {
+      const startMatch = findFuzzyRange(src, startPart);
+      if (startMatch) {
+        const remainingSrc = src.slice(startMatch.end);
+        const endMatch = findFuzzyRange(remainingSrc, endPart);
+        if (endMatch) {
+          return {
+            result: src.slice(0, startMatch.start) + repl + src.slice(startMatch.end + endMatch.end),
+            matched: true
+          };
+        }
+      }
+    }
+  }
+  if (srch.trim()) {
+    const match = findFuzzyRange(src, srch);
+    if (match)
+      return { result: src.slice(0, match.start) + repl + src.slice(match.end), matched: true };
+  }
+  return { result: src, matched: false };
+}
+
+// src/shared/lb-changes.ts
+function stripLBChangesBlock(text) {
+  return text.replace(/```lorebook-changes[\s\S]*?```/g, "").replace(/```lorebook-changes[\s\S]*/g, "").trim();
+}
+function reconstructLBChangesBlock(changes) {
+  if (!changes.length)
+    return "";
+  return '```lorebook-changes\n{"changes": ' + JSON.stringify(changes, null, 2) + "}\n```";
+}
+var ACTION_ICONS = { add: "\u271A", edit: "\u270E", patch: "\u2702", delete: "\u2715" };
+function formatHistoryLine(change, status, bookName) {
+  const statusIcon = status === "Accepted" ? "\u2713" : status === "Rejected" ? "\u2715" : "\xB7";
+  const actionText = status === "Accepted" ? "ACCEPTED" : status === "Rejected" ? "REJECTED" : "DISMISSED (ignored)";
+  const act = (change.action || "edit").toUpperCase();
+  const name = change.name || change.originalName || `Entry #${change.uid || "?"}`;
+  return `${statusIcon} **${actionText}**: ${ACTION_ICONS[change.action] || "\xB7"} ${act} "${name}" in \`${bookName ?? change.worldName ?? "?"}\``;
+}
+function guessHistoryCategory(firstLine) {
+  if (firstLine.includes("Character") || firstLine.includes("Tags") || firstLine.includes("Description") || firstLine.includes("Personality")) {
+    return "character_card_changes";
+  }
+  if (firstLine.includes("message"))
+    return "chat_messages_edits";
+  return "lorebook_changes";
+}
+function buildHistoryContext(lines, category, charName) {
+  const entries = lines.map((line) => {
+    const plain = line.replace(/\*\*/g, "").replace(/`/g, "");
+    const statusMatch = plain.match(/^[\u2713\u2715\u00B7]\s+(ACCEPTED|REJECTED|DISMISSED[^:]*)/);
+    const status = statusMatch ? statusMatch[1] : "UNKNOWN";
+    const restMatch = plain.match(/(?:ACCEPTED|REJECTED|DISMISSED[^:]*): (.+)/);
+    const detail = restMatch ? restMatch[1].trim() : plain;
+    return { status, detail };
+  });
+  const obj = { type: "system_notification", category, entries };
+  if (charName)
+    obj.character = charName;
+  return `${JSON.stringify(obj)}
+
+[System Note: \`${category}\` block deleted to save tokens. DO NOT regenerate it. Proceed with user's next request.]`;
 }
 
 // src/shared/context.ts
@@ -737,6 +1028,10 @@ ${summaryText}${block}
     if (message.error && !message.content)
       continue;
     messages.push({ role: message.role === "system" ? "user" : message.role, content: message.content });
+    const lines = message.swipes?.length ? message.swipes[message.swipeIndex ?? 0]?.historyLines : message.historyLines;
+    if (lines && lines.length > 0) {
+      messages.push({ role: "user", content: buildHistoryContext(lines, guessHistoryCategory(lines[0])) });
+    }
   }
   if (input.pendingUserText)
     messages.push({ role: "user", content: input.pendingUserText });
@@ -788,6 +1083,281 @@ function estimateTokens(content) {
   if (!text)
     return 0;
   return Math.ceil(text.length / 3.5);
+}
+
+// src/shared/lorebook.ts
+var SPACELESS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+function isWordChar(ch) {
+  return ch !== "" && /[\p{L}\p{N}_]/u.test(ch) && !SPACELESS.test(ch);
+}
+function literalMatches(key, text, caseSensitive, wholeWords) {
+  if (!key)
+    return false;
+  const needle = caseSensitive ? key : key.toLowerCase();
+  const haystack = caseSensitive ? text : text.toLowerCase();
+  if (!wholeWords)
+    return haystack.includes(needle);
+  let from = 0;
+  while (from <= haystack.length - needle.length) {
+    const index = haystack.indexOf(needle, from);
+    if (index === -1)
+      return false;
+    const before = index > 0 ? haystack[index - 1] : "";
+    const after = index + needle.length < haystack.length ? haystack[index + needle.length] : "";
+    if (!isWordChar(before) && !isWordChar(after))
+      return true;
+    from = index + 1;
+  }
+  return false;
+}
+function keyMatches(key, text, entry) {
+  if (typeof key !== "string" || !key)
+    return false;
+  const slash = /^\/(.+)\/([gimsuy]*)$/.exec(key);
+  if (slash) {
+    try {
+      return new RegExp(slash[1], slash[2]).test(text);
+    } catch (_) {
+      return literalMatches(key, text, entry.case_sensitive, entry.match_whole_words);
+    }
+  }
+  if (entry.use_regex) {
+    try {
+      return new RegExp(key, entry.case_sensitive ? "" : "i").test(text);
+    } catch (_) {}
+  }
+  return literalMatches(key, text, entry.case_sensitive, entry.match_whole_words);
+}
+function stringKeys(raw) {
+  return Array.isArray(raw) ? raw.filter((key) => typeof key === "string") : [];
+}
+function entryMatches(entry, text) {
+  if (entry.disabled)
+    return false;
+  if (!text)
+    return false;
+  const keys = stringKeys(entry.key);
+  if (!keys.length)
+    return false;
+  if (!keys.some((key) => keyMatches(key, text, entry)))
+    return false;
+  const secondary = stringKeys(entry.keysecondary);
+  if (!entry.selective || !secondary.length)
+    return true;
+  const matches = (key) => keyMatches(key, text, entry);
+  switch (entry.selective_logic) {
+    case 0:
+      return secondary.some(matches);
+    case 1:
+      return !secondary.every(matches);
+    case 2:
+      return !secondary.some(matches);
+    case 3:
+      return secondary.every(matches);
+    default:
+      return secondary.some(matches);
+  }
+}
+function outletName(entry) {
+  const extensions = entry.extensions ?? {};
+  const candidates = [entry.automation_id, extensions.outlet_name, extensions.outlet];
+  for (const value of candidates) {
+    if (typeof value === "string" && value.trim())
+      return value.trim();
+  }
+  if (entry.position === 7) {
+    return typeof entry.group_name === "string" ? entry.group_name.trim() : "";
+  }
+  return "";
+}
+function buildScanText(roleplay, copilot, copilotDepth) {
+  const userTexts = [];
+  const otherTexts = [];
+  for (const message of roleplay) {
+    if (message.role === "user")
+      userTexts.push(message.content);
+    else
+      otherTexts.push(message.content);
+  }
+  const userJoined = userTexts.join(`
+`);
+  const otherJoined = otherTexts.join(`
+`);
+  const roleplayText = userJoined || otherJoined ? `${userJoined}
+${otherJoined}` : "";
+  const copilotMessages = copilot.filter((message) => message.role !== "system");
+  const depth = Number.isFinite(copilotDepth) ? Math.floor(copilotDepth) : 0;
+  const used = depth > 0 ? copilotMessages.slice(-depth) : copilotMessages;
+  const copilotText = used.map((message) => message.content).join(`
+`);
+  return [roleplayText, copilotText].filter(Boolean).join(`
+`);
+}
+function entryOrder(entry) {
+  const raw = (entry.extensions ?? {}).displayIndex;
+  if (typeof raw === "number" && Number.isFinite(raw))
+    return raw;
+  return typeof entry.order_value === "number" && Number.isFinite(entry.order_value) ? entry.order_value : 0;
+}
+function orderedEntries(entries) {
+  return entries.map((entry, index) => ({ entry, index, order: entryOrder(entry) })).sort((a, b) => a.order - b.order || a.index - b.index).map((item) => item.entry);
+}
+function entryLabel(entry) {
+  return entry.comment || `Entry #${entry.id}`;
+}
+function buildLorebookContext(books, settings, scanText) {
+  const overrides = settings.lorebookEntryOverrides ?? {};
+  const selected = new Set(Array.isArray(settings.lorebookSelectedBooks) ? settings.lorebookSelectedBooks : []);
+  const autoKeyword = !!settings.lorebookAutoKeyword && !!scanText;
+  const candidates = [];
+  books.forEach((book, bookIndex) => {
+    orderedEntries(book.entries).forEach((entry, entryIndex) => {
+      if (!entry.content)
+        return;
+      const override = overrides[entry.id];
+      if (override === false)
+        return;
+      const isConstant = !!entry.constant && !entry.disabled;
+      const isSelected = selected.has(book.id);
+      const keyword = autoKeyword && entryMatches(entry, scanText);
+      if (!(override === true || isConstant || isSelected || keyword))
+        return;
+      const outletNm = outletName(entry);
+      const outlet = outletNm !== "" || entry.position === 7;
+      if (outlet && entry.disabled)
+        return;
+      const priority = override === true ? 0 : isConstant ? 1 : keyword ? 2 : 3;
+      candidates.push({ book, bookIndex, entryIndex, entry, outlet, outletNm, priority });
+    });
+  });
+  const configuredMax = settings.lorebookMaxEntries;
+  const max = typeof configuredMax === "number" && Number.isFinite(configuredMax) ? Math.max(0, Math.floor(configuredMax)) : 0;
+  let kept = candidates;
+  let omitted = 0;
+  if (max > 0 && candidates.length > max) {
+    const ranked = candidates.slice().sort((a, b) => a.priority - b.priority || a.bookIndex - b.bookIndex || a.entryIndex - b.entryIndex);
+    kept = ranked.slice(0, max);
+    omitted = candidates.length - max;
+    kept.sort((a, b) => a.bookIndex - b.bookIndex || a.entryIndex - b.entryIndex);
+  }
+  if (!kept.length)
+    return { block: "", active: [], omitted: 0 };
+  let block = `
+
+<lorebook_context>
+`;
+  const active = [];
+  const byBook = new Map;
+  const outlets = [];
+  for (const candidate of kept) {
+    if (candidate.outlet) {
+      outlets.push(candidate);
+      continue;
+    }
+    const list = byBook.get(candidate.book);
+    if (list)
+      list.push(candidate);
+    else
+      byBook.set(candidate.book, [candidate]);
+  }
+  for (const [book, list] of byBook) {
+    block += `## ${book.name}
+`;
+    for (const candidate of list) {
+      const entry = candidate.entry;
+      block += `### ${entryLabel(entry)} (uid: ${entry.id})`;
+      const keys = stringKeys(entry.key);
+      if (keys.length)
+        block += ` [keys: ${keys.slice(0, 5).join(", ")}]`;
+      block += `
+${entry.content}
+
+`;
+      active.push({
+        bookId: book.id,
+        bookName: book.name,
+        entryId: entry.id,
+        entryName: entry.comment || `#${entry.id}`,
+        outlet: false
+      });
+    }
+  }
+  if (outlets.length) {
+    const lines = outlets.map((candidate) => `### ${entryLabel(candidate.entry)} (uid: ${candidate.entry.id}, book: "${candidate.book.name}") [outlet name: ${candidate.outletNm}]
+${candidate.entry.content}`);
+    block += `## Outlet Entries (injected only where an outlet::<name> macro is manually placed elsewhere, not directly)
+${lines.join(`
+
+`)}
+
+`;
+    for (const candidate of outlets) {
+      active.push({
+        bookId: candidate.book.id,
+        bookName: candidate.book.name,
+        entryId: candidate.entry.id,
+        entryName: candidate.entry.comment || `#${candidate.entry.id}`,
+        outlet: true
+      });
+    }
+  }
+  if (omitted > 0) {
+    block += `(${omitted} more lorebook entries left out: Copilot's entry limit is ${max})
+`;
+  }
+  block += "</lorebook_context>";
+  return { block, active, omitted };
+}
+function buildLorebookInstructions(settings, active) {
+  if (!settings.lorebookAIManageEnabled)
+    return "";
+  const bookNames = [...new Set(active.map((entry) => entry.bookName))];
+  const activeBooksStr = bookNames.length > 0 ? bookNames.map((name) => `"${name}"`).join(", ") : "None";
+  let rawPrompt = typeof settings.lorebookManagePrompt === "string" && settings.lorebookManagePrompt ? settings.lorebookManagePrompt : DEFAULT_LB_MANAGE_PROMPT;
+  if (!rawPrompt.includes("{{active_lorebooks}}")) {
+    if (rawPrompt.includes("Format requirment:")) {
+      rawPrompt = rawPrompt.replace("Format requirment:", `Active lorebooks: {{active_lorebooks}}
+
+Format requirment:`);
+    } else {
+      rawPrompt = `Active lorebooks: {{active_lorebooks}}
+
+${rawPrompt}`;
+    }
+  }
+  const prompt = rawPrompt.replace("{{active_lorebooks}}", activeBooksStr).replace("{{lorebook_output}}", LB_FORMAT_BLOCK);
+  return `<lorebook_management>
+${prompt}
+</lorebook_management>`;
+}
+function replaceOutlet(text, name, books) {
+  const searchName = name.trim();
+  const contents = [];
+  for (const book of books) {
+    for (const entry of book.entries ?? []) {
+      if (entry.disabled)
+        continue;
+      if (outletName(entry) !== searchName)
+        continue;
+      contents.push(entry.content);
+    }
+  }
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(`\\{\\{outlet::${escaped}\\}\\}`, "g"), () => contents.join(`
+`));
+}
+function expandOutlets(text, books, depth = 0) {
+  if (!text || typeof text !== "string" || !text.includes("{{outlet::") || depth > 3)
+    return text;
+  const names = [...new Set([...text.matchAll(/\{\{outlet::(.*?)\}\}/gi)].map((match) => match[1]))];
+  if (!names.length)
+    return text;
+  let result = text;
+  for (const name of names)
+    result = replaceOutlet(result, name, books);
+  if (result.includes("{{outlet::"))
+    result = expandOutlets(result, books, depth + 1);
+  return result;
 }
 
 // src/backend/regex.ts
@@ -1012,6 +1582,11 @@ async function loadCharacters(deps, userId, ids) {
   const rows = await Promise.all(ids.slice(0, 12).map((id) => safe(deps, `characters.get(${id})`, () => deps.spindle.characters.get(id, userId), null)));
   return rows.filter((c) => c !== null);
 }
+async function loadChatCharacters(deps, userId, chat) {
+  const recent = await safe(deps, "chat.getMessages", () => fetchMessages(deps, chat.id, 30), []);
+  const { isGroup, characterIds } = detectGroup(chat, recent);
+  return { isGroup, characters: await loadCharacters(deps, userId, characterIds) };
+}
 async function getChatInfo(deps, userId, chatId) {
   const chat = await readChat(deps, userId, chatId);
   const recent = await safe(deps, "chat.getMessages", () => fetchMessages(deps, chatId, 30), []);
@@ -1121,6 +1696,53 @@ async function collectRoleplay(raw, picks, regex) {
   }
   return out;
 }
+async function makeRegex(deps, userId, chatId, chat, settings) {
+  if (!settings.applyRegexToContext)
+    return null;
+  const scripts = await safe(deps, "regex_scripts.getActive", () => deps.spindle.regex_scripts.getActive({ target: "prompt", chatId, characterId: chat.character_id || undefined, userId }), []);
+  return scripts.length ? createRegexRunner(scripts, (text) => resolveMacros(deps, userId, chatId, chat.character_id || undefined, text)) : null;
+}
+async function collectScanMessages(deps, input, depth) {
+  const { userId, chatId, chat, settings, session, collected } = input;
+  const picks = session?.pickedChatIndices?.length ? new Set(session.pickedChatIndices) : null;
+  if (picks && collected?.picked)
+    return collected.messages;
+  if (!picks && collected && !collected.picked && collected.depth >= depth)
+    return collected.messages.slice(-depth);
+  const regex = input.regex !== undefined ? input.regex : await makeRegex(deps, userId, chatId, chat, settings);
+  const raw = await fetchMessages(deps, chatId, picks ? undefined : depth);
+  return collectRoleplay(raw, picks, regex);
+}
+async function buildLorebookState(deps, input) {
+  const { settings } = input;
+  const books = deps.lorebooks ? await deps.lorebooks.activeBooksFor(input.userId, input.chat, input.characters) : [];
+  const excluded = new Set(Array.isArray(settings.lorebookExcludedBooks) ? settings.lorebookExcludedBooks : []);
+  const used = books.filter((book) => !excluded.has(book.id));
+  if (!used.length)
+    return { books, block: "", active: [], omitted: 0 };
+  let scanText = "";
+  if (settings.lorebookAutoKeyword) {
+    const configured = Math.floor(Number(settings.lorebookSTScanDepth));
+    const depth = Math.max(1, Number.isFinite(configured) ? configured : 5);
+    const roleplay = (await safe(deps, "lorebook scan messages", () => collectScanMessages(deps, input, depth), [])).filter((m) => !m.hidden || settings.includeHiddenMessages);
+    const copilot = input.history.filter((m) => !m.pending);
+    if (input.pendingUserText)
+      copilot.push({ id: "pending", role: "user", content: input.pendingUserText, timestamp: 0 });
+    scanText = buildScanText(roleplay, copilot, Number(settings.lorebookCopilotScanDepth));
+  }
+  const { block, active, omitted } = buildLorebookContext(used, settings, scanText);
+  return { books, block, active, omitted };
+}
+function expandOutletsInMessages(messages, books) {
+  return messages.map((message) => {
+    if (typeof message.content === "string")
+      return { ...message, content: expandOutlets(message.content, books) };
+    return {
+      ...message,
+      content: message.content.map((part) => part.type === "text" ? { ...part, text: expandOutlets(part.text, books) } : part)
+    };
+  });
+}
 async function buildMessages(deps, input) {
   const { userId, chatId, settings, session } = input;
   const chat = await readChat(deps, userId, chatId);
@@ -1137,7 +1759,19 @@ async function buildMessages(deps, input) {
   const characters = await loadCharacters(deps, userId, characterIds);
   const regex = scripts.length ? createRegexRunner(scripts, (text) => resolveMacros(deps, userId, chatId, chat.character_id || undefined, text)) : null;
   const roleplayMessages = await collectRoleplay(raw, picks, regex);
-  return assembleMessages({
+  const lorebook = await safe(deps, "lorebook context", () => buildLorebookState(deps, {
+    userId,
+    chatId,
+    chat,
+    characters,
+    settings,
+    session,
+    history: input.history,
+    pendingUserText: input.pendingUserText,
+    collected: { messages: roleplayMessages, depth, picked: picks !== null },
+    regex
+  }), null);
+  const messages = assembleMessages({
     settings,
     userName: persona.name,
     personaText: settings.includeUserPersonality ? persona.description : "",
@@ -1147,9 +1781,12 @@ async function buildMessages(deps, input) {
     picked: picks !== null,
     storySummary: settings.includeStorySummary ? extractSummary(chat.metadata) : "",
     roleplaySystemPrompt: settings.includeSystemPrompt ? systemPrompt : "",
+    lorebookBlock: lorebook?.block ?? "",
+    moduleBlocks: [buildLorebookInstructions(settings, lorebook?.active ?? [])],
     history: input.history,
     pendingUserText: input.pendingUserText
   });
+  return lorebook?.books.length ? expandOutletsInMessages(messages, lorebook.books) : messages;
 }
 
 // src/backend/generate.ts
@@ -1536,6 +2173,624 @@ function createGenerator(deps, store, options = {}) {
   };
 }
 
+// src/backend/lorebooks.ts
+var CACHE_TTL_MS = 30000;
+var PAGE_SIZE = 1000;
+var MAX_PAGES = 500;
+var EVENTS = ["WORLD_BOOK_CHANGED", "WORLD_BOOK_DELETED", "WORLD_BOOK_ENTRY_CHANGED", "WORLD_BOOK_ENTRY_DELETED"];
+function errText3(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+function stringList(value) {
+  return Array.isArray(value) ? value.filter((v) => typeof v === "string" && v.length > 0) : [];
+}
+function num(value, fallback = 0) {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+function toLbEntry(e) {
+  const extensions = e.extensions && typeof e.extensions === "object" && !Array.isArray(e.extensions) ? e.extensions : {};
+  return {
+    id: String(e.id),
+    world_book_id: String(e.world_book_id ?? ""),
+    key: stringList(e.key),
+    keysecondary: stringList(e.keysecondary),
+    content: typeof e.content === "string" ? e.content : "",
+    comment: typeof e.comment === "string" ? e.comment : "",
+    position: num(e.position),
+    order_value: num(e.order_value),
+    selective: !!e.selective,
+    selective_logic: num(e.selective_logic),
+    constant: !!e.constant,
+    disabled: !!e.disabled,
+    case_sensitive: !!e.case_sensitive,
+    match_whole_words: !!e.match_whole_words,
+    use_regex: !!e.use_regex,
+    automation_id: typeof e.automation_id === "string" ? e.automation_id : null,
+    group_name: typeof e.group_name === "string" ? e.group_name : "",
+    extensions
+  };
+}
+function characterBookIds(character) {
+  const fromExtensions = stringList(character.extensions?.world_book_ids);
+  return Array.from(new Set([...fromExtensions, ...stringList(character.world_book_ids)]));
+}
+function bookIdFromPayload(event, payload) {
+  if (!payload || typeof payload !== "object")
+    return typeof payload === "string" && !event.includes("ENTRY") ? payload : null;
+  const record = payload;
+  const str = (value) => typeof value === "string" && value ? value : null;
+  for (const field of ["worldBookId", "world_book_id", "bookId", "book_id"]) {
+    const found = str(record[field]);
+    if (found)
+      return found;
+  }
+  for (const nested of ["entry", "worldBookEntry", "world_book_entry"]) {
+    const inner = record[nested];
+    if (inner && typeof inner === "object") {
+      const found = str(inner.world_book_id) ?? str(inner.worldBookId);
+      if (found)
+        return found;
+    }
+  }
+  if (!event.includes("ENTRY")) {
+    const direct = str(record.id);
+    if (direct)
+      return direct;
+    for (const nested of ["worldBook", "world_book", "book"]) {
+      const inner = record[nested];
+      if (inner && typeof inner === "object") {
+        const found = str(inner.id);
+        if (found)
+          return found;
+      }
+    }
+  }
+  return null;
+}
+function createLorebooks(deps, options = {}) {
+  const { spindle: spindle2, log } = deps;
+  const caches = new Map;
+  const cacheOf = (userId) => {
+    let cache = caches.get(userId);
+    if (!cache) {
+      cache = { books: null, entries: new Map };
+      caches.set(userId, cache);
+    }
+    return cache;
+  };
+  async function fetchBooks(userId) {
+    const out = [];
+    for (let page = 0;page < MAX_PAGES; page++) {
+      const result = await spindle2.world_books.list({ limit: PAGE_SIZE, offset: out.length, userId });
+      const data = Array.isArray(result?.data) ? result.data : [];
+      out.push(...data);
+      if (!data.length || out.length >= (result?.total ?? 0))
+        break;
+    }
+    return out;
+  }
+  async function fetchEntries(userId, bookId) {
+    const out = [];
+    for (let page = 0;page < MAX_PAGES; page++) {
+      const result = await spindle2.world_books.entries.list(bookId, { limit: PAGE_SIZE, offset: out.length, userId });
+      const data = Array.isArray(result?.data) ? result.data : [];
+      out.push(...data.map(toLbEntry));
+      if (!data.length || out.length >= (result?.total ?? 0))
+        break;
+    }
+    return out;
+  }
+  const listBooks = (userId) => {
+    const cache = cacheOf(userId);
+    const slot = cache.books;
+    if (slot && Date.now() - slot.at < CACHE_TTL_MS)
+      return slot.value;
+    const fresh = { at: Date.now(), value: fetchBooks(userId) };
+    cache.books = fresh;
+    fresh.value.catch(() => {
+      if (cache.books === fresh)
+        cache.books = null;
+    });
+    return fresh.value;
+  };
+  const entries = (userId, bookId) => {
+    const cache = cacheOf(userId);
+    const slot = cache.entries.get(bookId);
+    if (slot && Date.now() - slot.at < CACHE_TTL_MS)
+      return slot.value;
+    const fresh = { at: Date.now(), value: fetchEntries(userId, bookId) };
+    cache.entries.set(bookId, fresh);
+    fresh.value.catch(() => {
+      if (cache.entries.get(bookId) === fresh)
+        cache.entries.delete(bookId);
+    });
+    return fresh.value;
+  };
+  function invalidate(userId, bookId) {
+    const targets = userId === undefined ? [...caches.values()] : caches.has(userId) ? [caches.get(userId)] : [];
+    for (const cache of targets) {
+      cache.books = null;
+      if (bookId)
+        cache.entries.delete(bookId);
+      else
+        cache.entries.clear();
+    }
+  }
+  async function attempt(label, fn, fallback) {
+    try {
+      return await fn();
+    } catch (error) {
+      log("warn", `${label} failed: ${errText3(error)}`);
+      return fallback;
+    }
+  }
+  async function chatPersona(userId, chat) {
+    const id = chat.metadata?.active_persona_id;
+    let persona = null;
+    if (typeof id === "string" && id)
+      persona = await attempt("personas.get", () => spindle2.personas.get(id, userId), null);
+    if (!persona)
+      persona = await attempt("personas.getActive", () => spindle2.personas.getActive(userId), null);
+    return persona;
+  }
+  async function activeBooksFor(userId, chat, characters) {
+    const [all, persona, globalIds] = await Promise.all([
+      attempt("world_books.list", () => listBooks(userId), []),
+      chatPersona(userId, chat),
+      attempt("world_books.getGlobal", () => spindle2.world_books.getGlobal(userId), [])
+    ]);
+    const byId = new Map(all.map((book) => [book.id, book]));
+    const sources = [
+      ["character", characters.flatMap((c) => characterBookIds(c))],
+      ["persona", typeof persona?.attached_world_book_id === "string" && persona.attached_world_book_id ? [persona.attached_world_book_id] : []],
+      ["chat", stringList(chat.metadata?.chat_world_book_ids)],
+      ["global", stringList(globalIds)]
+    ];
+    const picked = [];
+    const seen = new Set;
+    for (const [source, ids] of sources) {
+      for (const id of ids) {
+        if (seen.has(id))
+          continue;
+        const dto = byId.get(id);
+        if (!dto)
+          continue;
+        seen.add(id);
+        picked.push({ dto, source });
+      }
+    }
+    const loaded = await Promise.all(picked.map(async ({ dto, source }) => {
+      const list = await attempt(`world_books.entries.list(${dto.id})`, () => entries(userId, dto.id), null);
+      return list ? { id: dto.id, name: dto.name ?? "", source, entries: list } : null;
+    }));
+    return loaded.filter((book) => book !== null);
+  }
+  if (typeof spindle2.on === "function") {
+    const logged = new Set;
+    for (const event of EVENTS) {
+      try {
+        spindle2.on(event, (payload, userId) => {
+          if (!logged.has(event)) {
+            logged.add(event);
+            let text = "";
+            try {
+              text = JSON.stringify(payload) ?? "";
+            } catch {
+              text = String(payload);
+            }
+            log("info", `first ${event} payload (user ${userId ?? "?"}): ${text.slice(0, 300)}`);
+          }
+          const bookId = bookIdFromPayload(event, payload);
+          invalidate(userId, bookId);
+          try {
+            options.onChanged?.(userId, bookId);
+          } catch (error) {
+            log("warn", `lorebook.changed broadcast failed: ${errText3(error)}`);
+          }
+        });
+      } catch (error) {
+        log("warn", `could not subscribe to ${event}: ${errText3(error)}`);
+      }
+    }
+  }
+  return { listBooks, entries, activeBooksFor, invalidate };
+}
+
+// src/backend/lorebook-handlers.ts
+function errText4(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+function requireString(value, name) {
+  if (typeof value !== "string" || !value)
+    throw new Error(`Invalid request: ${name} is required.`);
+  return value;
+}
+var lower = (text) => text.toLowerCase();
+function booksNamed(books, name) {
+  const wanted = name.trim();
+  if (!wanted)
+    return [];
+  const exact = books.filter((book) => book.name === wanted);
+  return exact.length ? exact : books.filter((book) => lower(book.name.trim()) === lower(wanted));
+}
+function nameMatches(label, fuzzyName) {
+  const c = lower(label.trim());
+  if (!c)
+    return false;
+  return c === fuzzyName || c.includes(fuzzyName) || fuzzyName.includes(c);
+}
+function resolveTarget(books, hint, change) {
+  const worldName = (change.worldName ?? "").trim();
+  const fuzzyName = lower((change.originalName || change.name || "").trim());
+  let uid = change.uid != null && String(change.uid) !== "" ? String(change.uid) : null;
+  let candidates = booksNamed(books, worldName);
+  const strict = candidates.length > 0;
+  if (uid !== null) {
+    for (const book of strict ? candidates : books) {
+      const entry = book.entries.find((e) => e.id === uid);
+      if (entry)
+        return { book, entry };
+    }
+  }
+  if (!strict && fuzzyName) {
+    const fuzzyWorld = lower(worldName);
+    const match = hint.find((h) => (fuzzyWorld === "" || lower(h.bookName) === fuzzyWorld) && nameMatches(h.entryName, fuzzyName));
+    if (match) {
+      if (uid === null)
+        uid = match.entryId;
+      const hinted = books.find((book) => book.id === match.bookId);
+      if (hinted)
+        candidates = [hinted];
+    }
+  }
+  if (!candidates.length && worldName) {
+    const fuzzyWorld = lower(worldName);
+    const near = books.find((book) => {
+      const name = lower(book.name.trim());
+      return name !== "" && (name === fuzzyWorld || name.includes(fuzzyWorld) || fuzzyWorld.includes(name));
+    });
+    if (near)
+      candidates = [near];
+  }
+  const lookup = (list) => {
+    if (uid !== null) {
+      for (const book of list) {
+        const entry = book.entries.find((e) => e.id === uid);
+        if (entry)
+          return { book, entry };
+      }
+    }
+    if (fuzzyName) {
+      for (const book of list) {
+        const entry = book.entries.find((e) => nameMatches(e.comment || `Entry #${e.id}`, fuzzyName));
+        if (entry)
+          return { book, entry };
+      }
+    }
+    return null;
+  };
+  const found = candidates.length ? lookup(candidates) : null;
+  if (found || strict)
+    return found;
+  return lookup(books.filter((book) => !candidates.includes(book)));
+}
+function validateChange(books, hint, change) {
+  if (change.action === "add") {
+    const worldName = (change.worldName ?? "").trim();
+    if (!worldName)
+      return { ok: false, error: "Lorebook not found" };
+    const book = booksNamed(books, worldName)[0];
+    return book ? { ok: true, bookId: book.id, bookName: book.name } : { ok: true, willCreateBook: true };
+  }
+  const found = resolveTarget(books, hint, change);
+  if (!found) {
+    const book = booksNamed(books, change.worldName ?? "")[0];
+    return { ok: false, error: "Entry not found", ...book ? { bookId: book.id, bookName: book.name } : {} };
+  }
+  const { book, entry } = found;
+  const result = {
+    ok: true,
+    bookId: book.id,
+    bookName: book.name,
+    entryId: entry.id,
+    originalName: entry.comment || `Entry #${entry.id}`,
+    originalKeys: entry.key.slice(),
+    originalContent: entry.content
+  };
+  if (change.action === "patch") {
+    let current = entry.content;
+    for (const patch of change.patches ?? []) {
+      const applied = applySearchReplaceToField(current, patch.search || "", patch.replace || "");
+      if (!applied.matched)
+        return { ...result, ok: false, error: `ANCHOR not found: "${(patch.search || "").slice(0, 40)}..."` };
+      current = applied.result;
+    }
+  }
+  return result;
+}
+function sameValue(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+function entryUpdate(entry, change) {
+  const next = {};
+  let content = entry.content;
+  if (change.action === "patch") {
+    for (const patch of change.patches ?? []) {
+      const applied = applySearchReplaceToField(content, patch.search || "", patch.replace || "");
+      if (!applied.matched)
+        return { update: {}, error: `SEARCH not found in "${entry.comment}": "${(patch.search || "").slice(0, 60)}"` };
+      content = applied.result;
+    }
+  } else if (change.action === "prepend") {
+    content = (change.content || "") + content;
+  } else if (change.action === "append") {
+    content = content + (change.content || "");
+  } else if (change.action === "edit" && change.content !== undefined) {
+    content = String(change.content);
+  }
+  next.content = content;
+  if (change.name !== undefined)
+    next.comment = String(change.name);
+  let constant = entry.constant;
+  if (Array.isArray(change.triggers)) {
+    next.key = change.triggers.slice();
+    if (change.triggers.length === 0 && change.constant !== false)
+      constant = true;
+  }
+  if (change.constant !== undefined)
+    constant = !!change.constant;
+  if (change.action === "edit" && (change.outlet !== undefined || change.outlet_name !== undefined)) {
+    const outletName = String(change.outlet_name ?? "").trim();
+    if (change.outlet || outletName) {
+      next.position = 7;
+      next.automation_id = outletName;
+      next.group_name = outletName;
+      constant = false;
+    } else {
+      next.position = typeof change.position === "number" && Number.isFinite(change.position) ? change.position : 0;
+      next.automation_id = "";
+      next.group_name = "";
+      const stale = ["outlet_name", "outlet"].filter((k) => typeof entry.extensions[k] === "string" && entry.extensions[k].trim());
+      if (stale.length)
+        next.extensions = { ...entry.extensions, ...Object.fromEntries(stale.map((k) => [k, ""])) };
+    }
+  }
+  next.constant = constant;
+  const current = { ...entry, automation_id: entry.automation_id ?? "" };
+  const update = {};
+  for (const [field, value] of Object.entries(next)) {
+    if (!sameValue(current[field], value))
+      update[field] = value;
+  }
+  return { update };
+}
+function newEntry(change) {
+  const outletName = String(change.outlet_name ?? "").trim();
+  const isOutlet = !!(change.outlet || outletName);
+  const keys = isOutlet ? [] : Array.isArray(change.triggers) ? change.triggers.slice() : [];
+  const autoConstant = !isOutlet && keys.length === 0 && change.constant !== false;
+  const position = typeof change.position === "number" && Number.isFinite(change.position) ? change.position : 0;
+  return {
+    key: keys,
+    keysecondary: [],
+    content: change.content ?? "",
+    comment: change.name ?? "",
+    constant: !isOutlet && (change.constant === true || autoConstant),
+    disabled: false,
+    position: isOutlet ? 7 : position,
+    group_name: change.group || (isOutlet ? outletName : ""),
+    ...isOutlet ? { automation_id: outletName } : {}
+  };
+}
+var ENTRY_PATCH_FIELDS = ["key", "keysecondary", "content", "comment", "constant", "disabled"];
+function cleanEntryPatch(patch) {
+  const out = {};
+  const source = patch && typeof patch === "object" ? patch : {};
+  for (const field of ENTRY_PATCH_FIELDS) {
+    const value = source[field];
+    if (value === undefined)
+      continue;
+    if (field === "key" || field === "keysecondary") {
+      if (Array.isArray(value))
+        out[field] = value.filter((v) => typeof v === "string");
+    } else if (field === "content" || field === "comment") {
+      if (typeof value === "string")
+        out[field] = value;
+    } else if (typeof value === "boolean") {
+      out[field] = value;
+    }
+  }
+  return out;
+}
+function withEntryName(change, entry) {
+  return change.name || change.originalName || !entry?.comment ? change : { ...change, originalName: entry.comment };
+}
+function createLorebookHandlers(deps, store, lorebooks) {
+  const { spindle: spindle2, log } = deps;
+  async function chatLorebooks(userId, chatId, sessionId) {
+    const chat = await readChat(deps, userId, chatId);
+    const { isGroup, characters } = await loadChatCharacters(deps, userId, chat);
+    const bucket = await store.read(userId, chatId);
+    const session = sessionId ? bucket.sessions.find((s) => s.id === sessionId) ?? null : getActiveSession(bucket, false).session;
+    const settings = effectiveSettings(await store.getSettings(userId), session?.overrides);
+    const state = await buildLorebookState(deps, {
+      userId,
+      chatId,
+      chat,
+      characters,
+      settings,
+      session,
+      history: session?.messages ?? [],
+      pendingUserText: null
+    });
+    return { ...state, chatId, characterId: chat.character_id || "", isGroup };
+  }
+  async function bindToCharacter(userId, ctx, bookId) {
+    if (ctx.isGroup || !ctx.characterId)
+      return false;
+    const character = await spindle2.characters.get(ctx.characterId, userId);
+    if (!character)
+      return false;
+    const ids = characterBookIds(character);
+    if (ids.includes(bookId))
+      return true;
+    const next = [...ids, bookId];
+    await spindle2.characters.update(character.id, { extensions: { ...character.extensions ?? {}, world_book_ids: next }, world_book_ids: next }, userId);
+    return true;
+  }
+  async function createOrBindBook(userId, ctx, worldName) {
+    const all = await lorebooks.listBooks(userId);
+    let dto = all.find((b) => b.name === worldName) ?? all.find((b) => lower(b.name.trim()) === lower(worldName));
+    const created = !dto;
+    if (!dto) {
+      dto = await spindle2.world_books.create({ name: worldName }, userId);
+      lorebooks.invalidate(userId, dto.id);
+    }
+    const bound = await bindToCharacter(userId, ctx, dto.id);
+    let note;
+    if (!bound) {
+      const why = ctx.isGroup ? "this is a group chat" : "this chat has no character";
+      log("info", `lorebook "${dto.name}" was not bound to a character (${why})`);
+      note = `Lorebook "${dto.name}" was ${created ? "created" : "used"} but not linked to a character because ${why}, so this chat will not read it.`;
+    } else
+      lorebooks.invalidate(userId, dto.id);
+    return { book: { id: dto.id, name: dto.name, source: "character", entries: await lorebooks.entries(userId, dto.id) }, note };
+  }
+  async function applyToEntry(userId, book, entry, change) {
+    if (change.action === "delete") {
+      if (!await spindle2.world_books.entries.delete(entry.id, userId))
+        throw new Error("Entry not found");
+    } else {
+      const { update, error } = entryUpdate(entry, change);
+      if (error)
+        throw new Error(error);
+      if (Object.keys(update).length)
+        await spindle2.world_books.entries.update(entry.id, update, userId);
+    }
+    lorebooks.invalidate(userId, book.id);
+    return { change: withEntryName(change, entry), bookName: book.name };
+  }
+  async function applyChange(userId, chatId, sessionId, original) {
+    const ctx = await chatLorebooks(userId, chatId, sessionId);
+    if (original.action !== "add") {
+      const found = resolveTarget(ctx.books, ctx.active, original);
+      if (!found)
+        throw new Error("Entry not found");
+      return applyToEntry(userId, found.book, found.entry, original);
+    }
+    const worldName = (original.worldName ?? "").trim();
+    if (!worldName)
+      throw new Error("Lorebook not found");
+    const activeBook = booksNamed(ctx.books, worldName)[0];
+    const { book, note } = activeBook ? { book: activeBook, note: undefined } : await createOrBindBook(userId, ctx, worldName);
+    const wanted = lower((original.name ?? "").trim());
+    const existing = wanted ? book.entries.find((e) => lower(e.comment.trim()) === wanted) : undefined;
+    if (existing)
+      return { ...await applyToEntry(userId, book, existing, { ...original, action: "edit", uid: existing.id }), note };
+    await spindle2.world_books.entries.create(book.id, newEntry(original), userId);
+    lorebooks.invalidate(userId, book.id);
+    return { change: original, bookName: book.name, note };
+  }
+  return {
+    "lorebook.overview": async (params, ctx) => {
+      const state = await chatLorebooks(ctx.userId, requireString(params?.chatId, "chatId"), typeof params.sessionId === "string" ? params.sessionId : undefined);
+      const books = state.books.map((b) => ({ id: b.id, name: b.name, source: b.source, entryCount: b.entries.length }));
+      return { books, active: state.active, omitted: state.omitted };
+    },
+    "lorebook.entries": (params, ctx) => lorebooks.entries(ctx.userId, requireString(params?.bookId, "bookId")),
+    "lorebook.saveEntry": async (params, ctx) => {
+      const bookId = requireString(params?.bookId, "bookId");
+      const patch = cleanEntryPatch(params.patch);
+      let saved;
+      if (!params.entryId) {
+        saved = await spindle2.world_books.entries.create(bookId, { ...patch, comment: patch.comment ?? "New Entry" }, ctx.userId);
+      } else if (Object.keys(patch).length) {
+        saved = await spindle2.world_books.entries.update(requireString(params.entryId, "entryId"), patch, ctx.userId);
+      } else {
+        saved = await spindle2.world_books.entries.get(params.entryId, ctx.userId);
+        if (!saved)
+          throw new Error("Entry not found.");
+      }
+      lorebooks.invalidate(ctx.userId, bookId);
+      return toLbEntry(saved);
+    },
+    "lorebook.deleteEntry": async (params, ctx) => {
+      const deleted = await spindle2.world_books.entries.delete(requireString(params?.entryId, "entryId"), ctx.userId);
+      lorebooks.invalidate(ctx.userId, null);
+      if (!deleted)
+        throw new Error("Entry not found.");
+      return { ok: true };
+    },
+    "lorebook.validate": async (params, ctx) => {
+      const state = await chatLorebooks(ctx.userId, requireString(params?.chatId, "chatId"));
+      const changes = Array.isArray(params.changes) ? params.changes : [];
+      return changes.map((change) => validateChange(state.books, state.active, change));
+    },
+    "lorebook.resolve": async (params, ctx) => {
+      const { userId } = ctx;
+      const chatId = requireString(params?.chatId, "chatId");
+      const sessionId = requireString(params.sessionId, "sessionId");
+      const messageId = requireString(params.messageId, "messageId");
+      const list = (value) => Array.isArray(value) ? value : [];
+      const [apply, reject, dismiss, keep] = [params.apply, params.reject, params.dismiss, params.keep].map(list);
+      const before = await store.read(userId, chatId);
+      const session = before.sessions.find((s) => s.id === sessionId);
+      if (!session)
+        throw new Error("Session not found.");
+      if (!session.messages.some((m) => m.id === messageId))
+        throw new Error("Message not found.");
+      const results = [];
+      const applied = [];
+      const failed = [];
+      for (const change of apply) {
+        try {
+          const done = await applyChange(userId, chatId, sessionId, change);
+          applied.push(done);
+          results.push(done.note ? { ok: true, note: done.note } : { ok: true });
+        } catch (error) {
+          log("warn", `lorebook change (${change?.action} "${change?.name ?? change?.uid ?? "?"}") failed: ${errText4(error)}`);
+          results.push({ ok: false, error: errText4(error) });
+          failed.push(change);
+        }
+      }
+      const current = reject.length || dismiss.length ? await chatLorebooks(userId, chatId, sessionId).catch(() => null) : null;
+      const named = (c) => current && c.action !== "add" ? withEntryName(c, resolveTarget(current.books, current.active, c)?.entry) : c;
+      const lines = [
+        ...applied.map((a) => formatHistoryLine(a.change, "Accepted", a.bookName)),
+        ...reject.map((c) => formatHistoryLine(named(c), "Rejected")),
+        ...dismiss.map((c) => formatHistoryLine(named(c), "Dismissed"))
+      ];
+      const remaining = [...keep, ...failed];
+      const { bucket } = await store.mutateWith(userId, chatId, (b) => {
+        const current = b.sessions.find((s) => s.id === sessionId);
+        const message = current?.messages.find((m) => m.id === messageId);
+        if (!current || !message)
+          return { bucket: b, value: undefined };
+        const count = message.swipes?.length ?? 0;
+        const clamp = (i) => Math.min(count - 1, Math.max(0, i));
+        const shown = count ? clamp(message.swipeIndex ?? 0) : -1;
+        const target = count && typeof params.swipeIndex === "number" ? clamp(params.swipeIndex) : shown;
+        const source = target >= 0 ? message.swipes[target] : message;
+        const content = stripLBChangesBlock(source.content) + (remaining.length ? `
+
+` + reconstructLBChangesBlock(remaining) : "");
+        const historyLines = lines.length ? [...source.historyLines ?? [], ...lines] : undefined;
+        let next;
+        if (target === shown) {
+          const patch = { content };
+          if (historyLines)
+            patch.historyLines = historyLines;
+          next = updateMessage(current, messageId, patch);
+        } else {
+          next = updateSwipe(current, messageId, target, { content, historyLines });
+        }
+        return { bucket: replaceSession(b, next), value: undefined };
+      });
+      return { bucket, results };
+    }
+  };
+}
+
 // src/backend/store.ts
 var SETTINGS_PATH = "settings.json";
 var INTERRUPTED = "Interrupted (the backend restarted).";
@@ -1693,7 +2948,7 @@ function makeLog(spindle2) {
     } catch {}
   };
 }
-function requireString(value, name) {
+function requireString2(value, name) {
   if (typeof value !== "string" || !value)
     throw new Error(`Invalid request: ${name} is required.`);
   return value;
@@ -1718,6 +2973,8 @@ function createBackend(spindle2, options) {
   const log = options.log ?? makeLog(spindle2);
   const deps = { spindle: spindle2, log };
   let broadcast = () => {};
+  const lorebooks = createLorebooks(deps, { onChanged: (userId, bookId) => broadcast("lorebook.changed", { bookId }, userId) });
+  deps.lorebooks = lorebooks;
   const store = new Store(spindle2.userStorage, {
     debounceMs: options.debounceMs,
     log,
@@ -1725,18 +2982,18 @@ function createBackend(spindle2, options) {
     onSettingsChanged: (userId, settings) => broadcast("settings.changed", { settings }, userId)
   });
   const generator = createGenerator(deps, store, { coalesceMs: options.coalesceMs, syncMs: options.syncMs });
-  const edit = (ctx, chatId, fn) => store.mutate(ctx.userId, requireString(chatId, "chatId"), fn);
+  const edit = (ctx, chatId, fn) => store.mutate(ctx.userId, requireString2(chatId, "chatId"), fn);
   const handlers = {
     ping: () => ({ version: options.version }),
     "settings.get": (_params, ctx) => store.getSettings(ctx.userId),
     "settings.set": (params, ctx) => store.setSettings(ctx.userId, params?.settings),
-    "chat.info": (params, ctx) => getChatInfo(deps, ctx.userId, requireString(params?.chatId, "chatId")),
+    "chat.info": (params, ctx) => getChatInfo(deps, ctx.userId, requireString2(params?.chatId, "chatId")),
     "bucket.get": (params, ctx) => edit(ctx, params?.chatId, (b) => getActiveSession(b, true).bucket),
     "session.create": (params, ctx) => edit(ctx, params.chatId, (b) => {
       const name = typeof params.name === "string" ? params.name.trim() : "";
       return createSession(b, { name: name || undefined, isTemporary: params.isTemporary === true, dropActiveTemporary: true }).bucket;
     }),
-    "session.select": (params, ctx) => edit(ctx, params.chatId, (b) => setActiveSession(b, requireString(params.sessionId, "sessionId"))),
+    "session.select": (params, ctx) => edit(ctx, params.chatId, (b) => setActiveSession(b, requireString2(params.sessionId, "sessionId"))),
     "session.rename": (params, ctx) => edit(ctx, params.chatId, (b) => {
       const name = typeof params.name === "string" ? params.name.trim() : "";
       return name ? renameSession(b, params.sessionId, name) : b;
@@ -1757,7 +3014,7 @@ function createBackend(spindle2, options) {
       return replaceSession(b, { ...session, pickedChatIndices: indices });
     }),
     "session.export": async (params, ctx) => {
-      const chatId = requireString(params.chatId, "chatId");
+      const chatId = requireString2(params.chatId, "chatId");
       const session = findSession2(await store.read(ctx.userId, chatId), params.sessionId);
       return exportSession(session, await getCharacterName(deps, ctx.userId, chatId));
     },
@@ -1797,7 +3054,8 @@ function createBackend(spindle2, options) {
     "generate.send": (params, ctx) => generator.send(ctx, params),
     "generate.regenerate": (params, ctx) => generator.regenerate(ctx, params),
     "generate.continue": (params, ctx) => generator.continue(ctx, params),
-    "generate.preview": (params, ctx) => generator.preview(ctx, params)
+    "generate.preview": (params, ctx) => generator.preview(ctx, params),
+    ...createLorebookHandlers(deps, store, lorebooks)
   };
   return {
     handlers,
