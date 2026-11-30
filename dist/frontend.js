@@ -12733,7 +12733,10 @@ function CharacterDetail({ entity, isPersona, edits, tab, onTab, onEdits, onSave
           texts,
           edits,
           busy,
-          onEdit: (key, value) => onEdits(withEdit(edits, texts, key, value))
+          onEdit: (key, value) => {
+            editsRef.current = withEdit(editsRef.current, texts, key, value);
+            onEdits(editsRef.current);
+          }
         }, undefined, false, undefined, this) : /* @__PURE__ */ a2(OverridesTab, {
           entity
         }, undefined, false, undefined, this)

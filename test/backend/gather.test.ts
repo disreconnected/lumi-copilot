@@ -23,6 +23,13 @@ async function preview(options: FakeOptions, settingsPatch: Record<string, unkno
 }
 
 describe('roleplay messages', () => {
+    test('a system row (extra.spindle_role) is sent with role="system"', async () => {
+        const messages = [raw(0, 'assistant', 'hello'), raw(1, 'assistant', 'NOTE', { extra: { spindle_role: 'system' } })];
+        const { joined } = await preview({ messages });
+        expect(joined).toContain('<msg index="1" role="system">');
+        expect(joined).toContain('<msg index="0" role="assistant">');
+    });
+
     test('only the last contextDepth messages are read (tail) and sent', async () => {
         const { h, joined } = await preview({ messages: chatMessages(10) }, { contextDepth: 3 });
         expect(h.calls.getMessages).toContainEqual({ tail: 3 });

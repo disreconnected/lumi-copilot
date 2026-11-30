@@ -2299,7 +2299,7 @@ function isHidden(m) {
   return m.hidden === true || m.extra?.hidden === true;
 }
 function isSystemRow(m) {
-  return m.role === "system" || m.extra?.role === "system";
+  return m.extra?.spindle_role === "system";
 }
 function messageCharacterId(m) {
   const fromExtra = m.extra?.character_id;
@@ -2623,7 +2623,7 @@ class ChatRows {
     this.rows = raw.map((m) => ({
       index: m.index_in_chat,
       id: m.id,
-      role: m.role === "system" || m.role === "user" || m.role === "assistant" ? m.role : m.is_user ? "user" : "assistant",
+      role: isSystemRow(m) ? "system" : m.is_user ? "user" : "assistant",
       name: m.name ?? "",
       hidden: isHidden(m),
       content: typeof m.content === "string" ? m.content : ""

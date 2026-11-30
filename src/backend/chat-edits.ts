@@ -12,7 +12,7 @@ import {
     stripChatChangesBlock,
     type ChatChange,
 } from '../shared/chat-changes';
-import { fetchMessages, isHidden, readChat, type Deps, type RawMessage } from './gather';
+import { fetchMessages, isHidden, isSystemRow, readChat, type Deps, type RawMessage } from './gather';
 import { assertProposalTarget, writeBackProposal } from './proposals';
 import type { HandlerContext } from './rpc-server';
 import type { Store } from './store';
@@ -44,7 +44,7 @@ class ChatRows {
                 (m): ChatTarget => ({
                     index: m.index_in_chat,
                     id: m.id,
-                    role: m.role === 'system' || m.role === 'user' || m.role === 'assistant' ? m.role : m.is_user ? 'user' : 'assistant',
+                    role: isSystemRow(m) ? 'system' : m.is_user ? 'user' : 'assistant',
                     name: m.name ?? '',
                     hidden: isHidden(m),
                     content: typeof m.content === 'string' ? m.content : '',

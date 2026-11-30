@@ -195,3 +195,43 @@ These were checked through a temporary backend RPC calling Spindle directly:
   same one for the Cocolia chat.
 - **Host modals have no close guard.** `onDismiss` fires after the modal is gone, and `showConfirm` has two
   buttons. There is a `persistent` option, which only stops backdrop clicks from closing the modal.
+
+## Phase 3 test in Lumiverse (2026-11-30)
+
+The test ran on a scratch character ("LCP Scratch Mira"), a scratch chat and a created character ("LCP Scratch
+Bo"), all deleted afterwards along with Copilot's session file for the chat. The Copilot settings matched the backup
+exactly at the end. The user's persona was read but never written.
+
+Passed:
+
+- **Model proposals:** asked for a description replace, a tags overwrite and [delete #2, overwrite #4], the model
+  wrote both blocks correctly (a `||` range anchor, `char=` with the real name). The cards showed one character card
+  and one chat card.
+- **Character apply:** Apply all changed only `description` and `tags` (a full before/after diff of the character);
+  `extensions` (with `depth_prompt` and an unrelated key) was untouched. Toast and history lines were right.
+- **Index drift:** [delete #2, overwrite #4] deleted exactly one message and overwrote the message that was #4
+  before the delete. The indices then read 0, 1, 3, 4, 5, 6.
+- **Insert, hide, rename:** `add` at #3 with role `system`, `hide` of [1–5] and `rename_chat` in one batch. The new
+  message went before the old #3, every later message moved up by one, the range hid exactly the four old messages
+  and not the new one, and the chat was renamed.
+- **System rows:** Lumiverse stores the role of an inserted system message as `extra.spindle_role: 'system'`; rows
+  have no role column. Copilot now reads that, and the roleplay context sends it as `role="system"`.
+- **Instruction blocks:** the chat-edit block lists the ids with their gaps (`#0, #1, #3, …`) and the chat's new
+  name.
+- **Creation:** the card was filled from the block; Create made the character with those fields, removed the block
+  and recorded a history line.
+- **A failed item:** with one replace whose anchor is missing and one valid append, Apply all applied only the
+  append; the other stayed pending with its warning and its `char=`.
+- **Character Manager:** fields load; Save of two edited fields wrote only those two; overrides (Description off,
+  Alternate greetings on with greeting #1 unticked) change what the preview sends; closing with an unsaved edit asks
+  "Save changes to <name>?" after the close, and Discard writes nothing.
+- **Settings:** the "Characters and chat edits" section is in the Global tab.
+
+Fixed during the test:
+
+- The role of system rows was read from the wrong place (see above).
+- The Manager lost an edit when two fields changed before a re-render: each edit built on the edits of the last
+  render.
+
+Not tested live: the persona's `user_persona` write (unit tests only, to leave the real persona alone), group chats
+(no group chat in this install), and Reject/Dismiss on the creation card (unit tests only).

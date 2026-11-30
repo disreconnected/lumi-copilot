@@ -82,9 +82,9 @@ export function isHidden(m: RawMessage): boolean {
     return m.hidden === true || m.extra?.hidden === true;
 }
 
-/** Unverified guess (the row type has no role column): checked live in phase 3. */
-function isSystemRow(m: RawMessage): boolean {
-    return m.role === 'system' || m.extra?.role === 'system';
+/** Rows have no role column; a system message carries `extra.spindle_role: 'system'` (seen live, phase 3). */
+export function isSystemRow(m: RawMessage): boolean {
+    return m.extra?.spindle_role === 'system';
 }
 
 function messageCharacterId(m: RawMessage): string | undefined {

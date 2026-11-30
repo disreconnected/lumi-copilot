@@ -101,6 +101,12 @@ describe('chatEdit.validate', () => {
         ]);
     });
 
+    test('a system row (extra.spindle_role) is reported with the system role', async () => {
+        const s = await setup({ messages: [raw(0, 'assistant', 'note', { extra: { spindle_role: 'system' } })] });
+        const [r] = await validate(s, [{ action: 'overwrite', msg_index: 0, content: 'x' }]);
+        expect(r.targets[0].role).toBe('system');
+    });
+
     test('hidden messages are reported as hidden and validation writes nothing', async () => {
         const s = await setup({ messages: [raw(0, 'assistant', 'a', { hidden: true })] });
         const [r] = await validate(s, [{ action: 'unhide', msg_index: 0 }]);

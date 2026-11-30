@@ -247,15 +247,15 @@ export function createFakeSpindle(options: FakeOptions = {}) {
                     index_in_chat: index,
                     is_user: command.role === 'user',
                     name: '',
-                    role: command.role,
                     content: command.content,
                     hidden: false,
                     swipes: [command.content],
                     swipe_id: 0,
-                    extra: {},
+                    // as Lumiverse stores it (phase 3 live test): no role column, system rows marked in extra
+                    extra: command.role === 'system' ? { spindle_role: 'system' } : {},
                 };
                 messages.splice(before ? messages.indexOf(before) : messages.length, 0, row);
-                return { revision: { epoch: 'e', sequence: 1 }, value: null, patch: { message: { id: row.id, index_in_chat: index, content: row.content, role: row.role } } };
+                return { revision: { epoch: 'e', sequence: 1 }, value: null, patch: { message: { id: row.id, index_in_chat: index, content: row.content } } };
             },
         },
         characters: {

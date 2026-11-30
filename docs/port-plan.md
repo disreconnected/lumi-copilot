@@ -55,11 +55,11 @@ D1–D12 were approved with this plan. D15–D21 (lorebooks) were approved on 20
 | D20 | New books bound as extra ST character books | Created with `world_books.create` and appended to the character's `extensions.world_book_ids`. | Lumiverse's binding model. |
 | D21 | Outlets (ST position 7) | Read and expanded inside Copilot; proposals may create them, with a note that the roleplay does not use them. | No outlet support documented in Lumiverse. |
 | D22 | Editable character fields include the author's note and Evolutia fields; unknown fields fail only at save | The Lumiverse card fields plus the character note (`depth_prompt`), creator notes and the persona; an unknown field makes the proposal invalid. | Lumiverse has no author's note (D3) and no Evolutia (D5). |
-| D23 | Name normalization rewrites the `char="Name"` routing attribute; the rebuilt block drops it | Names become macros inside values only; `char=` keeps the real name and survives the rebuild. | Bugs: group-chat proposals were routed to the wrong character. |
+| D23 | Name normalization rewrites the `char="Name"` routing attribute; the rebuilt block drops it | Names become macros inside values only, never in `char=`, a `field="name"` value or an existing macro; a creation block gets `{{user}}` only. `char=` keeps the real name: the rebuilt block writes it on every change of the character the card was for, and other characters' changes stay as stored. | Bugs: group-chat proposals were routed to the wrong character. |
 | D24 | Failed character and chat changes are marked applied; Apply All applies invalid items; only `replace` is validated | Same fix as D18 for character and chat edits; every action is validated, again after edits. | Bugs in the original. |
 | D25 | `<append>` on a field other than alternate greetings does nothing | Treated as "append text". | Silent no-op in the original. |
 | D26 | Chat messages addressed by array position; add/delete shift later targets; one delete can remove two messages | Exact `index_in_chat` (Lumiverse leaves gaps after deletes); targets after an insert are shifted; delete removes one message; edits run on the stored text. | Lumiverse's numbering, and bugs in the original. |
-| D27 | `add` without an index is invalid until edited (99999) | Appends at the end; an index inserts before that message, through `runtimeState` (system role supported). | Usability; Lumiverse API. |
+| D27 | `add` without an index is invalid until edited (99999) | Appends at the end; an index N inserts before the first message at or after N (a gap included), or appends when there is none, through `runtimeState` (system role supported). A range the insert falls inside keeps the messages it held. | Usability; Lumiverse API. |
 | D28 | `hide`/`unhide` without a target hides the whole chat on apply | Invalid until a target is given. | Validation and apply disagreed. |
 | D29 | `/renamechat` plus rebinding the session | `chats.update({name})`; nothing to rebind. | Sessions are keyed by chat id. |
 | D30 | Character creation strips the proposal before the API call | The proposal is removed only after the character is created. | A failure lost the proposal. |
@@ -130,6 +130,8 @@ Design and contracts: `docs/phase2-design.md`.
    every field you didn't change (order, whole-word matching, keys) is unchanged.
 
 ### Phase 3: characters and chat edits
+
+**Status: done and tested in Lumiverse on 2026-11-30** (see `runtime-findings.md`, "Phase 3 test").
 
 Design and contracts: `docs/phase3-design.md`.
 

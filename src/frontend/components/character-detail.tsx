@@ -104,7 +104,17 @@ export function CharacterDetail({ entity, isPersona, edits, tab, onTab, onEdits,
             </div>
             <div class="lcp-cd-scroll">
                 {shownTab === 'info' ? (
-                    <InfoTab isPersona={isPersona} texts={texts} edits={edits} busy={busy} onEdit={(key, value) => onEdits(withEdit(edits, texts, key, value))} />
+                    <InfoTab
+                        isPersona={isPersona}
+                        texts={texts}
+                        edits={edits}
+                        busy={busy}
+                        onEdit={(key, value) => {
+                            // Build on the latest edits, not this render's: two edits before a re-render must both stay.
+                            editsRef.current = withEdit(editsRef.current, texts, key, value);
+                            onEdits(editsRef.current);
+                        }}
+                    />
                 ) : (
                     <OverridesTab entity={entity as CharEntity} />
                 )}
