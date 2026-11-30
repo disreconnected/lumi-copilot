@@ -1,0 +1,92 @@
+# Runtime findings (phase 0 spike, 2026-11-30)
+
+Tested against the user's Lumiverse at http://127.0.0.1:7860 in the in-app browser pane (Windows, desktop browser
+client, viewport about 814 x 1197).
+
+## Host
+
+- Lumiverse **1.3.0** (backend and frontend), commit `8e0f394`. Types package in use: `lumiverse-spindle-types`
+  0.6.84.
+- Backend host capabilities include `runtime-state-v1`, `runtime-message-mutations-v1`, `frontend-extensibility-v2`,
+  `chat-metadata-patch-v1`, `chat-conditional-metadata-v1`, `generation-assembly-v1`,
+  `world-info-resolve-for-chat-v1`, `uuid-v1`. Frontend capabilities include `connection-kinds-v1`, `composer-v1`,
+  `client-info-v1`, `frontend-extensibility-v2`.
+  - **D9 resolved:** mid-chat message insert and role change can be supported (`runtime-state-v1` is present).
+  - The settings tab API (`ctx.ui.registerSettingsTab`, V2) is available.
+- `ctx.client.getInfo()` → `{ kind: "browser", platform: "windows", isMobile: false }`.
+
+## Install and permissions
+
+- `POST /api/v1/spindle/install {github_url}` installs as `install_scope: "operator"`, disabled, with no permissions.
+- `POST /api/v1/spindle/<id>/enable {approved_permissions}` enabled it but granted only `chat_mutation` and
+  `ui_panels`. The rest had to be granted with `POST /api/v1/spindle/<id>/permissions {grant: [...]}`.
+- Extension id in this install: `996be47b-5cd6-4cc6-96fd-8d37dcada5f3`. Installed clone:
+  `G:\Lumiverse Data\extensions\lumi_copilot\repo`.
+
+## Dev loop
+
+- `bun run sync` builds and copies `dist/*.js` into the installed clone.
+- Backend changes: `POST /api/v1/spindle/<id>/restart`, then the new backend answers within about 2.5 s.
+- Frontend changes: a restart does **not** reload the frontend module; reload the page.
+- Before using Lumiverse's own Update on this extension, run `git -C "<installed clone>" checkout -- dist`.
+
+## RPC
+
+- `sendToFrontend` handled 1 MB (11 ms), 5 MB (39 ms) and 15 MB (133 ms) payloads. No practical size limit for
+  sessions or attachments.
+- The `hello` broadcast plus ping retry works; the backend answered the first ping after a restart.
+
+## Generation
+
+- `generate.quietStream` (current connection) streams `{type:"token", token}` chunks, then one
+  `{type:"done", content, finish_reason}`. The token chunks can be large (the provider here sent the whole reply in
+  two chunks).
+- **No `usage` in the `done` chunk** on the current connection. Stats need a token estimate as a fallback (the
+  original's `estimateTokens`), and should use `usage` when a provider sends it.
+- Abort: aborting the frontend signal sends `cancel`; the call rejects with `aborted: true` and no further chunks
+  arrive.
+- Quiet/raw streams added **no messages** to the roleplay chat (checked by message `created_at`).
+
+## Data (chat "Cocolia")
+
+- Chat: `id, character_id, name, metadata, variable_revision, created_at, updated_at`.
+  - `metadata.chat_world_book_ids` exists (array of world book ids): chat-bound lorebooks.
+  - `metadata.loom_summary` / `loom_last_summarized_at` exist: Lumiverse's own story summary. Candidate context
+    source.
+  - Other metadata keys: `activeGreetingIndex, active_persona_id, macro_variables, chat_variables,
+    _swipe_variable_state, wi_state, ltcm_config_hash`.
+- Character: `id, name, description, personality, scenario, first_mes, mes_example, creator_notes, system_prompt,
+  post_history_instructions, tags, alternate_greetings, creator, image_id, avatar_url, world_book_ids, extensions,
+  created_at, updated_at`. `extensions.depth_prompt` exists (`{depth: 0}` here, no text): this is the ST "character's
+  note".
+- Messages (`spindle.chat.getMessages`): `id, chat_id, index_in_chat, is_user, name, role, content, send_date, extra,
+  hidden, metadata, swipe_id, swipes, swipe_dates, parent_message_id, branch_id, created_at`.
+- Active preset: `presets.getActive(chatId)` → `{preset_id, source, source_id, block_states}`. The preset has 186
+  blocks (`id, name, content, role, enabled, position, depth, marker, ...`).
+  - **The `main_prompt` marker block exists but is disabled and empty** in the user's preset; the real roleplay
+    instructions are spread over many unmarked blocks. So "include the roleplay system prompt" cannot mean one
+    block. Phase 1 option: take the system part of `generate.dryRun(...)` (everything before the `chat_history`
+    marker), behind a setting that is off by default.
+
+## Floating window (float widget, `chromeless: true`)
+
+- `createFloatWidget` returns a handle whose `root` sits in a host wrapper (`position: fixed; z-index: 9980`).
+- A newly created widget is visible. (The spike's toggle hid it on first use; fixed in phase 1.)
+- **Drag:** the host drags the widget from anywhere inside it, including the body, which blocks text selection.
+  Fix: stop propagation of `pointerdown`/`mousedown`/`touchstart` on everything except our header. Verified: the
+  body no longer drags and text can be selected.
+- **Resize:** our own handle calling `setSize` works and does not trigger a host drag (we stop propagation there).
+- **Geometry:** position from `onDragEnd` plus size, saved in `localStorage`, restored correctly after a page reload.
+- **Ghost click-through works without `mountApp`:** set `pointer-events: none` on the host wrapper, its content
+  element and our root, and `pointer-events: auto` on the header. Clicks then reach the chat under the window while
+  the header buttons stay clickable. `app_manipulation` is not needed.
+- **Stacking:** host modals (`ctx.ui.showModal`, z 10003), toasts (10010) and the side drawer (9992) all sit above
+  the window (9980). Confirmations and diff dialogs shown as host modals will appear above Copilot; the window
+  goes under an open drawer.
+
+## Decisions for phase 1
+
+- Window: chromeless float widget on desktop as planned; ghost mode via pointer-events on the wrapper chain.
+  Mobile (`isMobile`) falls back to a dock panel (not tested yet; no mobile client available).
+- Permissions stay as in `spindle.json`; `app_manipulation` is dropped from the plan.
+- Stats: use provider `usage` when present, otherwise estimate.

@@ -50,6 +50,12 @@ export function setup(ctx: SpindleFrontendContext) {
             : { x: Math.max(12, window.innerWidth - size.width - 24), y: 80 };
         widget = ctx.ui.createFloatWidget({ ...size, initialPosition, chromeless: true, tooltip: 'Copilot' });
         widget.root.classList.add('lcp-root');
+        // The host drags the widget from anywhere inside it; keep dragging to our header so text stays selectable.
+        for (const type of ['pointerdown', 'mousedown', 'touchstart']) {
+            widget.root.addEventListener(type, (event) => {
+                if (!(event.target as Element | null)?.closest?.('[data-drag-handle]')) event.stopPropagation();
+            });
+        }
         const remember = () => {
             if (!widget) return;
             saveGeometry({ ...widget.getPosition(), ...size });
@@ -78,8 +84,11 @@ export function setup(ctx: SpindleFrontendContext) {
     }
 
     function toggle(): void {
-        const w = ensureWidget();
-        w.setVisible(!w.isVisible());
+        if (!widget) {
+            ensureWidget(); // a new widget starts visible
+            return;
+        }
+        widget.setVisible(!widget.isVisible());
     }
 
     const action = ctx.ui.registerInputBarAction({ id: 'lumi_copilot_open', label: 'Copilot', subtitle: 'Alt+Shift+C' });

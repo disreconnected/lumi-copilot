@@ -825,6 +825,12 @@ function setup(ctx) {
     const initialPosition = saved ? { x: saved.x, y: saved.y } : { x: Math.max(12, window.innerWidth - size.width - 24), y: 80 };
     widget = ctx.ui.createFloatWidget({ ...size, initialPosition, chromeless: true, tooltip: "Copilot" });
     widget.root.classList.add("lcp-root");
+    for (const type of ["pointerdown", "mousedown", "touchstart"]) {
+      widget.root.addEventListener(type, (event) => {
+        if (!event.target?.closest?.("[data-drag-handle]"))
+          event.stopPropagation();
+      });
+    }
     const remember = () => {
       if (!widget)
         return;
@@ -851,8 +857,11 @@ function setup(ctx) {
     return widget;
   }
   function toggle() {
-    const w = ensureWidget();
-    w.setVisible(!w.isVisible());
+    if (!widget) {
+      ensureWidget();
+      return;
+    }
+    widget.setVisible(!widget.isVisible());
   }
   const action = ctx.ui.registerInputBarAction({ id: "lumi_copilot_open", label: "Copilot", subtitle: "Alt+Shift+C" });
   cleanups.push(action.onClick(toggle));

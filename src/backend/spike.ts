@@ -59,10 +59,16 @@ export function spikeHandlers(spindle: SpindleAPI): Record<string, Handler> {
             try {
                 const active = await api.presets.getActive(chat.id, userId);
                 out.activePresetKeys = keysOf(active);
-                const presetId = active?.preset?.id ?? active?.presetId ?? active?.id;
-                if (presetId) {
-                    const blocks = await api.presets.blocks.list(presetId, userId);
-                    out.blockMarkers = blocks.map((b: any) => ({ name: b.name, marker: b.marker ?? null, role: b.role ?? null }));
+                out.activePreset = { preset_id: active?.preset_id, source: active?.source };
+                if (active?.preset_id) {
+                    const blocks = await api.presets.blocks.list(active.preset_id, userId);
+                    out.blockKeys = keysOf(blocks[0]);
+                    out.blockMarkers = blocks.map((b: any) => ({
+                        name: b.name ?? b.block?.name,
+                        marker: b.marker ?? b.block?.marker ?? null,
+                        enabled: active.block_states?.[b.id ?? b.block?.id] ?? b.enabled ?? b.block?.enabled,
+                        len: (b.content ?? b.block?.content ?? '').length,
+                    }));
                 }
             } catch (error) {
                 out.presetError = String(error);

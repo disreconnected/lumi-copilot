@@ -8,7 +8,8 @@
   "scripts": {
     "build": "bun run scripts/build.mjs",
     "test": "bun test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "sync": "bun run scripts/build.mjs && bun run scripts/dev-sync.mjs"
   },
   "dependencies": {
     "preact": "^11.2.0"
