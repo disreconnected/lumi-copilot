@@ -359,6 +359,27 @@ describe('assembleMessages', () => {
         expect(messages[2].content).toContain('"type":"system_notification"');
     });
 
+    test('history lines of different kinds become one notification per run, in order', () => {
+        const lines = [
+            '✓ **ACCEPTED**: ✚ ADD "A" in `Book`',
+            '✓ **ACCEPTED**: ✎ EDIT "B" in `Book`',
+            '✓ **ACCEPTED**: `Description` — replace (1 patch) for Mira',
+            '✓ **ACCEPTED**: `delete` on message `#4`',
+            '✕ **REJECTED**: ✕ DELETE "C" in `Book`',
+        ];
+        const messages = assembleMessages(
+            inputs({ roleplayMessages: [], history: [history('a', 'assistant', 'Reply', { historyLines: lines })] }),
+        );
+        const notes = messages.slice(2).map((m) => JSON.parse((m.content as string).split('\n\n')[0]));
+        expect(notes.map((n) => n.category)).toEqual([
+            'lorebook_changes',
+            'character_card_changes',
+            'chat_messages_edits',
+            'lorebook_changes',
+        ]);
+        expect(notes.map((n) => n.entries.length)).toEqual([2, 1, 1, 1]);
+    });
+
     test('inactive swipe history lines do not add a message', () => {
         const messages = assembleMessages(
             inputs({

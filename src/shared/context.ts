@@ -219,9 +219,16 @@ export function assembleMessages(input: ContextInputs): LlmMessage[] {
         const lines = message.swipes?.length
             ? message.swipes[message.swipeIndex ?? 0]?.historyLines
             : message.historyLines;
-        if (lines && lines.length > 0) {
-            messages.push({ role: 'user', content: buildHistoryContext(lines, guessHistoryCategory(lines[0])) });
-        }
+        // One notification per run of lines of the same category.
+        let run: string[] = [];
+        (lines ?? []).forEach((line, i, all) => {
+            run.push(line);
+            const category = guessHistoryCategory(line);
+            if (i === all.length - 1 || guessHistoryCategory(all[i + 1]) !== category) {
+                messages.push({ role: 'user', content: buildHistoryContext(run, category) });
+                run = [];
+            }
+        });
     }
 
     if (input.pendingUserText) messages.push({ role: 'user', content: input.pendingUserText });

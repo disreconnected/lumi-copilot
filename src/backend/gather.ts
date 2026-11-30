@@ -80,6 +80,11 @@ function isHidden(m: RawMessage): boolean {
     return m.hidden === true || m.extra?.hidden === true;
 }
 
+/** Unverified guess (the row type has no role column): checked live in phase 3. */
+function isSystemRow(m: RawMessage): boolean {
+    return m.role === 'system' || m.extra?.role === 'system';
+}
+
 function messageCharacterId(m: RawMessage): string | undefined {
     const fromExtra = m.extra?.character_id;
     if (typeof fromExtra === 'string' && fromExtra) return fromExtra;
@@ -161,10 +166,13 @@ export async function getChatInfo(deps: Deps, userId: string, chatId: string): P
     };
 }
 
-/** index_in_chat is contiguous from 0, so the last index + 1 is the count. Without a window, the whole chat is read. */
+/**
+ * The number of rows. index_in_chat keeps gaps after deletes, so the last index is no count. A window shorter than
+ * the 30 asked for is the whole chat; otherwise the whole chat is read.
+ */
 async function countMessages(deps: Deps, chatId: string, recent: RawMessage[]): Promise<number> {
-    if (recent.length) return Math.max(...recent.map((m) => m.index_in_chat)) + 1;
-    const all = await safe(deps, 'chat.getMessages', () => fetchMessages(deps, chatId), [] as RawMessage[]);
+    if (recent.length < 30) return recent.length;
+    const all = await safe(deps, 'chat.getMessages', () => fetchMessages(deps, chatId), recent);
     return all.length;
 }
 
@@ -266,7 +274,7 @@ function toRoleplayMessage(m: RawMessage, content: string): RoleplayMessage {
     const swipes = Array.isArray(m.swipes) && m.swipes.length ? m.swipes.map((s) => (typeof s === 'string' ? s : '')) : [m.content ?? ''];
     return {
         index: m.index_in_chat,
-        role: m.is_user ? 'user' : 'assistant',
+        role: isSystemRow(m) ? 'system' : m.is_user ? 'user' : 'assistant',
         name: m.name ?? '',
         content,
         hidden: isHidden(m),

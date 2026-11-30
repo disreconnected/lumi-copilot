@@ -4,7 +4,9 @@
 import type { CopilotSettings } from './settings';
 import type { SessionExport } from './session-ops';
 import type { LbChange } from './lb-changes';
-import type { ActiveEntry, BookSource, Bucket, CopilotMessage, LbEntry, LlmMessage } from './types';
+import type { CharChange, CharCreation } from './char-changes';
+import type { ChatChange } from './chat-changes';
+import type { ActiveEntry, BookSource, Bucket, CharEditField, CharEntity, CopilotMessage, LbEntry, LlmMessage, PersonaEntity } from './types';
 
 export interface ChatInfo {
     chatId: string;
@@ -40,6 +42,24 @@ export interface LbValidation {
 }
 
 export type LbEntryPatch = Partial<Pick<LbEntry, 'key' | 'keysecondary' | 'content' | 'comment' | 'constant' | 'disabled'>>;
+
+/** One message a chat change targets, with its stored (raw) text (phase 3). */
+export interface ChatTarget {
+    index: number;
+    id: string;
+    role: 'user' | 'assistant' | 'system';
+    name: string;
+    hidden: boolean;
+    content: string;
+}
+
+export interface ChatValidation {
+    ok: boolean;
+    error?: string;
+    targets: ChatTarget[];
+}
+
+export type CharFieldValues = Partial<Record<CharEditField, string | string[]>>;
 
 export type GenerationChunk =
     /** Sent once before any token: the bucket with the user message (if any) and the pending assistant message. */
@@ -125,6 +145,62 @@ export interface Api {
         /** `note`: an applied change worth a word, e.g. a new book that could not be linked to a character. */
         result: { bucket: Bucket; results: { ok: boolean; error?: string; note?: string }[] };
     };
+
+    /** The chat's characters (group: every member) and persona, with raw field values. */
+    'character.entities': {
+        params: { chatId: string };
+        result: { characters: CharEntity[]; persona: PersonaEntity | null; mainId: string | null; userName: string };
+    };
+    /** Write fields (Character Manager). The persona target accepts only user_persona. */
+    'character.save': {
+        params: { chatId: string; target: { kind: 'character'; id: string } | { kind: 'persona' }; values: CharFieldValues };
+        result: { character?: CharEntity; persona?: PersonaEntity };
+    };
+    /**
+     * One character's proposal card: apply in order, record history lines, and rewrite the stored character-changes
+     * block (other characters' changes stay as stored; this character's become keep + failed). `results` lines up with `apply`.
+     */
+    'character.resolve': {
+        params: {
+            chatId: string;
+            sessionId: string;
+            messageId: string;
+            swipeIndex?: number;
+            characterId: string;
+            apply: CharChange[];
+            reject: CharChange[];
+            dismiss: CharChange[];
+            keep: CharChange[];
+        };
+        result: { bucket: Bucket; results: { ok: boolean; error?: string }[] };
+    };
+    /** The creation card. 'create' makes the character and removes the block only when that succeeds (D30). */
+    'character.create': {
+        params: {
+            chatId: string;
+            sessionId: string;
+            messageId: string;
+            swipeIndex?: number;
+            mode: 'create' | 'reject' | 'dismiss';
+            data: CharCreation & { name: string };
+        };
+        result: { bucket: Bucket; characterId?: string };
+    };
+    'chatEdit.validate': { params: { chatId: string; changes: ChatChange[] }; result: ChatValidation[] };
+    /** Apply in order, record history lines, rewrite the chat-changes block to keep + failed (shifted after an add, D26). */
+    'chatEdit.resolve': {
+        params: {
+            chatId: string;
+            sessionId: string;
+            messageId: string;
+            swipeIndex?: number;
+            apply: ChatChange[];
+            reject: ChatChange[];
+            dismiss: ChatChange[];
+            keep: ChatChange[];
+        };
+        result: { bucket: Bucket; results: { ok: boolean; error?: string; affected?: number }[] };
+    };
 }
 
 export type ApiMethod = keyof Api;
@@ -138,4 +214,6 @@ export interface ApiEvents {
     'settings.changed': { settings: CopilotSettings };
     /** A world book changed in Lumiverse (null = unknown which). */
     'lorebook.changed': { bookId: string | null };
+    /** A character or persona changed in Lumiverse (null = unknown which). */
+    'character.changed': { characterId: string | null };
 }

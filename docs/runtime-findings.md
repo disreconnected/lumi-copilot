@@ -171,3 +171,27 @@ Notes:
 - The browser pane was hidden during the test, so screenshots did not show host modals. The checks read the DOM
   instead.
 - `GET /api/v1/world-books/<id>/entries/<entryId>` does not exist; the SPA answers it with HTML.
+
+## Phase 3 spike (2026-11-30, scratch character and chat, deleted afterwards)
+
+These were checked through a temporary backend RPC calling Spindle directly:
+
+- **`index_in_chat` has gaps.** Neither `chat.deleteMessage` nor Lumiverse's own REST delete renumbers the later
+  messages; after deleting #1 the chat reads 0, 2, 3, … An insert does renumber: every message at or after the
+  insert point moves up by one. Copilot's `<msg index="N">` is `index_in_chat`, so chat edits address a message by
+  an exact `index_in_chat` match, never by array position.
+- **Insert:** `runtimeState.write(chatId, {kind: 'message.create', id, content, role, beforeId?})` works.
+  - `id` is a new UUID that the caller supplies (`crypto.randomUUID()` works in the backend).
+  - Without `beforeId` the message is appended; with `beforeId` it goes before that message.
+  - `role: 'system'` works. The row's `name` is empty, and the system message is included in the roleplay prompt.
+  - The acknowledgement carries the new row with its `index_in_chat`.
+- **Hide removes the message from the roleplay prompt** in this build: a dry run no longer contains the hidden
+  message's text. The Spindle type comment, which says hidden messages stay in the prompt, is out of date.
+- **`characters.update` through Spindle merges `extensions` shallowly**: sending only `{extensions: {depth_prompt}}`
+  kept the other keys. This differs from the REST character PUT, which replaces `extensions`. Field updates are
+  partial; `tags` is a plain string array.
+- **Chat rename:** `chats.update(chatId, {name})` changes the name and leaves `metadata` as it was.
+- **Persona:** the active persona is the chat's `metadata.active_persona_id`; `personas.getActive()` returned the
+  same one for the Cocolia chat.
+- **Host modals have no close guard.** `onDismiss` fires after the modal is gone, and `showConfirm` has two
+  buttons. There is a `persistent` option, which only stops backdrop clicks from closing the modal.

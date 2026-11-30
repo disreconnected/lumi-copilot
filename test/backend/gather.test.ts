@@ -229,6 +229,12 @@ describe('chat.info and groups', () => {
         expect((await h.call('chat.info', { chatId: CHAT })).messageCount).toBe(40);
     });
 
+    test('the count is the number of rows, not the last index + 1 (indices keep gaps after deletes)', async () => {
+        const gappy = (n: number) => chatMessages(n).map((m: any, i: number) => ({ ...m, index_in_chat: i * 2 }));
+        expect((await createHarness({ messages: gappy(5) }).call('chat.info', { chatId: CHAT })).messageCount).toBe(5);
+        expect((await createHarness({ messages: gappy(40) }).call('chat.info', { chatId: CHAT })).messageCount).toBe(40);
+    });
+
     test('an unknown chat is an error; an empty chat has no messages', async () => {
         await expect(createHarness({ chat: null }).call('chat.info', { chatId: CHAT })).rejects.toThrow('Chat not found');
         expect((await createHarness({ messages: [] }).call('chat.info', { chatId: CHAT })).messageCount).toBe(0);

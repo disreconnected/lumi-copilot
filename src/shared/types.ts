@@ -1,4 +1,5 @@
 // Core data shapes shared by backend and frontend. See docs/port-plan.md and docs/st-copilot-spec.md Part 1 §2.2.
+import type { CharField } from './settings';
 
 export type CopilotRole = 'user' | 'assistant' | 'system';
 
@@ -86,13 +87,49 @@ export interface CharacterInfo {
 export interface RoleplayMessage {
     /** index_in_chat */
     index: number;
-    role: 'user' | 'assistant';
+    role: 'user' | 'assistant' | 'system';
     name: string;
     content: string;
     hidden: boolean;
     /** Texts of all swipes; swipes[swipeId] === content before regex. */
     swipes: string[];
     swipeId: number;
+}
+
+// ---- Characters (phase 3, docs/phase3-design.md) ----
+
+/** Everything Copilot may edit (D22). `user_persona` targets the chat's persona. */
+export type CharEditField = CharField | 'user_persona';
+
+/** Field values in the shape the parsers and the anchor matcher use: tags as "a, b", greetings as an array. */
+export interface CharValues {
+    name: string;
+    tags: string;
+    description: string;
+    personality: string;
+    scenario: string;
+    first_mes: string;
+    mes_example: string;
+    system_prompt: string;
+    post_history_instructions: string;
+    creator_notes: string;
+    /** extensions.depth_prompt.prompt ('' if none). */
+    depth_prompt: string;
+    alternate_greetings: string[];
+}
+
+export interface CharEntity {
+    id: string;
+    name: string;
+    avatarUrl: string | null;
+    values: CharValues;
+}
+
+export interface PersonaEntity {
+    id: string;
+    name: string;
+    avatarUrl: string | null;
+    description: string;
 }
 
 // ---- Lorebooks (phase 2, docs/phase2-design.md) ----

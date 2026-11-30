@@ -292,19 +292,21 @@ describe('formatHistoryLine', () => {
 });
 
 describe('guessHistoryCategory', () => {
-    test('character fields win', () => {
-        expect(guessHistoryCategory('✓ **ACCEPTED**: ✎ EDIT Character "A"')).toBe('character_card_changes');
-        expect(guessHistoryCategory('Tags updated')).toBe('character_card_changes');
-        expect(guessHistoryCategory('Description: x')).toBe('character_card_changes');
-        expect(guessHistoryCategory('Personality edit')).toBe('character_card_changes');
+    test('character edit and creation lines', () => {
+        expect(guessHistoryCategory('✓ **ACCEPTED**: `Description` — replace (1 patch) for Mira')).toBe('character_card_changes');
+        expect(guessHistoryCategory('· **DISMISSED (ignored)**: `Alternate Greetings` — append #2 for Mira')).toBe('character_card_changes');
+        expect(guessHistoryCategory('✕ **REJECTED**: Character Creation Proposal for "Bo"')).toBe('character_card_changes');
     });
 
-    test('"message" means chat edits', () => {
-        expect(guessHistoryCategory('✓ **ACCEPTED**: ✎ EDIT message "A"')).toBe('chat_messages_edits');
+    test('chat edit lines', () => {
+        expect(guessHistoryCategory('✓ **ACCEPTED**: `delete` on message `#4`')).toBe('chat_messages_edits');
+        expect(guessHistoryCategory('✓ **ACCEPTED**: `hide` on message [2–5] (3 affected)')).toBe('chat_messages_edits');
     });
 
-    test('anything else is a lorebook change', () => {
+    test('anything else is a lorebook change, even with character words in it', () => {
         expect(guessHistoryCategory('✓ **ACCEPTED**: ✚ ADD "A" in `B`')).toBe('lorebook_changes');
+        expect(guessHistoryCategory('✓ **ACCEPTED**: ✎ EDIT "Character Description" in `Book`')).toBe('lorebook_changes');
+        expect(guessHistoryCategory('✓ **ACCEPTED**: ✎ EDIT "a message" in `Book`')).toBe('lorebook_changes');
         expect(guessHistoryCategory('')).toBe('lorebook_changes');
     });
 });

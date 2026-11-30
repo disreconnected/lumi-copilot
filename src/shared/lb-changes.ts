@@ -160,17 +160,13 @@ export function formatHistoryLine(change: LbChange, status: HistoryStatus, bookN
 
 export type HistoryCategory = 'lorebook_changes' | 'character_card_changes' | 'chat_messages_edits';
 
-/** Category guess from the first history line (src/api.js:231-242, spec A.8). */
-export function guessHistoryCategory(firstLine: string): HistoryCategory {
-    if (
-        firstLine.includes('Character') ||
-        firstLine.includes('Tags') ||
-        firstLine.includes('Description') ||
-        firstLine.includes('Personality')
-    ) {
-        return 'character_card_changes';
-    }
-    if (firstLine.includes('message')) return 'chat_messages_edits';
+/**
+ * The category of one history line, from the line formats (docs/phase3-design.md; the original guessed from the
+ * first line's words, src/api.js:231-242).
+ */
+export function guessHistoryCategory(line: string): HistoryCategory {
+    if (line.includes('Character Creation Proposal') || /\*\*: `[^`]+` — /.test(line)) return 'character_card_changes';
+    if (line.includes('` on message ')) return 'chat_messages_edits';
     return 'lorebook_changes';
 }
 
