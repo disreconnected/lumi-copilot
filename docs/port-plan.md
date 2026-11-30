@@ -29,6 +29,8 @@ Reference docs in this folder:
 
 ## Deviations from the original (need the user's OK)
 
+D1–D12 were approved with this plan. D15–D21 (lorebooks) were approved on 2026-11-30.
+
 | # | Original feature | In the port | Why |
 |---|---|---|---|
 | D1 | Theme engine, colour picker, theme import/export | Dropped | Agreed: Lumiverse themes its own UI. |
