@@ -168,6 +168,8 @@ describe('resolveTargets', () => {
             found: [1, 4],
             missing: [9],
         });
+        // a repeated index targets its message once
+        expect(resolveTargets({ action: 'prepend', msg_indices: [4, 1, 4] }, [0, 1, 4])).toEqual({ found: [4, 1], missing: [] });
     });
 
     test('msg_range: every existing index in [a, b]; out-of-range bounds are not missing', () => {
@@ -289,33 +291,42 @@ describe('chatChangeResult', () => {
 });
 
 describe('shiftAfterInsert', () => {
+    const rows = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+
     test('moves every index ≥ at by +1 and leaves lower ones alone', () => {
         const c: ChatChange = { action: 'overwrite', msg_index: 5, content: 'x' };
-        expect(shiftAfterInsert(c, 5).msg_index).toBe(6);
-        expect(shiftAfterInsert(c, 9).msg_index).toBe(5);
+        expect(shiftAfterInsert(c, 5, rows).msg_index).toBe(6);
+        expect(shiftAfterInsert(c, 9, rows).msg_index).toBe(5);
     });
 
     test('shifts msg_indices entries individually', () => {
         const c: ChatChange = { action: 'delete', msg_indices: [1, 3, 7] };
-        expect(shiftAfterInsert(c, 3).msg_indices).toEqual([1, 4, 8]);
+        expect(shiftAfterInsert(c, 3, rows).msg_indices).toEqual([1, 4, 8]);
     });
 
-    test('shifts each msg_range bound that reaches at', () => {
-        expect(shiftAfterInsert({ action: 'hide', msg_range: [1, 4] }, 3).msg_range).toEqual([1, 5]);
-        expect(shiftAfterInsert({ action: 'hide', msg_range: [3, 4] }, 3).msg_range).toEqual([4, 5]);
-        expect(shiftAfterInsert({ action: 'hide', msg_range: [0, 2] }, 3).msg_range).toEqual([0, 2]);
+    test('a range wholly at or after the insert moves; one before it stays', () => {
+        expect(shiftAfterInsert({ action: 'hide', msg_range: [3, 4] }, 3, rows).msg_range).toEqual([4, 5]);
+        expect(shiftAfterInsert({ action: 'hide', msg_range: [0, 2] }, 3, rows).msg_range).toEqual([0, 2]);
+    });
+
+    test('a range the insert falls inside becomes the messages it held, without the new one', () => {
+        const out = shiftAfterInsert({ action: 'delete', msg_range: [3, 7] }, 5, rows);
+        expect(out.msg_range).toBeUndefined();
+        expect(out.msg_indices).toEqual([3, 4, 6, 7, 8]);
+        // gaps in the chat stay gaps
+        expect(shiftAfterInsert({ action: 'hide', msg_range: [1, 6] }, 4, [0, 1, 4, 6, 9]).msg_indices).toEqual([1, 5, 7]);
     });
 
     test('returns a copy and does not mutate the input', () => {
         const c: ChatChange = { action: 'delete', msg_indices: [2], msg_range: [2, 3], msg_index: 2 };
-        const out = shiftAfterInsert(c, 2);
+        const out = shiftAfterInsert(c, 2, rows);
         expect(out).not.toBe(c);
         expect(c).toEqual({ action: 'delete', msg_indices: [2], msg_range: [2, 3], msg_index: 2 });
         expect(out).toEqual({ action: 'delete', msg_indices: [3], msg_range: [3, 4], msg_index: 3 });
     });
 
     test('an add without an index is unchanged', () => {
-        expect(shiftAfterInsert({ action: 'add', content: 'x' }, 1)).toEqual({ action: 'add', content: 'x' });
+        expect(shiftAfterInsert({ action: 'add', content: 'x' }, 1, rows)).toEqual({ action: 'add', content: 'x' });
     });
 });
 

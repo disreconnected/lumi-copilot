@@ -11,12 +11,13 @@
 // Nothing here writes to the roleplay chat, and nothing registers tools or interceptors.
 import type { GenerationRequestDTO, LlmMessageDTO, LlmMessagePartDTO } from 'lumiverse-spindle-types';
 import type { GenerationChunk, GenerationResult } from '../shared/api';
+import { normalizeCharNamesInBlock } from '../shared/char-changes';
 import { estimateTokens, formatPayloadAsText, joinContinuation, applyTrimStrings } from '../shared/context';
 import { CONTINUE_PROMPT } from '../shared/prompts';
 import { addMessage, addSwipe, deleteMessage, replaceSession, truncateAfter, updateMessage } from '../shared/session-ops';
 import { effectiveSettings, type EffectiveSettings } from '../shared/settings';
 import type { Bucket, CopilotMessage, LlmMessage, Session, Usage } from '../shared/types';
-import { buildMessages, resolveMacros, type Deps } from './gather';
+import { buildMessages, resolveMacros, resolveProposalNames, type Deps } from './gather';
 import type { HandlerContext } from './rpc-server';
 import type { Store } from './store';
 
@@ -49,6 +50,8 @@ interface Outcome {
     usage?: Usage;
     error?: string;
     aborted?: boolean;
+    /** Names for D23 normalisation of character blocks (see normalise()). */
+    names?: { charName: string | null; userName: string | null };
 }
 
 function errText(error: unknown): string {
@@ -278,6 +281,11 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
 
     // ---- finalize (queued step 2) ---------------------------------------------------------------------------
 
+    /** D23: names inside character-changes / character-create blocks become {{char}} and {{user}}; char="..." is left alone. */
+    function normalise(text: string, outcome: Outcome): string {
+        return outcome.names ? normalizeCharNamesInBlock(text, outcome.names.charName, outcome.names.userName) : text;
+    }
+
     function applyOutcome(session: Session, plan: Plan, outcome: Outcome): Session {
         const message = session.messages.find((m) => m.id === plan.messageId);
         if (!message) return session;
@@ -289,7 +297,7 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
             // Stopped before anything arrived: drop the empty reply, as ST-Copilot does.
             if (outcome.aborted && !hasText && !reasoning) return deleteMessage(session, message.id);
             return updateMessage(session, message.id, {
-                content: outcome.content,
+                content: normalise(outcome.content, outcome),
                 reasoning,
                 pending: false,
                 error: outcome.error,
@@ -298,7 +306,7 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
         }
         if (plan.mode === 'swipe') {
             if (failed && !hasText) return updateMessage(session, message.id, { pending: false });
-            const swiped = addSwipe(session, message.id, outcome.content, reasoning);
+            const swiped = addSwipe(session, message.id, normalise(outcome.content, outcome), reasoning);
             return updateMessage(swiped, message.id, {
                 pending: false,
                 error: outcome.error,
@@ -308,7 +316,7 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
         // continue
         if (failed && !hasText) return updateMessage(session, message.id, { pending: false });
         return updateMessage(session, message.id, {
-            content: hasText ? joinContinuation(message.content, outcome.content) : message.content,
+            content: hasText ? normalise(joinContinuation(message.content, outcome.content), outcome) : message.content,
             pending: false,
             error: outcome.error,
             ...(outcome.usage ? { usage: addUsage(message.usage, outcome.usage) } : {}),
@@ -419,6 +427,11 @@ export function createGenerator(deps: Deps, store: Store, options: GenerateOptio
                     error: signal.aborted ? 'Stopped' : errText(error),
                     aborted: signal.aborted,
                 };
+            }
+
+            // The block may start in the text that was there before (continue), so that case looks at the names too.
+            if (outcome.content.includes('```character-') || plan.mode === 'continue') {
+                outcome.names = await resolveProposalNames(deps, userId, chatId);
             }
 
             const finalBucket = await finalize(userId, chatId, sessionId, plan, outcome);

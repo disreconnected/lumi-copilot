@@ -1,4 +1,5 @@
 import { contextDepthTarget, hasOverride } from '../lib/overrides';
+import { openCharacterManager } from './character-manager';
 import { useAppState, useController } from './context';
 import { openInspector } from './inspector';
 import { openLorebookManager } from './lorebook-manager';
@@ -48,6 +49,7 @@ export function Toolbar() {
                 onClick={() => controller.updateSettings({ quickPromptsVisible: !settings.quickPromptsVisible })}
             />
             <IconButton icon="book" title="Lorebooks" disabled={!session} onClick={() => openLorebookManager(controller)} />
+            <IconButton icon="user" title="Characters" disabled={!session} onClick={() => openCharacterManager(controller)} />
             <IconButton icon="eye" title="Inspect what will be sent" disabled={!session} onClick={() => openInspector(controller)} />
             <IconButton icon="regen" title="Regenerate the last reply" disabled={!canRegenerate} onClick={() => void controller.regenerate()} />
             <IconButton icon="forward" title="Continue the last reply" disabled={!canContinue} onClick={() => void controller.continueReply()} />

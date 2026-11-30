@@ -172,7 +172,8 @@ export interface Api {
             dismiss: CharChange[];
             keep: CharChange[];
         };
-        result: { bucket: Bucket; results: { ok: boolean; error?: string }[] };
+        /** `character`: the character as it is after the apply (absent when it could not be read). */
+        result: { bucket: Bucket; results: { ok: boolean; error?: string }[]; character?: CharEntity };
     };
     /** The creation card. 'create' makes the character and removes the block only when that succeeds (D30). */
     'character.create': {

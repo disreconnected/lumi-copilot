@@ -2,6 +2,8 @@
 // optional roleplay system prompt) and hands it to the pure prompt assembly in src/shared/context.ts.
 import type { CharacterDTO, ChatDTO, DryRunResultDTO, PersonaDTO, RegexScriptDTO, SpindleAPI } from 'lumiverse-spindle-types';
 import type { ChatInfo } from '../shared/api';
+import { buildChatEditInstructions } from '../shared/chat-changes';
+import { buildCharEditInstructions } from '../shared/char-changes';
 import { assembleMessages } from '../shared/context';
 import { buildLorebookContext, buildLorebookInstructions, buildScanText, expandOutlets } from '../shared/lorebook';
 import type { EffectiveSettings } from '../shared/settings';
@@ -76,7 +78,7 @@ export async function fetchMessages(deps: Deps, chatId: string, tail?: number): 
     return tail !== undefined ? all.slice(-Math.max(1, Math.floor(tail))) : all;
 }
 
-function isHidden(m: RawMessage): boolean {
+export function isHidden(m: RawMessage): boolean {
     return m.hidden === true || m.extra?.hidden === true;
 }
 
@@ -183,12 +185,33 @@ export async function getCharacterName(deps: Deps, userId: string, chatId: strin
 
 // ---- persona, summary, system prompt ----------------------------------------------------------------------------
 
-async function resolvePersona(deps: Deps, userId: string, chat: ChatDTO): Promise<{ name: string; description: string }> {
+/** The chat's persona: `metadata.active_persona_id`, else the active persona. */
+export async function resolveChatPersona(deps: Deps, userId: string, chat: ChatDTO): Promise<PersonaDTO | null> {
     const id = chat.metadata?.active_persona_id;
     let persona: PersonaDTO | null = null;
     if (typeof id === 'string' && id) persona = await safe(deps, 'personas.get', () => deps.spindle.personas.get(id, userId), null);
     if (!persona) persona = await safe(deps, 'personas.getActive', () => deps.spindle.personas.getActive(userId), null);
+    return persona;
+}
+
+async function resolvePersona(deps: Deps, userId: string, chat: ChatDTO): Promise<{ name: string; description: string }> {
+    const persona = await resolveChatPersona(deps, userId, chat);
     return { name: persona?.name?.trim() || 'User', description: persona?.description ?? '' };
+}
+
+/** The names a proposal block is normalised with (D23): the main character of a solo chat (null in groups) and the persona. */
+export async function resolveProposalNames(deps: Deps, userId: string, chatId: string): Promise<{ charName: string | null; userName: string | null }> {
+    return safe<{ charName: string | null; userName: string | null }>(
+        deps,
+        'proposal names',
+        async () => {
+            const chat = await readChat(deps, userId, chatId);
+            const [{ isGroup, characters }, persona] = await Promise.all([loadChatCharacters(deps, userId, chat), resolveChatPersona(deps, userId, chat)]);
+            // No persona: no user name (the 'User' placeholder would rewrite every "user" in the block).
+            return { charName: isGroup ? null : characters[0]?.name?.trim() || null, userName: persona?.name?.trim() || null };
+        },
+        { charName: null, userName: null },
+    );
 }
 
 /** Lumiverse's own story summary: chat.metadata.loom_summary is a string on 1.3.0; objects with a text field are tolerated. */
@@ -436,6 +459,12 @@ export async function buildMessages(deps: Deps, input: GatherInput): Promise<Llm
         null,
     );
 
+    // What the model was shown (hidden rows are left out unless they are included): the chat-edit block lists these indices.
+    const visibleIndices =
+        settings.contextDepth > 0 || picks !== null
+            ? roleplayMessages.filter((m) => !m.hidden || settings.includeHiddenMessages).map((m) => m.index)
+            : [];
+
     const messages = assembleMessages({
         settings,
         userName: persona.name,
@@ -447,7 +476,11 @@ export async function buildMessages(deps: Deps, input: GatherInput): Promise<Llm
         storySummary: settings.includeStorySummary ? extractSummary(chat.metadata) : '',
         roleplaySystemPrompt: settings.includeSystemPrompt ? systemPrompt : '',
         lorebookBlock: lorebook?.block ?? '',
-        moduleBlocks: [buildLorebookInstructions(settings, lorebook?.active ?? [])],
+        moduleBlocks: [
+            buildLorebookInstructions(settings, lorebook?.active ?? []),
+            buildCharEditInstructions(settings),
+            buildChatEditInstructions(settings, visibleIndices, chat.name ?? ''),
+        ],
         history: input.history,
         pendingUserText: input.pendingUserText,
     });

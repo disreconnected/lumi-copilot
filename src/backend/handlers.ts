@@ -20,6 +20,8 @@ import {
 } from '../shared/session-ops';
 import { OVERRIDE_KEYS } from '../shared/settings';
 import type { Bucket, CopilotMessage, Session } from '../shared/types';
+import { createChatEditHandlers } from './chat-edits';
+import { createCharacterHandlers } from './characters';
 import { createGenerator, type GenerateOptions } from './generate';
 import { getCharacterName, getChatInfo, type Deps } from './gather';
 import { createLorebookHandlers } from './lorebook-handlers';
@@ -176,6 +178,8 @@ export function createBackend(spindle: SpindleAPI, options: BackendOptions) {
         'generate.preview': (params, ctx) => generator.preview(ctx, params),
 
         ...createLorebookHandlers(deps, store, lorebooks),
+        ...createCharacterHandlers(deps, store, { onChanged: (userId, characterId) => broadcast('character.changed', { characterId }, userId) }),
+        ...createChatEditHandlers(deps, store),
     };
 
     return {

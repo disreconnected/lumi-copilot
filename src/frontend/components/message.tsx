@@ -1,5 +1,7 @@
 import { memo } from '../lib/memo';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { parseCharChangesFromText, parseCharCreationFromText, stripCharChangesBlock, stripCharCreationBlock } from '../../shared/char-changes';
+import { parseChatChangesFromText, stripChatChangesBlock } from '../../shared/chat-changes';
 import { parseLBChangesFromText, stripLBChangesBlock } from '../../shared/lb-changes';
 import type { CopilotMessage } from '../../shared/types';
 import type { StreamState } from '../controller/types';
@@ -7,6 +9,10 @@ import { copyText } from '../lib/files';
 import { openLinkFromClick, renderMarkdown } from '../lib/markdown';
 import { splitReasoning } from '../lib/reasoning';
 import { useController } from './context';
+import { CharacterProposals } from './char-proposal-card';
+import { CharCreationCard } from './char-creation-card';
+import { ChatEditCard } from './chat-proposal-card';
+import { creationKey } from '../lib/character';
 import { HistoryLines } from './history-lines';
 import { Icon } from './icons';
 import { ProposalCard } from './proposal-card';
@@ -42,9 +48,20 @@ function MessageView({ msg, live, isLastAssistant, busy }: Props) {
     const swipeTotal = msg.swipes?.length ?? 1;
     const swipeIndex = msg.swipeIndex ?? 0;
     const showSwipes = !isUser && (swipeTotal > 1 || isLastAssistant);
-    // A finished reply with a lorebook-changes block: the text without the block, and a card for the changes.
-    const proposal = !isUser && !streaming && !msg.pending && !msg.error && !editing ? parseLBChangesFromText(parts.content) : null;
-    const shownText = proposal ? stripLBChangesBlock(parts.content) : parts.content;
+    // A finished reply with proposal blocks: the text without them, and a card per kind, in the original's order
+    // (lorebook, character edits, character creation, chat edits). Each card strips only its own block.
+    const settled = !isUser && !streaming && !msg.pending && !msg.error && !editing;
+    const proposal = settled ? parseLBChangesFromText(parts.content) : null;
+    const charChanges = settled ? parseCharChangesFromText(parts.content) : null;
+    const creation = settled ? parseCharCreationFromText(parts.content) : null;
+    const chatChanges = settled ? parseChatChangesFromText(parts.content) : null;
+    const hasCards = !!(proposal || charChanges || creation || chatChanges);
+    let shownText = parts.content;
+    if (proposal) shownText = stripLBChangesBlock(shownText);
+    if (charChanges) shownText = stripCharChangesBlock(shownText);
+    if (creation) shownText = stripCharCreationBlock(shownText);
+    if (chatChanges) shownText = stripChatChangesBlock(shownText);
+    const cardSwipe = msg.swipes?.length ? swipeIndex : undefined;
     const historyLines = (msg.swipes?.length ? msg.swipes[swipeIndex]?.historyLines : msg.historyLines) ?? [];
 
     useEffect(() => {
@@ -105,12 +122,15 @@ function MessageView({ msg, live, isLastAssistant, busy }: Props) {
                     <div class="lcp-text">{msg.content}</div>
                 ) : shownText ? (
                     <Markdown text={shownText} />
-                ) : proposal ? null : streaming ? (
+                ) : hasCards ? null : streaming ? (
                     <div class="lcp-typing" aria-label="Generating"><span /><span /><span /></div>
                 ) : !parts.reasoning && !msg.error ? (
                     <div class="lcp-muted">(empty reply)</div>
                 ) : null}
-                {proposal && <ProposalCard key={`${msg.id}:${swipeIndex}`} msgId={msg.id} swipeIndex={msg.swipes?.length ? swipeIndex : undefined} changes={proposal} />}
+                {proposal && <ProposalCard key={`${msg.id}:${swipeIndex}`} msgId={msg.id} swipeIndex={cardSwipe} changes={proposal} />}
+                {charChanges && <CharacterProposals key={`${msg.id}:${swipeIndex}:char`} msgId={msg.id} swipeIndex={cardSwipe} changes={charChanges} />}
+                {creation && <CharCreationCard key={`${msg.id}:${swipeIndex}:${creationKey(creation)}`} msgId={msg.id} swipeIndex={cardSwipe} data={creation} />}
+                {chatChanges && <ChatEditCard key={`${msg.id}:${swipeIndex}:chat`} msgId={msg.id} swipeIndex={cardSwipe} changes={chatChanges} />}
                 {streaming && parts.content && <span class="lcp-cursor" aria-hidden="true" />}
                 {msg.error && !streaming && <div class="lcp-msg-error">{msg.error}</div>}
             </div>

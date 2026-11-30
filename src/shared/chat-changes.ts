@@ -187,7 +187,8 @@ export function resolveTargets(change: ChatChange, existing: number[]): { found:
     const missing: number[] = [];
 
     if (Array.isArray(change.msg_indices) && change.msg_indices.length) {
-        for (const i of change.msg_indices) (set.has(i) ? found : missing).push(i);
+        // Each message once, so a repeated index never edits or deletes twice.
+        for (const i of new Set(change.msg_indices)) (set.has(i) ? found : missing).push(i);
         return { found, missing };
     }
     if (Array.isArray(change.msg_range)) {
@@ -250,16 +251,24 @@ export function chatChangeResult(change: ChatChange, content: string): { content
     return { content: text, matched: true };
 }
 
-/** D26: shift a not-yet-applied change after an add inserted at index `at` (every index ≥ at moves +1). */
-export function shiftAfterInsert(change: ChatChange, at: number): ChatChange {
+/**
+ * D26: shift a not-yet-applied change after an add inserted at index `at` (every index ≥ at moves +1). `existing` is
+ * the chat's indices before the insert: a range that the insert point falls inside becomes the list of the messages
+ * it held, so it does not grow to cover the new message.
+ */
+export function shiftAfterInsert(change: ChatChange, at: number, existing: number[]): ChatChange {
     const out: ChatChange = { ...change };
-    if (typeof change.msg_index === 'number' && change.msg_index >= at) out.msg_index = change.msg_index + 1;
-    if (Array.isArray(change.msg_indices)) {
-        out.msg_indices = change.msg_indices.map((i) => (i >= at ? i + 1 : i));
-    }
+    const up = (i: number) => (i >= at ? i + 1 : i);
+    if (typeof change.msg_index === 'number') out.msg_index = up(change.msg_index);
+    if (Array.isArray(change.msg_indices)) out.msg_indices = change.msg_indices.map(up);
     if (Array.isArray(change.msg_range)) {
         const [a, b] = change.msg_range;
-        out.msg_range = [a >= at ? a + 1 : a, b >= at ? b + 1 : b];
+        if (a < at && at <= b && !(Array.isArray(change.msg_indices) && change.msg_indices.length)) {
+            delete out.msg_range;
+            out.msg_indices = existing.filter((i) => i >= a && i <= b).map(up);
+        } else {
+            out.msg_range = [up(a), up(b)];
+        }
     }
     return out;
 }

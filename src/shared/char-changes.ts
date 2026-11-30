@@ -96,26 +96,33 @@ export function sanitizeProposedTags(value: unknown): string {
         .join(', ');
 }
 
-const BLOCK_RE = /```(?:character-changes|character-create)[\s\S]*?(?:```|$)/g;
-/** A routing attribute; D23: names inside it are never rewritten. */
-const CHAR_ATTR_SOURCE = 'char="[^"]*"';
+const BLOCK_RE = /```(character-changes|character-create)[\s\S]*?(?:```|$)/g;
+/**
+ * Text that is never rewritten: a char="…" routing attribute (D23), the value of a field="name" tag (a name must stay
+ * a literal), and an existing {{macro}} (so a name like "Char" cannot nest braces on every continue).
+ */
+const KEEP_SOURCE = 'char="[^"]*"|<(?<tag>\\w+)\\b[^>]*\\bfield="name"[^>]*>[\\s\\S]*?</\\k<tag>>|\\{\\{[^{}]*\\}\\}';
 
 function escapeRegExp(text: string): string {
     return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Replace whole-word `name` with `macro`, skipping char="…" attribute values (D23). */
+/** Replace whole-word `name` with `macro` outside the KEEP_SOURCE spans. */
 function normalizeInValues(text: string, name: string, macro: string): string {
-    const re = new RegExp(`(${CHAR_ATTR_SOURCE})|(\\b${escapeRegExp(name)}\\b)`, 'gi');
-    return text.replace(re, (match, attr: string | undefined) => (attr ? match : macro));
+    const re = new RegExp(`(${KEEP_SOURCE})|(\\b${escapeRegExp(name)}\\b)`, 'gi');
+    return text.replace(re, (match, keep: string | undefined) => (keep ? match : macro));
 }
 
-/** util-text.js:53-69, but never rewriting a char="…" value (D23). `charName` may be null (group chats). */
+/**
+ * util-text.js:53-69, except: char="…" values, field="name" values and existing macros are kept (D23), and a
+ * character-create block gets only {{user}}, since {{char}} there would mean the new character itself.
+ * `charName` may be null (group chats).
+ */
 export function normalizeCharNamesInBlock(text: string, charName: string | null, userName: string | null): string {
     BLOCK_RE.lastIndex = 0;
-    return text.replace(BLOCK_RE, (block) => {
+    return text.replace(BLOCK_RE, (block, kind: string) => {
         let result = block;
-        if (charName && charName.length > 2) result = normalizeInValues(result, charName, '{{char}}');
+        if (kind === 'character-changes' && charName && charName.length > 2) result = normalizeInValues(result, charName, '{{char}}');
         if (userName && userName.length > 2) result = normalizeInValues(result, userName, '{{user}}');
         return result;
     });
@@ -419,7 +426,8 @@ function applyGreetingChange(current: string | string[], change: CharChange): { 
         return { value: greetings };
     }
 
-    const index = change.index ?? 1;
+    // 0 or absent is #1, as in the original (`change.index || 1`); the rebuilt block drops a 0 index anyway.
+    const index = change.index || 1;
     const at = index - 1;
     if (!Number.isInteger(at) || at < 0 || at >= greetings.length) {
         return { value: current, error: `Greeting index ${index} out of range` };

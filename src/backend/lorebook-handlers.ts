@@ -5,11 +5,12 @@ import type { WorldBookEntryCreateDTO, WorldBookEntryUpdateDTO } from 'lumiverse
 import type { ApiMethod, ApiParams, ApiResult, LbBookInfo, LbEntryPatch, LbValidation } from '../shared/api';
 import { applySearchReplaceToField } from '../shared/anchor';
 import { formatHistoryLine, reconstructLBChangesBlock, stripLBChangesBlock, type LbChange } from '../shared/lb-changes';
-import { getActiveSession, replaceSession, updateMessage, updateSwipe } from '../shared/session-ops';
+import { getActiveSession } from '../shared/session-ops';
 import { effectiveSettings } from '../shared/settings';
-import type { ActiveEntry, CopilotMessage, LbBook, LbEntry, Session } from '../shared/types';
+import type { ActiveEntry, LbBook, LbEntry, Session } from '../shared/types';
 import { buildLorebookState, loadChatCharacters, readChat, type Deps, type LorebookState } from './gather';
 import { characterBookIds, toLbEntry, type Lorebooks } from './lorebooks';
+import { assertProposalTarget, writeBackProposal } from './proposals';
 import type { HandlerContext } from './rpc-server';
 import type { Store } from './store';
 
@@ -398,11 +399,9 @@ export function createLorebookHandlers(deps: Deps, store: Store, lorebooks: Lore
             const list = (value: unknown): LbChange[] => (Array.isArray(value) ? (value as LbChange[]) : []);
             const [apply, reject, dismiss, keep] = [params.apply, params.reject, params.dismiss, params.keep].map(list);
 
+            const target = { userId, chatId, sessionId, messageId, swipeIndex: params.swipeIndex };
             // Check the target exists before anything is written to Lumiverse.
-            const before = await store.read(userId, chatId);
-            const session = before.sessions.find((s) => s.id === sessionId);
-            if (!session) throw new Error('Session not found.');
-            if (!session.messages.some((m) => m.id === messageId)) throw new Error('Message not found.');
+            await assertProposalTarget(store, target);
 
             const results: { ok: boolean; error?: string; note?: string }[] = [];
             const applied: Applied[] = [];
@@ -430,28 +429,12 @@ export function createLorebookHandlers(deps: Deps, store: Store, lorebooks: Lore
             ];
             const remaining = [...keep, ...failed];
 
-            const { bucket } = await store.mutateWith(userId, chatId, (b) => {
-                const current = b.sessions.find((s) => s.id === sessionId);
-                const message = current?.messages.find((m) => m.id === messageId);
-                if (!current || !message) return { bucket: b, value: undefined };
-                // Write to the swipe the card was on, even if the user has switched swipes while the apply ran.
-                const count = message.swipes?.length ?? 0;
-                const clamp = (i: number) => Math.min(count - 1, Math.max(0, i));
-                const shown = count ? clamp(message.swipeIndex ?? 0) : -1;
-                const target = count && typeof params.swipeIndex === 'number' ? clamp(params.swipeIndex) : shown;
-                const source = target >= 0 ? message.swipes![target] : message;
-                const content = stripLBChangesBlock(source.content) + (remaining.length ? '\n\n' + reconstructLBChangesBlock(remaining) : '');
-                const historyLines = lines.length ? [...(source.historyLines ?? []), ...lines] : undefined;
-                let next: Session;
-                if (target === shown) {
-                    const patch: Partial<CopilotMessage> = { content };
-                    if (historyLines) patch.historyLines = historyLines;
-                    next = updateMessage(current, messageId, patch);
-                } else {
-                    next = updateSwipe(current, messageId, target, { content, historyLines });
-                }
-                return { bucket: replaceSession(b, next), value: undefined };
-            });
+            const bucket = await writeBackProposal(
+                store,
+                target,
+                lines,
+                (content) => stripLBChangesBlock(content) + (remaining.length ? '\n\n' + reconstructLBChangesBlock(remaining) : ''),
+            );
             return { bucket, results };
         },
     };

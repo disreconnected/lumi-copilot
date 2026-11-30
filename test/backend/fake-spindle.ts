@@ -31,6 +31,8 @@ export interface FakeOptions {
     books?: Array<{ id: string; name: string }>;
     entries?: Record<string, Array<Record<string, unknown>>>;
     globalBooks?: string[];
+    /** Make characters.create throw with this message. */
+    failCreate?: string;
 }
 
 export interface StreamCall {
@@ -84,6 +86,8 @@ export function createFakeSpindle(options: FakeOptions = {}) {
         /** Every world book / character write: { op, ...args } */
         wbWrites: [] as Array<Record<string, any>>,
         getGlobal: 0,
+        /** Every chat write: { op, ... } (chat.updateMessage / deleteMessage / setMessagesHidden, runtimeState.write, chats.update). */
+        chatOps: [] as Array<Record<string, any>>,
     };
     let entrySeq = 0;
     const wbBooks: Array<{ id: string; name: string; description: string; metadata: Record<string, unknown> }> = (options.books ?? []).map((b) => ({
@@ -112,6 +116,8 @@ export function createFakeSpindle(options: FakeOptions = {}) {
         return null;
     };
     const handlers = new Map<string, Array<(payload: unknown, userId?: string) => void>>();
+    let characterSeq = 0;
+    let persona: any = options.persona === undefined ? { id: 'p1', name: 'Sam', description: 'A traveller.' } : options.persona && { id: 'p1', ...options.persona };
     const characterStore = new Map<string, any>();
     let script: Step[] = ['ok'];
     let getJsonDelay = 0;
@@ -184,6 +190,13 @@ export function createFakeSpindle(options: FakeOptions = {}) {
             async get(id: string) {
                 return chat && id === chat.id ? chat : null;
             },
+            async update(id: string, input: Record<string, unknown>) {
+                calls.chatOps.push({ op: 'chats.update', id, input });
+                if (!chat || id !== chat.id) throw new Error('Chat not found');
+                // Like the host: only the fields sent change (metadata would be replaced if it were sent).
+                Object.assign(chat, input);
+                return chat;
+            },
         },
         chat: {
             async getMessages(_chatId: string, opts?: { tail?: number }) {
@@ -194,11 +207,55 @@ export function createFakeSpindle(options: FakeOptions = {}) {
             async appendMessage() {
                 calls.writes.push('appendMessage');
             },
-            async updateMessage() {
+            async updateMessage(_chatId: string, id: string, patch: { content?: string }) {
                 calls.writes.push('updateMessage');
+                calls.chatOps.push({ op: 'updateMessage', id, patch });
+                const row = messages.find((m) => m.id === id);
+                if (!row) throw new Error('Message not found');
+                if (typeof patch.content === 'string') {
+                    row.content = patch.content;
+                    if (Array.isArray(row.swipes)) row.swipes[row.swipe_id ?? 0] = patch.content;
+                }
             },
-            async deleteMessage() {
+            async deleteMessage(_chatId: string, id: string) {
                 calls.writes.push('deleteMessage');
+                calls.chatOps.push({ op: 'deleteMessage', id });
+                const at = messages.findIndex((m) => m.id === id);
+                if (at === -1) throw new Error('Message not found');
+                messages.splice(at, 1); // index_in_chat is not renumbered
+            },
+            async setMessagesHidden(_chatId: string, ids: string[], hidden: boolean) {
+                calls.chatOps.push({ op: 'setMessagesHidden', ids, hidden });
+                if (ids.length > 500) throw new Error('At most 500 message ids per call');
+                for (const id of ids) {
+                    const row = messages.find((m) => m.id === id);
+                    if (row) row.hidden = hidden;
+                }
+            },
+        },
+        runtimeState: {
+            async write(_chatId: string, command: Record<string, any>) {
+                calls.chatOps.push({ op: 'runtimeState.write', command });
+                if (command.kind !== 'message.create') throw new Error(`unsupported command ${command.kind}`);
+                const before = command.beforeId ? messages.find((m) => m.id === command.beforeId) : undefined;
+                if (command.beforeId && !before) throw new Error('beforeId not found');
+                // An insert renumbers every row at or after the insert point by +1.
+                const index = before ? before.index_in_chat : messages.reduce((max, m) => Math.max(max, m.index_in_chat), -1) + 1;
+                for (const m of messages) if (m.index_in_chat >= index) m.index_in_chat += 1;
+                const row: RawMessage = {
+                    id: command.id,
+                    index_in_chat: index,
+                    is_user: command.role === 'user',
+                    name: '',
+                    role: command.role,
+                    content: command.content,
+                    hidden: false,
+                    swipes: [command.content],
+                    swipe_id: 0,
+                    extra: {},
+                };
+                messages.splice(before ? messages.indexOf(before) : messages.length, 0, row);
+                return { revision: { epoch: 'e', sequence: 1 }, value: null, patch: { message: { id: row.id, index_in_chat: index, content: row.content, role: row.role } } };
             },
         },
         characters: {
@@ -212,18 +269,32 @@ export function createFakeSpindle(options: FakeOptions = {}) {
                 calls.wbWrites.push({ op: 'characters.update', id, input });
                 const found = characterStore.get(id);
                 if (!found) throw new Error('Character not found');
-                // Like the REST API: extensions is replaced, not merged.
-                const next = { ...found, ...(input.extensions ? { extensions: input.extensions } : {}), ...(input.world_book_ids ? { world_book_ids: input.world_book_ids } : {}) };
+                // Like Spindle (not the REST API): only the fields sent change, and extensions is merged shallowly.
+                const { extensions, ...fields } = input;
+                const next = { ...found, ...fields, ...(extensions ? { extensions: { ...(found.extensions ?? {}), ...extensions } } : {}) };
                 characterStore.set(id, next);
                 return next;
             },
+            async create(input: Record<string, any>) {
+                calls.wbWrites.push({ op: 'characters.create', input });
+                if (options.failCreate) throw new Error(options.failCreate);
+                const created = { id: `char_new${++characterSeq}`, extensions: {}, alternate_greetings: [], ...input };
+                characterStore.set(created.id, created);
+                return created;
+            },
         },
         personas: {
-            async get() {
-                return null;
+            async get(id: string) {
+                return persona && persona.id === id ? persona : null;
             },
             async getActive() {
-                return options.persona === undefined ? { id: 'p1', name: 'Sam', description: 'A traveller.' } : options.persona;
+                return persona;
+            },
+            async update(id: string, input: Record<string, any>) {
+                calls.wbWrites.push({ op: 'personas.update', id, input });
+                if (!persona || persona.id !== id) throw new Error('Persona not found');
+                persona = { ...persona, ...input };
+                return persona;
             },
         },
         world_books: {
@@ -342,6 +413,8 @@ export function createFakeSpindle(options: FakeOptions = {}) {
         },
         /** World book data, for changing it behind the backend's back (what another Lumiverse client would do). */
         world: {
+            messages,
+            persona: () => persona,
             books: wbBooks,
             entries: wbEntries,
             addEntry: (bookId: string, partial: Record<string, unknown>) => {

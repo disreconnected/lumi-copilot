@@ -172,11 +172,21 @@ export function changedEntryPatch(entry: LbEntry, draft: EntryDraft): LbEntryPat
 
 // ---- history lines (under a message) -----------------------------------------------------------------------------
 
-/** "X applied, Y rejected, Z dismissed" (zero parts left out), else "N change(s)" (spec §3.5.5). */
+/** The status word of a history line: the bold marker every formatter writes, else a bare word (older text). */
+function historyStatus(line: string): 'ACCEPTED' | 'REJECTED' | 'DISMISSED' | null {
+    const marked = line.match(/\*\*(ACCEPTED|REJECTED|DISMISSED)/);
+    if (marked) return marked[1] as 'ACCEPTED' | 'REJECTED' | 'DISMISSED';
+    // A character or entry name may hold a status word, so the first marker decides when there is one.
+    const bare = line.match(/ACCEPTED|REJECTED|DISMISSED/);
+    return bare ? (bare[0] as 'ACCEPTED' | 'REJECTED' | 'DISMISSED') : null;
+}
+
+/** "X applied, Y rejected, Z dismissed" (zero parts left out), else "N change(s)" (spec §3.5.5). Lorebook, character and chat lines alike. */
 export function historySummary(lines: readonly string[]): string {
-    const applied = lines.filter((line) => line.includes('ACCEPTED')).length;
-    const rejected = lines.filter((line) => line.includes('REJECTED')).length;
-    const dismissed = lines.filter((line) => line.includes('DISMISSED')).length;
+    const statuses = lines.map(historyStatus);
+    const applied = statuses.filter((status) => status === 'ACCEPTED').length;
+    const rejected = statuses.filter((status) => status === 'REJECTED').length;
+    const dismissed = statuses.filter((status) => status === 'DISMISSED').length;
     const parts = [applied && `${applied} applied`, rejected && `${rejected} rejected`, dismissed && `${dismissed} dismissed`].filter(Boolean);
     if (parts.length) return parts.join(', ');
     return `${lines.length} change${lines.length === 1 ? '' : 's'}`;
@@ -192,8 +202,9 @@ export function historyLineText(line: string): string {
 export type HistoryTone = 'accepted' | 'rejected' | 'other';
 
 export function historyTone(line: string): HistoryTone {
-    if (line.includes('ACCEPTED')) return 'accepted';
-    if (line.includes('REJECTED')) return 'rejected';
+    const status = historyStatus(line);
+    if (status === 'ACCEPTED') return 'accepted';
+    if (status === 'REJECTED') return 'rejected';
     return 'other';
 }
 

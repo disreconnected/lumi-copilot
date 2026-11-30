@@ -70,7 +70,7 @@ export interface Env {
     rpc: RpcClient;
     ctx: SpindleFrontendContext;
     toast(text: string, tone?: ToastState['tone']): void;
-    confirm(options: { title: string; message: string; confirmLabel?: string; danger?: boolean }): Promise<boolean>;
+    confirm(options: { title: string; message: string; confirmLabel?: string; cancelLabel?: string; danger?: boolean }): Promise<boolean>;
     activeSession(): Session | null;
     /** chatId + sessionId of the active session, or null when there is no chat or no session. */
     target(): { chatId: string; sessionId: string } | null;

@@ -68,16 +68,30 @@ describe('normalizeCharNamesInBlock', () => {
         );
     });
 
-    test('creation blocks are normalized too', () => {
-        const text = '```character-create\n{"name_suggestion":"Mira"}\n```';
-        expect(normalizeCharNamesInBlock(text, 'Mira', 'Sam')).toBe('```character-create\n{"name_suggestion":"{{char}}"}\n```');
+    test('creation blocks get {{user}} only: {{char}} there would mean the new character', () => {
+        const text = '```character-create\n{"description":"Bo, Mira\'s brother, knows Sam"}\n```';
+        expect(normalizeCharNamesInBlock(text, 'Mira', 'Sam')).toBe('```character-create\n{"description":"Bo, Mira\'s brother, knows {{user}}"}\n```');
     });
 
     test('an unterminated block is normalized to the end of the text', () => {
-        const text = 'prose\n```character-changes\n<overwrite field="name">Mira</overwrite>';
+        const text = 'prose\n```character-changes\n<overwrite field="description">Mira</overwrite>';
         expect(normalizeCharNamesInBlock(text, 'Mira', null)).toBe(
-            'prose\n```character-changes\n<overwrite field="name">{{char}}</overwrite>',
+            'prose\n```character-changes\n<overwrite field="description">{{char}}</overwrite>',
         );
+    });
+
+    test('a field="name" value stays literal', () => {
+        const names =
+            '<overwrite field="name">Mira Smith</overwrite>\n<replace field="name">\n<<<<<<< SEARCH\nMira\n=======\nMira Sam\n>>>>>>> REPLACE\n</replace>\n';
+        expect(normalizeCharNamesInBlock(block(names + '<append_text field="description">Mira</append_text>'), 'Mira', 'Sam')).toBe(
+            block(names + '<append_text field="description">{{char}}</append_text>'),
+        );
+    });
+
+    test('existing macros are kept, so repeated runs do not nest braces', () => {
+        const once = normalizeCharNamesInBlock(block('Char meets User'), 'Char', 'User');
+        expect(once).toBe(block('{{char}} meets {{user}}'));
+        expect(normalizeCharNamesInBlock(once, 'Char', 'User')).toBe(once);
     });
 
     test('D23: a char="…" attribute value keeps the real name', () => {
@@ -659,7 +673,7 @@ describe('applyCharChange on alternate greetings', () => {
         });
     });
 
-    test('an out-of-range index is an error, and so is index 0 or a negative one', () => {
+    test('an out-of-range index is an error, and so is a negative one; 0 means #1 as in the original', () => {
         expect(applyCharChange(['a'], change({ value: 'x', index: 2 }))).toEqual({
             value: ['a'],
             error: 'Greeting index 2 out of range',
@@ -668,9 +682,10 @@ describe('applyCharChange on alternate greetings', () => {
             value: [],
             error: 'Greeting index 1 out of range',
         });
-        expect(applyCharChange(['a'], change({ value: 'x', index: 0 }))).toEqual({
+        expect(applyCharChange(['a'], change({ value: 'x', index: 0 }))).toEqual({ value: ['x'] });
+        expect(applyCharChange(['a'], change({ value: 'x', index: -1 }))).toEqual({
             value: ['a'],
-            error: 'Greeting index 0 out of range',
+            error: 'Greeting index -1 out of range',
         });
     });
 
@@ -1057,7 +1072,12 @@ describe.skipIf(!available)('differential test against the original', () => {
             };
             const n = 1 + Math.floor(rand() * 8);
             const body = Array.from({ length: n }, () => pick(WORDS)).join(' ');
-            const input = rand() < 0.5 ? `prose ${body}\n\`\`\`character-changes\n${body}\n\`\`\`` : `\`\`\`character-create\n${body}`;
+            const create = rand() >= 0.5;
+            const input = !create ? `prose ${body}\n\`\`\`character-changes\n${body}\n\`\`\`` : `\`\`\`character-create\n${body}`;
+            // Deviation: a creation block gets no {{char}}, so the original is run there as if no character resolved.
+            if (create) {
+                globals.SillyTavern = { getContext: () => ({ characters: [{ name: 'Unrelated' }], characterId: 0, name1: userName }) };
+            }
             const original = text.normalizeCharNamesInBlock(input);
             const actual = normalizeCharNamesInBlock(input, charName && charName.length > 2 ? charName : null, userName);
             // The original only substitutes {{char}} when a solo character resolves; the port is told the name.

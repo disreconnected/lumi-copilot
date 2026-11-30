@@ -41,7 +41,8 @@ export function ProposalCard({ msgId, swipeIndex, changes }: { msgId: string; sw
     const [created, setCreated] = useState<string[]>([]);
     const itemsRef = useRef(items);
     itemsRef.current = items;
-    const inflight = useRef(new WeakSet<LbChange>());
+    /** Changes with a validation request in flight (removed when it answers, so a reset item is checked again). */
+    const inflight = useRef(new Set<LbChange>());
     const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
 
     // The message text changed (a resolve rewrote it, or it was edited elsewhere): keep the items that are still in it.
@@ -92,6 +93,8 @@ export function ProposalCard({ msgId, swipeIndex, changes }: { msgId: string; sw
         } catch {
             // Backend unreachable: leave the item applicable; the backend checks again when applying.
             setItems((prev) => prev.map((item) => (matches(item) >= 0 && item.validation === undefined ? { ...item, validation: null } : item)));
+        } finally {
+            for (const s of sent) inflight.current.delete(s.change);
         }
     };
 

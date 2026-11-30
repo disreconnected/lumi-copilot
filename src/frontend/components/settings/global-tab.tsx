@@ -1,7 +1,7 @@
 import type { CharField, CopilotSettings } from '../../../shared/settings';
 import { useAppState, useController } from '../context';
 import { Section, Toggle } from '../ui';
-import { CONTEXT_FIELDS, FieldControl, GENERATION_FIELDS, LOREBOOK_FIELDS, LOREBOOK_PROMPT_FIELD } from './fields';
+import { CHAR_EDIT_FIELD, CHAR_EDIT_PROMPT_FIELD, CHAT_EDIT_FIELD, CHAT_EDIT_PROMPT_FIELD, CONTEXT_FIELDS, FieldControl, GENERATION_FIELDS, LOREBOOK_FIELDS, LOREBOOK_PROMPT_FIELD } from './fields';
 import { ProfilesSection } from './profiles-section';
 import { PromptSection } from './prompt-section';
 import { QuickPromptsSection } from './quick-prompts-section';
@@ -67,6 +67,22 @@ export function GlobalTab() {
                 <FieldControl def={LOREBOOK_PROMPT_FIELD} value={settings.lorebookManagePrompt} onChange={change('lorebookManagePrompt')} connections={connections} />
                 <div class="lcp-btn-row">
                     <button type="button" class="lcp-btn" disabled={!settings.lorebookManagePrompt} onClick={() => controller.updateSettings({ lorebookManagePrompt: '' })}>
+                        Reset to default
+                    </button>
+                </div>
+            </Section>
+            <Section title="Characters and chat edits">
+                <FieldControl def={CHAR_EDIT_FIELD} value={settings.charEditAIEnabled} onChange={change('charEditAIEnabled')} connections={connections} />
+                <FieldControl def={CHAR_EDIT_PROMPT_FIELD} value={settings.charEditPrompt} onChange={change('charEditPrompt')} connections={connections} />
+                <div class="lcp-btn-row">
+                    <button type="button" class="lcp-btn" disabled={!settings.charEditPrompt} onClick={() => controller.updateSettings({ charEditPrompt: '' })}>
+                        Reset to default
+                    </button>
+                </div>
+                <FieldControl def={CHAT_EDIT_FIELD} value={settings.chatEditAIEnabled} onChange={change('chatEditAIEnabled')} connections={connections} />
+                <FieldControl def={CHAT_EDIT_PROMPT_FIELD} value={settings.chatEditPrompt} onChange={change('chatEditPrompt')} connections={connections} />
+                <div class="lcp-btn-row">
+                    <button type="button" class="lcp-btn" disabled={!settings.chatEditPrompt} onClick={() => controller.updateSettings({ chatEditPrompt: '' })}>
                         Reset to default
                     </button>
                 </div>

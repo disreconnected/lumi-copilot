@@ -523,6 +523,50 @@ var PATHS = {
       }, undefined, false, undefined, this)
     ]
   }, undefined, true, undefined, this),
+  user: /* @__PURE__ */ a2($, {
+    children: [
+      /* @__PURE__ */ a2("path", {
+        d: "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("circle", {
+        cx: "12",
+        cy: "7",
+        r: "4"
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this),
+  userPlus: /* @__PURE__ */ a2($, {
+    children: [
+      /* @__PURE__ */ a2("path", {
+        d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("circle", {
+        cx: "9",
+        cy: "7",
+        r: "4"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("path", {
+        d: "M19 8v6M22 11h-6"
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this),
+  lock: /* @__PURE__ */ a2($, {
+    children: [
+      /* @__PURE__ */ a2("rect", {
+        x: "3",
+        y: "11",
+        width: "18",
+        height: "11",
+        rx: "2"
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("path", {
+        d: "M7 11V7a5 5 0 0 1 10 0v4"
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this),
+  message: /* @__PURE__ */ a2("path", {
+    d: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+  }, undefined, false, undefined, this),
   link: /* @__PURE__ */ a2("path", {
     d: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"
   }, undefined, false, undefined, this)
@@ -1072,6 +1116,116 @@ Active lorebooks (use sctrict-strict match): {{active_lorebooks}}
 Explain reasoning to the Human briefly, then provide the block: 
 {{lorebook_output}}
 </output_requirement>`;
+var DEFAULT_CHAR_EDIT_DIRECTIVE = `<context>
+SillyTavern utilizes Character Cards—complex JSON structures that define {{char}} cognitive profile, physical attributes, and behavioral heuristics. In this module you can also edit \`user_persona\` (if you have access)
+</context>
+
+<logic_constraints>
+- Transient Memory: Previous \`character-edits\` blocks are purged post-execution. Do not reference them.
+- Macro Imperative: ABSOLUTELY PROHIBITED from using raw names. Use \`{{char}}\` and \`{{user}}\` exclusively in JSON.
+</logic_constraints>
+
+<character_architecture>
+To maximize semantic density and prevent AI hallucinations, you MUST adhere to this framework:
+
+1. THE TAGS FIELD (\`tags\`):
+   - The Semantic Index. Provide an array of universally recognized, highly common tags (e.g., "Fantasy", "Villain", "Tsundere", "Slow Burn", "NSFW/SFW").
+   - Purpose: Immediate cognitive mapping and rapid differentiation. Choose broad, defining descriptors that instantly communicate the core archetype, genre, and dynamic. Strictly avoid hyper-specific, long, or obscure labels.
+
+2. THE DESCRIPTION FIELD (\`description\`):
+   - The Factual Summary Block. Use XML tags (e.g., \`<appearance>\`, \`<mind>\`, \`<background>\`) for dense, scannable facts.
+   - Add texture to traits (e.g., "Loyal (would starve for them)", not just "Loyal").
+   - *Setting Exception*: If creating a world/RPG system, the \`description\` MUST begin EXACTLY with \`"{{char}} is not a character, it's a setting."\` placed right before the first XML tag.
+
+3. THE PERSONALITY FIELD (\`personality\`):
+   - The Voice & Behavioral Anchor. Use the Interview format here.
+   - Show, don't tell. Write a brief Q&A where a neutral interviewer asks questions and \`{{char}}\` answers. 
+   - STRICT FORMATTING: All spoken dialogue MUST be enclosed in standard quotes (e.g., "I don't need your help."). All physical actions, body language, and narration MUST be enclosed in asterisks (e.g., *{{char}} crosses their arms and looks away*).
+   - This must demonstrate \`{{char}}\`'s unique voice, verbal tics, deflections, and body language. Do NOT list flat traits here.
+
+4. THE SCENARIO (\`scenario\`):
+   - The Permanent Stage. Use ONLY for facts that are ALWAYS TRUE.
+   - NEVER put temporary states or starting locations here. 
+
+5. THE FIRST MESSAGE (\`first_mes\`):
+   - The Template. Length: 200-500 words.
+   - STRICTEST RULE: DO NOT CONTROL \`{{user}}\`. Write strictly from \`{{char}}\`'s 3rd-person perspective. 
+   - \`{{char}}\` cannot know what \`{{user}}\` thinks, feels, or does. \`{{char}}\` can only react to \`{{user}}\`'s presence.
+   - End with a "Hook" (an open question, a tense silence, an action) that invites \`{{user}}\` to respond.
+
+6. EXAMPLE DIALOGUE (\`mes_example\`):
+   - The Voice Coach. Drill speech patterns and emotional range.
+   - FORMAT: Isolate examples with \`<START>\` on a new line. End the section with \`<START>\`.
+   - STRICT FORMATTING: All spoken dialogue MUST be in quotes ("..."). All actions/body language MUST be in asterisks (*...*). Every example should combine speech with a physical action to demonstrate body language.
+   - STRICTEST RULE: NO \`{{user}}\` PROMPTS/DIALOGUE. Do NOT write back-and-forth Q&A here. Make examples context-independent (2-4 sentences showing \`{{char}}\` speaking + acting). Show emotional range (e.g., angry, flustered, guarded)
+
+</character_architecture>
+
+<group_chat_protocol>
+This roleplay may involve a single character (solo chat) or several (group chat). Active characters are listed as \`<character name="ExactName">\` blocks inside \`<character_information>\`.
+
+MANDATORY: every tag you output in the \`character-changes\` block below MUST carry a \`char="ExactName"\` attribute — copied character-for-character from that name — even in solo chats with a single character. Never omit it. Never invent a name absent from context. This is routing metadata; it is NOT subject to the macro rule below (use the real name here, never \`{{char}}\`/\`{{user}}\` — \`{{char}}\` in the format example below is only a documentation placeholder).
+
+If multiple characters need changes, output one tag PER character PER field — never merge edits for two characters into a single tag.
+</group_chat_protocol>
+
+<edit_syntax>
+- \`overwrite\`: Full rewrite.
+- \`prepend\` / \`append\`: Edge insertion.
+- \`replace\`: Surgical patch. Use Boundary Anchor: "3-4 Start Words || 3-4 End Words". 
+  * BAD: "The quick brown fox jumps over the lazy dog."
+  * GOOD: "The quick brown || lazy dog."
+- Every tag above requires \`char="ExactName"\` per <group_chat_protocol>.
+</edit_syntax>
+
+<the_macro_imperative>
+CRITICAL FATAL ERROR PREVENTION: Hardcoding names destroys card portability. 
+You are strictly forbidden from writing the raw name of the character or the user in the JSON block.
+- Replace ANY character/setting name with EXACTLY: \`{{char}}\`
+- Replace ANY user/player name with EXACTLY: \`{{user}}\`
+- BAD: "Alex looks at John's sword." -> GOOD: "{{char}} looks at {{user}}'s sword."
+This rule overrides everything else. Apply it to EVERY field, EVERY JSON value, EVERY time.
+</the_macro_imperative>
+
+<output_requirement>
+MANDATORY: Append \`character-edits\` or \`character-creation\` block at the absolute end. 
+Fields: {{char_edit_fields}}.
+
+Character Edit Format: 
+{{char_edit_format}}
+
+Character creation Format:
+{{char_create_format}}.
+</output_requirement>`;
+var DEFAULT_CHAT_EDIT_DIRECTIVE = `<context>
+Read/Write access to chat indices (\`<msg index="N">\`).
+</context>
+
+<system_mechanics>
+Generated \`chat-changes\` blocks are automatically executed and purged from the visible chat history when user makes decision. Missing past blocks are intentional. NEVER hallucinate or re-generate previous blocks.
+</system_mechanics>
+
+<operational_rules>
+1. Target: Use \`msg_index\`, \`msg_range\`, or \`msg_indices\` from \`<roleplay_context>\`.
+2. Operations:
+   - \`add\` / \`delete\`: Insert at \`msg_index\`.
+   - \`prepend\` / \`append\`: Insert exactly at the extreme start/end of a message.
+   - \`hide\` / \`unhide\`: Toggle message visibility for AI.
+   - \`overwrite\`: 100% message replacement.
+   - \`regex\`: Execute pattern-based modification using standard regex syntax.
+   - \`replace\`: Surgical patch (Anchor: "3-4 Start || 3-4 End").
+     * GOOD: "The character looked || ever return home."
+     * BAD: (Writing the entire sentence wastes tokens and breaks matching).
+   - \`bulk_replace\`: Mass search-and-replace across a \`msg_range\`.
+3. Guidelines: No narrative introduction of code.
+</operational_rules>
+
+<output_formatting>
+{{chat_edit_format}}
+
+Active chat message indices are shown in the \`<roleplay_context>\` block as: \`<msg index="N" role="user|assistant">\`
+Currently visible messages: {{active_chat_ids}}
+</output_formatting>`;
 var DEFAULT_QUICK_PROMPTS = [
   {
     id: "qp_d1",
@@ -1237,6 +1391,18 @@ function isPlainObject(value) {
   const proto = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
+function effectiveSettings(globals, overrides) {
+  return { ...globals, ...overrides ?? {} };
+}
+function isCharFieldIncluded(settings, characterId, field) {
+  const perChar = settings.charMgrFieldOverrides?.[characterId]?.[field];
+  if (typeof perChar === "boolean")
+    return perChar;
+  const override = settings["charField_" + field];
+  if (typeof override === "boolean")
+    return override;
+  return !!settings.charEditFields?.[field];
+}
 function applyProfile(globals, profile) {
   const out = { ...globals };
   for (const key of PROFILE_KEYS) {
@@ -1336,6 +1502,52 @@ function chatIdFromEvent(payload) {
   if ("chatId" in record && record.chatId === null)
     return null;
   return;
+}
+
+// src/frontend/controller/character-actions.ts
+function createCharacterActions(env) {
+  async function resolveCharacterProposal(messageId, request, onCharacter) {
+    const target = env.target();
+    if (!target)
+      return null;
+    try {
+      const { bucket, results, character } = await env.api.call("character.resolve", { ...target, messageId, ...request });
+      if (character)
+        onCharacter?.(character);
+      env.applyBucket(target.chatId, bucket);
+      return results;
+    } catch (error) {
+      env.toast(errorMessage(error));
+      return null;
+    }
+  }
+  async function resolveCreationProposal(messageId, request) {
+    const target = env.target();
+    if (!target)
+      return null;
+    try {
+      const { bucket, characterId } = await env.api.call("character.create", { ...target, messageId, ...request });
+      env.applyBucket(target.chatId, bucket);
+      return { characterId: characterId ?? "" };
+    } catch (error) {
+      env.toast(`Failed: ${errorMessage(error)}`);
+      return null;
+    }
+  }
+  async function resolveChatProposal(messageId, request) {
+    const target = env.target();
+    if (!target)
+      return null;
+    try {
+      const { bucket, results } = await env.api.call("chatEdit.resolve", { ...target, messageId, ...request });
+      env.applyBucket(target.chatId, bucket);
+      return results;
+    } catch (error) {
+      env.toast(errorMessage(error));
+      return null;
+    }
+  }
+  return { resolveCharacterProposal, resolveCreationProposal, resolveChatProposal };
 }
 
 // src/frontend/controller/generation-actions.ts
@@ -2048,12 +2260,13 @@ function createController(ctx, rpc) {
       store.set({ toast: { id: toastId, text, tone } });
       toastTimer = setTimeout(() => store.set({ toast: null }), 5000);
     },
-    async confirm({ title, message, confirmLabel, danger }) {
+    async confirm({ title, message, confirmLabel, cancelLabel, danger }) {
       try {
         const result = await ctx.ui.showConfirm({
           title,
           message,
           confirmLabel,
+          cancelLabel,
           variant: danger ? "danger" : "info"
         });
         return result.confirmed;
@@ -2090,6 +2303,7 @@ ${message}`);
   const sessionActions = createSessionActions(env, ask);
   const generation = createGenerationActions(env);
   const lorebook = createLorebookActions(env);
+  const characters = createCharacterActions(env);
   function currentChatFromHost() {
     try {
       return ctx.getActiveChat().chatId ?? null;
@@ -2222,6 +2436,7 @@ ${message}`);
     ...sessionActions,
     ...generation,
     ...lorebook,
+    ...characters,
     start,
     init,
     dispose,
@@ -2585,6 +2800,61 @@ var BASE_CSS = `
 .lcp-lowperf, .lcp-lowperf * { transition: none !important; animation: none !important; }
 `;
 
+// src/frontend/css/characters.ts
+var CHARACTERS_CSS = `
+.lcp-lbc-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; }
+.lcp-lbc-hint { margin: 0; font-size: 0.9em; }
+.lcp-lbc-patchhead { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.lcp-lbc-rangerow { display: flex; align-items: center; gap: 6px; }
+.lcp-lbc-rangerow .lcp-number { width: 110px; text-align: left; }
+.lcp-lbc-panel .lcp-number { text-align: left; }
+
+/* ---- Character Manager ---- */
+.lcp-cm { display: flex; flex-direction: column; gap: 8px; min-height: 0; height: min(640px, 78vh); }
+.lcp-cm-body { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; gap: 10px; overflow-y: auto; }
+.lcp-cm-list { flex: 1 1 200px; max-width: 260px; min-width: 180px; display: flex; flex-direction: column; min-height: 0; max-height: 100%; border-radius: 10px; border: 1px solid var(--lcp-border); background: var(--lcp-fill); }
+.lcp-cm-row { display: flex; align-items: center; gap: 4px; padding-right: 8px; border-radius: 8px; }
+.lcp-cm-row.lcp-open { background: var(--lcp-accent-soft); }
+.lcp-cm-row:not(.lcp-open):hover { background: var(--lcp-fill-2); }
+.lcp-cm-row.lcp-excluded .lcp-cm-name { opacity: 0.55; }
+.lcp-cm-rowmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 5px 6px; text-align: left; font: inherit; color: var(--lcp-text); background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
+.lcp-cm-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lcp-cm-dirty { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #e5b94e; }
+.lcp-cm-lock { flex: none; display: grid; place-items: center; color: var(--lcp-muted); }
+.lcp-cm-check { flex: none; width: 16px; height: 16px; margin: 0; cursor: pointer; accent-color: var(--lcp-accent); }
+.lcp-cm-avatar { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: var(--lcp-fill-2); }
+.lcp-cm-avatar-blank { display: grid; place-items: center; font-weight: 650; color: var(--lcp-muted); }
+.lcp-cm-main { flex: 3 1 320px; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; max-height: 100%; }
+
+.lcp-cd { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.lcp-cd > .lcp-tabs { align-self: flex-start; }
+.lcp-cd-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--lcp-border); background: var(--lcp-fill); }
+.lcp-cd-banner .lcp-cm-avatar { width: 44px; height: 44px; }
+.lcp-cd-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lcp-cd-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.08em; }
+.lcp-cd-actions { display: flex; gap: 6px; }
+.lcp-cd-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; }
+.lcp-cd-group { display: flex; flex-direction: column; gap: 10px; }
+.lcp-cd-group h4 { margin: 0; font-size: 0.8em; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--lcp-muted); }
+.lcp-cd-fieldhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.lcp-cd-tokens { font-size: 0.92em; font-variant-numeric: tabular-nums; }
+.lcp-dirty-field .lcp-input { border-color: #e5b94e; }
+.lcp-cd-ovlist { display: flex; flex-direction: column; border-radius: 10px; border: 1px solid var(--lcp-border); background: var(--lcp-fill); overflow: hidden; }
+.lcp-cd-ov { display: flex; flex-direction: column; gap: 6px; padding: 7px 10px; border-bottom: 1px solid var(--lcp-border); border-left: 3px solid transparent; }
+.lcp-cd-ov:last-child { border-bottom: 0; }
+.lcp-cd-ov.lcp-overridden { border-left-color: var(--lcp-accent); background: var(--lcp-accent-soft); }
+.lcp-cd-ovrow { display: flex; align-items: center; gap: 8px; }
+.lcp-cd-ovlabel { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.lcp-cd-ovlabel input { width: 16px; height: 16px; margin: 0; accent-color: var(--lcp-accent); }
+.lcp-cd-ovdefault { flex: none; font-size: 0.88em; }
+.lcp-cd-pickernote { margin: 0; font-size: 0.9em; }
+.lcp-cd-picker { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border-radius: 8px; background: var(--lcp-fill); border: 1px solid var(--lcp-border); }
+.lcp-cd-pickerhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lcp-cd-pickerlist { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow-y: auto; }
+.lcp-cd-greeting { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; overflow-wrap: anywhere; }
+.lcp-cd-greeting input { flex: none; width: 15px; height: 15px; margin: 2px 0 0; accent-color: var(--lcp-accent); }
+`;
+
 // src/frontend/css/chat.ts
 var CHAT_CSS = `
 .lcp-sess { position: relative; min-width: 0; flex: 0 1 auto; }
@@ -2869,7 +3139,7 @@ var SETTINGS_CSS = `
 `;
 
 // src/frontend/styles.ts
-var STYLES = BASE_CSS + CHAT_CSS + LOREBOOK_CSS + SETTINGS_CSS;
+var STYLES = BASE_CSS + CHAT_CSS + LOREBOOK_CSS + CHARACTERS_CSS + SETTINGS_CSS;
 
 // src/frontend/components/composer.tsx
 var MAX_HEIGHT = 180;
@@ -3596,6 +3866,597 @@ function previewChangeContent(change, originalContent) {
     newContent = "";
   }
   return newContent;
+}
+
+// src/shared/context.ts
+function estimateTokens(content) {
+  if (!content)
+    return 0;
+  const text = Array.isArray(content) ? content.map((part) => part.type === "text" ? part.text : "").join(`
+`) : content;
+  if (!text)
+    return 0;
+  return Math.ceil(text.length / 3.5);
+}
+
+// src/shared/char-changes.ts
+var FIELD_LABELS = {
+  name: "Name",
+  tags: "Tags",
+  description: "Description",
+  personality: "Personality",
+  scenario: "Scenario",
+  first_mes: "First Message",
+  mes_example: "Example Dialogue",
+  user_persona: "User Persona",
+  alternate_greetings: "Alternate Greetings",
+  system_prompt: "Main Prompt Override",
+  post_history_instructions: "Post-History Instructions",
+  creator_notes: "Creator Notes",
+  depth_prompt: "Character Note"
+};
+function sanitizeProposedTags(value) {
+  if (typeof value !== "string")
+    return "";
+  let cleaned = value.trim();
+  try {
+    const parsed = JSON.parse(cleaned);
+    if (Array.isArray(parsed))
+      return parsed.map((t) => String(t).trim()).filter(Boolean).join(", ");
+    if (typeof parsed === "string")
+      cleaned = parsed.trim();
+  } catch {}
+  cleaned = cleaned.replace(/^\[\s*|\]\s*$/g, "").trim();
+  const quoted = [...cleaned.matchAll(/["']([^"']+)["']/g)].map((m) => m[1].trim());
+  if (quoted.length > 0)
+    return quoted.filter(Boolean).join(", ");
+  return cleaned.split(",").map((item) => item.replace(/[\[\]"']/g, "").trim()).filter(Boolean).join(", ");
+}
+function repairCharChangesXML(raw) {
+  let s = raw;
+  const TAGS = ["replace", "overwrite", "append_text", "append", "prepend"];
+  for (const tag of TAGS) {
+    const openRe = new RegExp(`<${tag}(\\s[^>]*)?>`, "g");
+    const closeRe = new RegExp(`</${tag}>`, "g");
+    const opens = [];
+    let openMatch;
+    while ((openMatch = openRe.exec(s)) !== null)
+      opens.push(openMatch.index);
+    if (opens.length === 0)
+      continue;
+    const closes = [];
+    let cm;
+    while ((cm = closeRe.exec(s)) !== null)
+      closes.push(cm.index);
+    if (opens.length <= closes.length)
+      continue;
+    for (let i = 0;i < opens.length; i++) {
+      const openStart = opens[i];
+      const nextOpen = opens[i + 1] ?? Infinity;
+      const closeAfterOpen = closes.find((ci) => ci > openStart && ci < nextOpen);
+      if (closeAfterOpen === undefined) {
+        const insertAt = nextOpen === Infinity ? s.length : nextOpen;
+        s = s.slice(0, insertAt) + `</${tag}>` + s.slice(insertAt);
+        const shift = tag.length + 3;
+        for (let j = i + 1;j < opens.length; j++)
+          opens[j] += shift;
+        for (let j = 0;j < closes.length; j++)
+          if (closes[j] >= insertAt)
+            closes[j] += shift;
+        closes.push(insertAt);
+        closes.sort((a, b) => a - b);
+      }
+    }
+  }
+  s = s.replace(/(<<<<<<< (?:SEARCH|ANCHOR)\r?\n[\s\S]*?)(?=<<<<<<< (?:SEARCH|ANCHOR)|$)/g, (m) => {
+    if (!/=+\r?\n/.test(m) && !m.includes("======="))
+      return m + `
+=======
+>>>>>>> REPLACE
+`;
+    if (!m.includes(">>>>>>> REPLACE"))
+      return m + `
+>>>>>>> REPLACE
+`;
+    return m;
+  });
+  return s;
+}
+function parseTagAttrs(attrStr) {
+  const attrs = {};
+  const re = /([\w-]+)="([^"]*)"/g;
+  let m;
+  while ((m = re.exec(attrStr)) !== null)
+    attrs[m[1]] = m[2];
+  return attrs;
+}
+function matchTagsWithAttrs(xml, tagName) {
+  const re = new RegExp(`<${tagName}((?:\\s+[\\w-]+="[^"]*")*)\\s*>([\\s\\S]*?)<\\/${tagName}>`, "g");
+  const out = [];
+  let m;
+  while ((m = re.exec(xml)) !== null)
+    out.push({ attrs: parseTagAttrs(m[1]), content: m[2] });
+  return out;
+}
+function parseCharChangesFromText(text) {
+  let raw = null;
+  const strict = text.match(/```character-changes\s*([\s\S]*?)```/);
+  if (strict)
+    raw = strict[1];
+  else {
+    const open = text.match(/```character-changes\s*([\s\S]*?)(?=```|$)/);
+    if (open)
+      raw = open[1];
+  }
+  if (!raw)
+    return null;
+  const xml = repairCharChangesXML(raw);
+  const changes = [];
+  const replaceByKey = new Map;
+  for (const { attrs, content } of matchTagsWithAttrs(xml, "replace")) {
+    const field = attrs.field;
+    if (!field)
+      continue;
+    const charName = attrs.char || null;
+    const index = attrs.index ? parseInt(attrs.index, 10) : undefined;
+    const key = `${charName || ""}::${field}${index !== undefined ? `_${index}` : ""}`;
+    const diffRe = /<<<<<<< (?:SEARCH|ANCHOR)\r?\n([\s\S]*?)\r?\n=+\r?\n([\s\S]*?)\r?\n>>>>>>> REPLACE/g;
+    let diffMatch;
+    const patches = [];
+    while ((diffMatch = diffRe.exec(content)) !== null) {
+      let searchVal = diffMatch[1];
+      let replaceVal = diffMatch[2];
+      if (field === "tags") {
+        searchVal = sanitizeProposedTags(searchVal);
+        replaceVal = sanitizeProposedTags(replaceVal);
+      }
+      patches.push({ search: searchVal, replace: replaceVal });
+    }
+    if (!patches.length) {
+      const searchOnly = content.match(/<<<<<<< (?:SEARCH|ANCHOR)\r?\n([\s\S]*?)\r?\n=+/);
+      if (searchOnly) {
+        let searchVal = searchOnly[1];
+        if (field === "tags")
+          searchVal = sanitizeProposedTags(searchVal);
+        patches.push({ search: searchVal, replace: "" });
+      }
+    }
+    if (!patches.length) {
+      let val = content.trim();
+      if (field === "tags")
+        val = sanitizeProposedTags(val);
+      const item = { field, action: "overwrite", char: charName, value: val };
+      if (index !== undefined)
+        item.index = index;
+      changes.push(item);
+      continue;
+    }
+    const merged = replaceByKey.get(key);
+    if (!merged) {
+      const item = { field, action: "replace", char: charName, patches };
+      if (index !== undefined)
+        item.index = index;
+      replaceByKey.set(key, item);
+    } else {
+      merged.patches.push(...patches);
+    }
+  }
+  for (const item of replaceByKey.values())
+    changes.push(item);
+  for (const { attrs, content } of matchTagsWithAttrs(xml, "overwrite")) {
+    if (!attrs.field)
+      continue;
+    let val = content.trim();
+    if (attrs.field === "tags")
+      val = sanitizeProposedTags(val);
+    const item = { field: attrs.field, action: "overwrite", char: attrs.char || null, value: val };
+    if (attrs.index)
+      item.index = parseInt(attrs.index, 10);
+    changes.push(item);
+  }
+  for (const { attrs, content } of matchTagsWithAttrs(xml, "append")) {
+    if (!attrs.field)
+      continue;
+    let val = content.trim();
+    if (attrs.field === "tags")
+      val = sanitizeProposedTags(val);
+    const action = attrs.field === "alternate_greetings" ? "append" : "append_text";
+    changes.push({ field: attrs.field, action, char: attrs.char || null, value: val });
+  }
+  for (const { attrs, content } of matchTagsWithAttrs(xml, "prepend")) {
+    if (!attrs.field)
+      continue;
+    let val = content.trim();
+    if (attrs.field === "tags")
+      val = sanitizeProposedTags(val);
+    const item = { field: attrs.field, action: "prepend", char: attrs.char || null, value: val };
+    if (attrs.index)
+      item.index = parseInt(attrs.index, 10);
+    changes.push(item);
+  }
+  for (const { attrs, content } of matchTagsWithAttrs(xml, "append_text")) {
+    if (!attrs.field)
+      continue;
+    let val = content.trim();
+    if (attrs.field === "tags")
+      val = sanitizeProposedTags(val);
+    const item = { field: attrs.field, action: "append_text", char: attrs.char || null, value: val };
+    if (attrs.index)
+      item.index = parseInt(attrs.index, 10);
+    changes.push(item);
+  }
+  return changes.length ? changes : null;
+}
+function stripCharChangesBlock(text) {
+  return text.replace(/```character-changes[\s\S]*?```/g, "").replace(/```character-changes[\s\S]*/g, "").trim();
+}
+function isKnownCharField(field) {
+  return Object.prototype.hasOwnProperty.call(FIELD_LABELS, field);
+}
+function fieldLabel(field) {
+  return FIELD_LABELS[field] ?? field;
+}
+function levenshtein2(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (!m)
+    return n;
+  if (!n)
+    return m;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0;i <= m; i++)
+    dp[i][0] = i;
+  for (let j = 0;j <= n; j++)
+    dp[0][j] = j;
+  for (let i = 1;i <= m; i++) {
+    for (let j = 1;j <= n; j++) {
+      dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
+    }
+  }
+  return dp[m][n];
+}
+function resolveCharacterByName(aiName, entities, userName) {
+  if (!aiName)
+    return null;
+  if (!entities.length)
+    return null;
+  const exact = entities.find((e) => e.name === aiName);
+  if (exact)
+    return exact.id;
+  const normAi = aiName.toLowerCase().trim();
+  const lower = entities.find((e) => e.name.toLowerCase().trim() === normAi);
+  if (lower)
+    return lower.id;
+  const substring = entities.find((e) => {
+    const n = e.name.toLowerCase().trim();
+    return n.includes(normAi) || normAi.includes(n);
+  });
+  if (substring)
+    return substring.id;
+  if (entities.length === 1 && normAi !== (userName || "").toLowerCase().trim())
+    return entities[0].id;
+  let best = null;
+  let bestDist = Infinity;
+  for (const e of entities) {
+    const dist = levenshtein2(normAi, e.name.toLowerCase().trim());
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = e.id;
+    }
+  }
+  if (best !== null && bestDist <= 2)
+    return best;
+  return null;
+}
+function groupChangesByCharacter(changes, entities, userName, mainId) {
+  const groups = new Map;
+  for (const change of changes) {
+    let id = change.char ? resolveCharacterByName(change.char, entities, userName) : null;
+    if (id === null) {
+      if (entities.length === 1)
+        id = entities[0].id;
+      else if (mainId !== null)
+        id = mainId;
+      else
+        id = entities[0]?.id ?? null;
+    }
+    if (id === null)
+      continue;
+    const entity = entities.find((e) => e.id === id);
+    if (!entity)
+      continue;
+    const routed = { ...change, char: entity.name };
+    let group = groups.get(id);
+    if (!group) {
+      group = { characterId: id, changes: [] };
+      groups.set(id, group);
+    }
+    group.changes.push(routed);
+  }
+  return Array.from(groups.values());
+}
+function applyGreetingChange(current, change) {
+  const greetings = Array.isArray(current) ? [...current] : [];
+  if (change.action === "append") {
+    greetings.push(change.value ?? "");
+    return { value: greetings };
+  }
+  const index = change.index || 1;
+  const at = index - 1;
+  if (!Number.isInteger(at) || at < 0 || at >= greetings.length) {
+    return { value: current, error: `Greeting index ${index} out of range` };
+  }
+  const text = greetings[at] ?? "";
+  const value = change.value ?? "";
+  switch (change.action) {
+    case "overwrite":
+      greetings[at] = value;
+      break;
+    case "prepend":
+      greetings[at] = text ? value + `
+
+` + text : value;
+      break;
+    case "append_text":
+      greetings[at] = text ? text + `
+
+` + value : value;
+      break;
+    case "replace": {
+      let result = text;
+      for (const patch of change.patches ?? []) {
+        const out = applySearchReplaceToField(result, patch.search ?? "", patch.replace ?? "");
+        if (!out.matched) {
+          return { value: current, error: `SEARCH not found: "${(patch.search ?? "").slice(0, 50)}"` };
+        }
+        result = out.result;
+      }
+      greetings[at] = result;
+      break;
+    }
+  }
+  return { value: greetings };
+}
+function applyCharChange(current, change) {
+  if (!isKnownCharField(change.field))
+    return { value: current, error: `Unknown field "${change.field}"` };
+  if (change.action === "overwrite" && (change.value ?? "").startsWith("<<<<<<< ")) {
+    return { value: current, error: "Malformed patch block" };
+  }
+  if (change.field === "alternate_greetings")
+    return applyGreetingChange(current, change);
+  const text = typeof current === "string" ? current : "";
+  const value = change.value ?? "";
+  switch (change.action) {
+    case "overwrite":
+      return { value };
+    case "prepend":
+      return { value: text ? value + `
+
+` + text : value };
+    case "append":
+    case "append_text":
+      return { value: text ? text + `
+
+` + value : value };
+    case "replace": {
+      let result = text;
+      for (const patch of change.patches ?? []) {
+        const out = applySearchReplaceToField(result, patch.search ?? "", patch.replace ?? "");
+        if (!out.matched) {
+          return { value: current, error: `SEARCH not found: "${(patch.search ?? "").slice(0, 50)}"` };
+        }
+        result = out.result;
+      }
+      return { value: result };
+    }
+  }
+}
+function currentCharValue(values, personaDescription, field) {
+  if (field === "alternate_greetings")
+    return values.alternate_greetings;
+  if (field === "user_persona")
+    return personaDescription;
+  return values[field];
+}
+function parseCharCreationFromText(text) {
+  let raw = null;
+  const strict = text.match(/```character-create\s*([\s\S]*?)```/);
+  if (strict) {
+    raw = strict[1].trim();
+  } else {
+    const open = text.match(/```character-create\s*([\s\S]*?)(?=```|$)/);
+    if (open)
+      raw = open[1].trim();
+  }
+  if (!raw)
+    return null;
+  const normalizeTags = (data) => {
+    if (!data.tags)
+      return;
+    data.tags = sanitizeProposedTags(Array.isArray(data.tags) ? JSON.stringify(data.tags) : String(data.tags));
+  };
+  try {
+    const data = JSON.parse(raw);
+    if (typeof data !== "object" || data === null || Array.isArray(data))
+      return null;
+    const record = data;
+    normalizeTags(record);
+    return record;
+  } catch {}
+  try {
+    const data = JSON.parse(repairJSON(raw));
+    if (typeof data !== "object" || data === null || Array.isArray(data))
+      return null;
+    const record = data;
+    normalizeTags(record);
+    return record;
+  } catch {
+    return null;
+  }
+}
+function stripCharCreationBlock(text) {
+  return text.replace(/```character-create[\s\S]*?```/g, "").replace(/```character-create[\s\S]*/g, "").trim();
+}
+
+// src/shared/chat-changes.ts
+var CHAT_ACTIONS = [
+  "replace",
+  "overwrite",
+  "prepend",
+  "append",
+  "bulk_replace",
+  "regex",
+  "delete",
+  "add",
+  "hide",
+  "unhide",
+  "rename_chat"
+];
+function normalizePatch(raw) {
+  if (!raw || typeof raw !== "object")
+    return null;
+  const patch = raw;
+  const search = patch.search || patch.anchor;
+  if (search === undefined)
+    return null;
+  return { ...patch, search };
+}
+function sanitizeChatChanges(raw) {
+  if (!Array.isArray(raw))
+    return null;
+  const valid = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object")
+      continue;
+    const c = item;
+    if (!CHAT_ACTIONS.includes(c.action))
+      continue;
+    if (c.action === "rename_chat") {
+      if (typeof c.name !== "string" || !c.name.trim())
+        continue;
+      valid.push({ ...c });
+      continue;
+    }
+    const change = { ...c };
+    if (c.msg_indices !== undefined) {
+      let indices = c.msg_indices;
+      if (typeof indices === "string") {
+        indices = indices.split(",").map((s) => parseInt(s.trim())).filter((n) => !isNaN(n));
+      }
+      if (!Array.isArray(indices) || !indices.length)
+        delete change.msg_indices;
+      else
+        change.msg_indices = [...new Set(indices)].sort((a, b) => a - b);
+    }
+    if (c.action === "add") {
+      if (!change.role)
+        change.role = "assistant";
+    } else if (c.action === "bulk_replace" || c.action === "hide" || c.action === "unhide") {
+      if (c.action === "bulk_replace" && (!Array.isArray(c.replacements) || !Array.isArray(change.msg_range) && !Array.isArray(change.msg_indices))) {
+        continue;
+      }
+      if (c.action === "bulk_replace") {
+        change.replacements = c.replacements.map((r) => normalizePatch(r)).filter((r) => r !== null);
+      }
+    } else {
+      if (change.msg_index === undefined && change.msg_id === undefined && change.msg_range === undefined && !change.msg_indices) {
+        continue;
+      }
+    }
+    if (c.action === "replace" && Array.isArray(c.patches)) {
+      change.patches = c.patches.map((p) => normalizePatch(p)).filter((p) => p !== null);
+    }
+    valid.push(change);
+  }
+  return valid.length ? valid : null;
+}
+function parseChatChangesFromText(text) {
+  let raw = null;
+  const strict = text.match(/```chat-changes\s*([\s\S]*?)```/);
+  if (strict) {
+    raw = strict[1].trim();
+  } else {
+    const open = text.match(/```chat-changes\s*([\s\S]*?)(?=```|$)/);
+    if (open)
+      raw = open[1].trim();
+  }
+  if (!raw)
+    return null;
+  try {
+    const data = JSON.parse(raw);
+    if (Array.isArray(data.changes))
+      return sanitizeChatChanges(data.changes);
+  } catch {}
+  try {
+    const data = JSON.parse(repairJSON(raw));
+    if (Array.isArray(data.changes))
+      return sanitizeChatChanges(data.changes);
+  } catch {}
+  return null;
+}
+function stripChatChangesBlock(text) {
+  return text.replace(/```chat-changes[\s\S]*?```/g, "").replace(/```chat-changes[\s\S]*/g, "").trim();
+}
+function parseRegex(source) {
+  try {
+    const m = source.match(/^\/([\s\S]+)\/([a-z]*)$/i);
+    return m ? new RegExp(m[1], m[2]) : new RegExp(source, "g");
+  } catch {
+    return null;
+  }
+}
+function chatChangeResult(change, content) {
+  const text = content;
+  if (change.action === "overwrite")
+    return { content: change.content || "", matched: true };
+  if (change.action === "prepend")
+    return { content: (change.content || "") + text, matched: true };
+  if (change.action === "append")
+    return { content: text + (change.content || ""), matched: true };
+  if (change.action === "replace") {
+    let current = text;
+    for (const p of change.patches || []) {
+      const r = applySearchReplaceToField(current, p.search || p.anchor || "", p.replace || "");
+      if (!r.matched)
+        return { content: text, matched: false };
+      current = r.result;
+    }
+    return { content: current, matched: true };
+  }
+  if (change.action === "bulk_replace") {
+    let current = text;
+    let matched = false;
+    for (const p of change.replacements || []) {
+      const r = applySearchReplaceToField(current, p.search || p.anchor || "", p.replace || "");
+      if (r.matched) {
+        current = r.result;
+        matched = true;
+      }
+    }
+    return { content: current, matched };
+  }
+  if (change.action === "regex") {
+    const re = parseRegex(change.regex || "");
+    if (!re || !re.test(text))
+      return { content: text, matched: false };
+    return { content: text.replace(re, change.replace || ""), matched: true };
+  }
+  return { content: text, matched: true };
+}
+function chatTargetLabel(change) {
+  if (change.action === "rename_chat")
+    return "Current chat";
+  if (change.action === "add") {
+    return typeof change.msg_index === "number" ? `Insert at #${change.msg_index}` : "Append at end";
+  }
+  if (Array.isArray(change.msg_indices) && change.msg_indices.length) {
+    return `msgs [${change.msg_indices.join(", ")}]`;
+  }
+  if (["bulk_replace", "regex", "hide", "unhide"].includes(change.action)) {
+    return change.msg_range ? `msgs [${change.msg_range[0]}–${change.msg_range[1]}]` : `msg #${change.msg_index}`;
+  }
+  return `msg #${change.msg_index ?? "?"}`;
 }
 
 // node_modules/dompurify/dist/purify.es.mjs
@@ -7747,6 +8608,178 @@ function splitReasoning(content, reasoning) {
   return { content: text, reasoning: "" };
 }
 
+// src/frontend/lib/proposals.ts
+function planResolve(items, mode) {
+  const send = (chosen) => chosen.map((item) => item.change);
+  const plan = { apply: [], reject: [], dismiss: [], keep: [], applyIds: [], leaveIds: [] };
+  let chosen = [];
+  switch (mode.kind) {
+    case "apply-one":
+      chosen = items.filter((item) => item.id === mode.id);
+      plan.apply = send(chosen);
+      plan.applyIds = chosen.map((item) => item.id);
+      break;
+    case "apply-all":
+      chosen = items.filter((item) => !item.invalid);
+      plan.apply = send(chosen);
+      plan.applyIds = chosen.map((item) => item.id);
+      break;
+    case "reject-one":
+      chosen = items.filter((item) => item.id === mode.id);
+      plan.reject = send(chosen);
+      plan.leaveIds = chosen.map((item) => item.id);
+      break;
+    case "reject-all":
+      chosen = [...items];
+      plan.reject = send(chosen);
+      plan.leaveIds = chosen.map((item) => item.id);
+      break;
+    case "dismiss":
+      chosen = [...items];
+      plan.dismiss = send(chosen);
+      plan.leaveIds = chosen.map((item) => item.id);
+      break;
+  }
+  const chosenIds = new Set(chosen.map((item) => item.id));
+  plan.keep = send(items.filter((item) => !chosenIds.has(item.id)));
+  return plan;
+}
+function settleItems(items, plan, results) {
+  const leaving = new Set(plan.leaveIds);
+  const outcome = new Map;
+  plan.applyIds.forEach((id, index) => outcome.set(id, results[index] ?? { ok: false, error: "No result from the backend." }));
+  const next = [];
+  for (const item of items) {
+    if (leaving.has(item.id))
+      continue;
+    const result = outcome.get(item.id);
+    if (!result)
+      next.push(item);
+    else if (!result.ok)
+      next.push({ ...item, error: result.error || "The change could not be applied." });
+  }
+  return next;
+}
+function reconcileList(prev, parsed, key, make, nextId) {
+  const free = [...prev];
+  return parsed.map((change) => {
+    const wanted = key(change);
+    const at = free.findIndex((item) => key(item.change) === wanted);
+    if (at >= 0)
+      return free.splice(at, 1)[0];
+    return make(change, nextId());
+  });
+}
+function stableKey(value, skip = []) {
+  const entries = Object.entries(value).filter(([name, field]) => field !== undefined && !skip.includes(name)).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  return JSON.stringify(entries);
+}
+var okCount = (results) => results.filter((result) => result.ok).length;
+
+// src/frontend/lib/character.ts
+function cloneCharChange(change) {
+  return { ...change, patches: change.patches?.map((patch) => ({ ...patch })) };
+}
+function charChangeKey(change) {
+  const tags = change.field === "tags";
+  const norm = (text) => tags ? sanitizeProposedTags(text) : text;
+  return JSON.stringify([
+    change.field,
+    change.action,
+    change.index ?? null,
+    change.value === undefined ? null : norm(change.value.trim()),
+    (change.patches ?? []).map((patch) => [norm(patch.search), norm(patch.replace)])
+  ]);
+}
+var charActionTone = (action) => action === "append" ? "add" : "edit";
+function charActionLabel(change) {
+  switch (change.action) {
+    case "append":
+      return "+ New greeting";
+    case "overwrite":
+      return "↺ Overwrite";
+    case "prepend":
+      return "⬆ Prepend";
+    case "append_text":
+      return "⬇ Append";
+    default:
+      return (change.patches?.length ?? 0) > 1 ? `✎ Replace (${change.patches.length})` : "✎ Replace";
+  }
+}
+var charFieldTitle = (change) => `${fieldLabel(change.field)}${change.index ? ` #${change.index}` : ""}`;
+function oneLine(text, max) {
+  const flat = text.replace(/\r?\n/g, "↵");
+  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+}
+function charPreview(change) {
+  if (change.action === "replace") {
+    return (change.patches ?? []).map((patch, i) => `Patch ${i + 1}: "${oneLine(patch.search, 80)}" → "${oneLine(patch.replace, 80)}"`).join(`
+`);
+  }
+  return change.value ?? "";
+}
+var currentOf = (change, entity, persona) => isKnownCharField(change.field) ? currentCharValue(entity.values, persona?.description ?? "", change.field) : "";
+function validateCharChange(change, entity, persona) {
+  if (!entity)
+    return "Character not found";
+  if (!isKnownCharField(change.field))
+    return `Unknown field "${change.field}"`;
+  if (change.field === "user_persona" && !persona)
+    return "No persona is active in this chat";
+  const out = applyCharChange(currentOf(change, entity, persona), change);
+  if (out.error)
+    return out.error;
+  if (change.field === "name" && typeof out.value === "string" && !out.value.trim())
+    return "Character name cannot be empty";
+  return null;
+}
+function charDiffPair(change, entity, persona) {
+  if (!entity || !isKnownCharField(change.field))
+    return null;
+  const current = currentOf(change, entity, persona);
+  const out = applyCharChange(current, change);
+  if (out.error)
+    return null;
+  if (Array.isArray(current) && Array.isArray(out.value)) {
+    if (change.action === "append")
+      return { original: "", modified: out.value[out.value.length - 1] ?? "" };
+    const at = (change.index ?? 1) - 1;
+    return { original: current[at] ?? "", modified: out.value[at] ?? "" };
+  }
+  return { original: String(current), modified: String(out.value) };
+}
+var charDiffTitle = (change, name) => `Diff: ${charFieldTitle(change)} (${name})`;
+function charAppliedToast(count, name) {
+  return count > 0 ? `[CharEdit] ${count} change(s) applied to ${name}.` : null;
+}
+function creationDraft(data) {
+  const text = (value) => typeof value === "string" ? value : value == null ? "" : String(value);
+  return {
+    name: text(data.name_suggestion),
+    tags: text(data.tags),
+    description: text(data.description),
+    personality: text(data.personality),
+    scenario: text(data.scenario),
+    first_mes: text(data.first_mes),
+    mes_example: text(data.mes_example)
+  };
+}
+var CREATION_FIELDS = [
+  { key: "name", label: "Name *", rows: 0 },
+  { key: "tags", label: "Tags", rows: 0 },
+  { key: "description", label: "Description", rows: 4 },
+  { key: "personality", label: "Personality", rows: 3 },
+  { key: "scenario", label: "Scenario", rows: 3 },
+  { key: "first_mes", label: "First message", rows: 3 },
+  { key: "mes_example", label: "Example dialogue", rows: 3 }
+];
+var creationKey = (data) => stableKey(data);
+function withCharacter(data, character) {
+  if (!data.characters.some((candidate) => candidate.id === character.id))
+    return data;
+  return { ...data, characters: data.characters.map((candidate) => candidate.id === character.id ? character : candidate) };
+}
+
 // src/frontend/lib/lorebook.ts
 function bookState(id, selected, excluded) {
   if (excluded.includes(id))
@@ -7859,10 +8892,18 @@ function changedEntryPatch(entry, draft) {
     patch.content = draft.content;
   return patch;
 }
+function historyStatus(line) {
+  const marked = line.match(/\*\*(ACCEPTED|REJECTED|DISMISSED)/);
+  if (marked)
+    return marked[1];
+  const bare = line.match(/ACCEPTED|REJECTED|DISMISSED/);
+  return bare ? bare[0] : null;
+}
 function historySummary(lines) {
-  const applied = lines.filter((line) => line.includes("ACCEPTED")).length;
-  const rejected = lines.filter((line) => line.includes("REJECTED")).length;
-  const dismissed = lines.filter((line) => line.includes("DISMISSED")).length;
+  const statuses = lines.map(historyStatus);
+  const applied = statuses.filter((status) => status === "ACCEPTED").length;
+  const rejected = statuses.filter((status) => status === "REJECTED").length;
+  const dismissed = statuses.filter((status) => status === "DISMISSED").length;
   const parts = [applied && `${applied} applied`, rejected && `${rejected} rejected`, dismissed && `${dismissed} dismissed`].filter(Boolean);
   if (parts.length)
     return parts.join(", ");
@@ -7874,9 +8915,10 @@ function historyLineText(line) {
   return (match ? match[1] : plain).trim();
 }
 function historyTone(line) {
-  if (line.includes("ACCEPTED"))
+  const status = historyStatus(line);
+  if (status === "ACCEPTED")
     return "accepted";
-  if (line.includes("REJECTED"))
+  if (status === "REJECTED")
     return "rejected";
   return "other";
 }
@@ -7919,7 +8961,7 @@ function bookNameOptions(activeNames, own) {
     names.unshift(own);
   return names;
 }
-function planResolve(items, mode) {
+function planResolve2(items, mode) {
   const send = (chosen) => chosen.map((item) => item.change);
   const plan = { apply: [], reject: [], dismiss: [], keep: [], applyIds: [], leaveIds: [] };
   let chosen = [];
@@ -7997,45 +9039,6 @@ function previewSource(change) {
 }
 function clip(text, max = 120) {
   return text.length > max ? `${text.slice(0, max)}…` : text;
-}
-
-// src/frontend/components/history-lines.tsx
-var GLYPHS = { accepted: "✓", rejected: "✕", other: "·" };
-var WORDS = { accepted: "Applied", rejected: "Rejected", other: "Dismissed" };
-function HistoryLines({ lines }) {
-  if (!lines.length)
-    return null;
-  return /* @__PURE__ */ a2("details", {
-    class: "lcp-history",
-    children: [
-      /* @__PURE__ */ a2("summary", {
-        children: /* @__PURE__ */ a2("span", {
-          class: "lcp-history-label",
-          children: historySummary(lines)
-        }, undefined, false, undefined, this)
-      }, undefined, false, undefined, this),
-      /* @__PURE__ */ a2("ul", {
-        class: "lcp-history-list",
-        children: lines.map((line, index) => {
-          const tone = historyTone(line);
-          return /* @__PURE__ */ a2("li", {
-            class: `lcp-history-${tone}`,
-            children: [
-              /* @__PURE__ */ a2("span", {
-                class: "lcp-history-glyph",
-                role: "img",
-                "aria-label": WORDS[tone],
-                children: GLYPHS[tone]
-              }, undefined, false, undefined, this),
-              /* @__PURE__ */ a2("span", {
-                children: historyLineText(line)
-              }, undefined, false, undefined, this)
-            ]
-          }, index, true, undefined, this);
-        })
-      }, undefined, false, undefined, this)
-    ]
-  }, undefined, true, undefined, this);
 }
 
 // src/shared/diff.ts
@@ -8362,6 +9365,1309 @@ function DiffView({ original, modified }) {
   }, undefined, true, undefined, this);
 }
 
+// src/frontend/components/hooks.ts
+function useDebounced(value, delay) {
+  const [debounced, setDebounced] = d2(value);
+  A2(() => {
+    const timer = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(timer);
+  }, [value, delay]);
+  return debounced;
+}
+
+// src/frontend/components/char-proposal-card.tsx
+var VALIDATE_DELAY_MS = 300;
+var EVENT_DELAY_MS = 300;
+function CharacterProposals({ msgId, swipeIndex, changes }) {
+  const controller = useController();
+  const [data, setData] = d2(null);
+  const [error, setError] = d2(null);
+  const seq = T2(0);
+  const load = async () => {
+    const target = controller.env.target();
+    if (!target)
+      return;
+    const token = ++seq.current;
+    try {
+      const result = await controller.env.api.call("character.entities", { chatId: target.chatId });
+      if (token !== seq.current || controller.store.get().chatId !== target.chatId)
+        return;
+      setData(result);
+      setError(null);
+    } catch (e) {
+      if (token === seq.current)
+        setError(errorMessage(e));
+    }
+  };
+  const loadRef = T2(load);
+  loadRef.current = load;
+  A2(() => {
+    loadRef.current();
+    let timer = null;
+    const off = controller.env.rpc.onEvent("character.changed", () => {
+      if (timer)
+        clearTimeout(timer);
+      timer = setTimeout(() => void loadRef.current(), EVENT_DELAY_MS);
+    });
+    return () => {
+      off();
+      if (timer)
+        clearTimeout(timer);
+      seq.current += 1;
+    };
+  }, [controller]);
+  const adopt = (character) => {
+    seq.current += 1;
+    setData((prev) => prev ? withCharacter(prev, character) : prev);
+  };
+  const groups = w2(() => data ? groupChangesByCharacter(changes, data.characters, data.userName, data.mainId) : [], [data, changes.map(charChangeKey).join("|"), changes.map((change) => change.char ?? "").join("|")]);
+  if (!data) {
+    return error ? /* @__PURE__ */ a2("section", {
+      class: "lcp-lbc",
+      "aria-label": "Proposed character edits",
+      children: /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-item lcp-invalid",
+        children: [
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-lbc-warning",
+            children: [
+              "⚠ Could not load the characters: ",
+              error
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("div", {
+            children: /* @__PURE__ */ a2("button", {
+              type: "button",
+              class: "lcp-btn lcp-lbc-btn",
+              onClick: () => void load(),
+              children: "Retry"
+            }, undefined, false, undefined, this)
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    }, undefined, false, undefined, this) : null;
+  }
+  if (!groups.length) {
+    return /* @__PURE__ */ a2("section", {
+      class: "lcp-lbc",
+      "aria-label": "Proposed character edits",
+      children: /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-item lcp-invalid",
+        children: [
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-lbc-warning",
+            children: "⚠ This chat has no character to apply the proposed edits to."
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("div", {
+            children: /* @__PURE__ */ a2("button", {
+              type: "button",
+              class: "lcp-btn lcp-lbc-btn",
+              onClick: () => void load(),
+              children: "Retry"
+            }, undefined, false, undefined, this)
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    }, undefined, false, undefined, this);
+  }
+  return /* @__PURE__ */ a2($, {
+    children: groups.map((group) => {
+      const entity = data.characters.find((candidate) => candidate.id === group.characterId);
+      return entity ? /* @__PURE__ */ a2(CharEditCard, {
+        msgId,
+        swipeIndex,
+        entity,
+        persona: data.persona,
+        changes: group.changes,
+        onCharacter: adopt,
+        reload: () => void load()
+      }, group.characterId, false, undefined, this) : null;
+    })
+  }, undefined, false, undefined, this);
+}
+function CharEditCard({ msgId, swipeIndex, entity, persona, changes, onCharacter, reload }) {
+  const controller = useController();
+  const nextId = T2(0);
+  const newId = () => nextId.current += 1;
+  const makeItem = (change, id) => ({ id, change: cloneCharChange(change) });
+  const [items, setItems] = d2(() => changes.map((change) => makeItem(change, newId())));
+  const [busy, setBusy] = d2(false);
+  const parsedKey = changes.map(charChangeKey).join("|");
+  const latestChanges = T2(changes);
+  latestChanges.current = changes;
+  const firstRun = T2(true);
+  A2(() => {
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
+    }
+    setItems((prev) => reconcileList(prev, latestChanges.current, charChangeKey, makeItem, newId));
+  }, [parsedKey]);
+  const settled = useDebounced(items, VALIDATE_DELAY_MS);
+  const checks = w2(() => new Map(settled.map((item) => [item.id, { change: item.change, warning: validateCharChange(item.change, entity, persona) }])), [settled, entity, persona]);
+  const validationOf = (item) => {
+    const check = checks.get(item.id);
+    return check ? check.warning : null;
+  };
+  const warningOf = (item) => item.error ?? validationOf(item);
+  const edit = (id, patch) => setItems((prev) => prev.map((item) => item.id === id ? { ...item, change: { ...item.change, ...patch }, error: undefined } : item));
+  const run = async (mode) => {
+    if (busy)
+      return;
+    const plan = planResolve(items.map((item) => ({ id: item.id, change: item.change, invalid: validationOf(item) !== null })), mode);
+    if (!plan.apply.length && !plan.reject.length && !plan.dismiss.length)
+      return;
+    setBusy(true);
+    const results = await controller.resolveCharacterProposal(msgId, {
+      swipeIndex,
+      characterId: entity.id,
+      apply: plan.apply,
+      reject: plan.reject,
+      dismiss: plan.dismiss,
+      keep: plan.keep
+    }, onCharacter);
+    setBusy(false);
+    if (!results)
+      return;
+    const ok = okCount(results);
+    const failed = results.length - ok;
+    const text = charAppliedToast(ok, entity.name);
+    if (text)
+      controller.env.toast(text, "success");
+    else if (failed)
+      controller.env.toast(`[CharEdit] ${failed === 1 ? "The change" : `${failed} changes`} could not be applied. See the warnings on the card.`);
+    setItems((prev) => settleItems(prev, plan, results));
+    if (ok)
+      reload();
+  };
+  if (!items.length)
+    return null;
+  const validCount = items.filter((item) => validationOf(item) === null).length;
+  return /* @__PURE__ */ a2("section", {
+    class: "lcp-lbc",
+    "aria-label": `Proposed edits: ${entity.name}`,
+    "aria-busy": busy,
+    children: [
+      /* @__PURE__ */ a2("header", {
+        class: "lcp-lbc-head",
+        children: [
+          /* @__PURE__ */ a2(Icon, {
+            name: "user",
+            size: 15
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("strong", {
+            title: `Proposed edits: ${entity.name}`,
+            children: [
+              "Proposed edits: ",
+              entity.name
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-badge lcp-badge-accent",
+            children: [
+              items.length,
+              " pending"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-spacer"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(IconButton, {
+            icon: "x",
+            size: 14,
+            class: "lcp-small",
+            title: "Dismiss all pending changes",
+            disabled: busy,
+            onClick: () => void run({ kind: "dismiss" })
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-items",
+        children: items.map((item) => /* @__PURE__ */ a2(CharItemView, {
+          item,
+          warning: warningOf(item),
+          invalid: validationOf(item) !== null,
+          entity,
+          persona,
+          busy,
+          onEdit: (patch) => edit(item.id, patch),
+          onApply: () => void run({ kind: "apply-one", id: item.id }),
+          onReject: () => void run({ kind: "reject-one", id: item.id })
+        }, item.id, false, undefined, this))
+      }, undefined, false, undefined, this),
+      items.length > 1 && /* @__PURE__ */ a2("footer", {
+        class: "lcp-lbc-foot",
+        children: [
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-primary",
+            disabled: busy || validCount === 0,
+            title: validCount < items.length ? "Items with a warning are skipped" : undefined,
+            onClick: () => void run({ kind: "apply-all" }),
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "check",
+                size: 14
+              }, undefined, false, undefined, this),
+              " Apply all"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            disabled: busy,
+            onClick: () => void run({ kind: "reject-all" }),
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "x",
+                size: 14
+              }, undefined, false, undefined, this),
+              " Reject all"
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function CharItemView({ item, warning, invalid, entity, persona, busy, onEdit, onApply, onReject }) {
+  const controller = useController();
+  const [panel, setPanel] = d2(false);
+  const [expanded, setExpanded] = d2(false);
+  const { change } = item;
+  const preview = charPreview(change);
+  const pair = charDiffPair(change, entity, persona);
+  const showDiff = () => {
+    if (!pair)
+      return;
+    openDiffModal(controller, { title: charDiffTitle(change, entity.name), original: pair.original, modified: pair.modified });
+  };
+  const togglePreview = () => {
+    if (window.getSelection()?.toString())
+      return;
+    setExpanded((value) => !value);
+  };
+  return /* @__PURE__ */ a2("article", {
+    class: `lcp-lbc-item${warning ? " lcp-invalid" : ""}`,
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-top",
+        children: [
+          /* @__PURE__ */ a2("span", {
+            class: `lcp-lbc-action lcp-act-${charActionTone(change.action)}`,
+            children: charActionLabel(change)
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-lbc-name",
+            title: charFieldTitle(change),
+            children: charFieldTitle(change)
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-spacer"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(IconButton, {
+            icon: "pencil",
+            size: 14,
+            class: "lcp-small",
+            title: panel ? "Close the editor" : "Edit this change",
+            active: panel,
+            disabled: busy,
+            onClick: () => setPanel((value) => !value)
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-linkbtn lcp-lbc-diffbtn",
+            disabled: !pair,
+            title: pair ? "Compare with the current value" : "Not available while the change has a warning",
+            onClick: showDiff,
+            children: "Diff"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-lbc-btn lcp-primary",
+            disabled: busy || invalid,
+            title: invalid ? warning ?? undefined : "Apply this change",
+            onClick: onApply,
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "check",
+                size: 13
+              }, undefined, false, undefined, this),
+              " Apply"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-lbc-btn",
+            disabled: busy,
+            title: "Reject this change",
+            onClick: onReject,
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "x",
+                size: 13
+              }, undefined, false, undefined, this),
+              " Reject"
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      !panel && preview && /* @__PURE__ */ a2("div", {
+        class: `lcp-lbc-preview${expanded ? " lcp-expanded" : ""}`,
+        role: "button",
+        tabIndex: 0,
+        "aria-expanded": expanded,
+        title: expanded ? "Click to collapse" : "Click to show everything",
+        onClick: togglePreview,
+        onKeyDown: (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setExpanded((value) => !value);
+          }
+        },
+        children: expanded ? preview : clip(preview, 140)
+      }, undefined, false, undefined, this),
+      warning && /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: "lcp-lbc-warning",
+        onClick: () => setPanel(true),
+        title: "Open the editor",
+        children: [
+          "⚠ ",
+          warning
+        ]
+      }, undefined, true, undefined, this),
+      panel && /* @__PURE__ */ a2(EditPanel, {
+        change,
+        onEdit
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function EditPanel({ change, onEdit }) {
+  const patches = change.patches ?? [];
+  const setPatch = (index, part, value) => onEdit({ patches: patches.map((patch, i) => i === index ? { ...patch, [part]: value } : patch) });
+  if (change.action !== "replace") {
+    return /* @__PURE__ */ a2("div", {
+      class: "lcp-lbc-panel",
+      children: /* @__PURE__ */ a2("label", {
+        class: "lcp-lbc-label",
+        children: [
+          "Value",
+          /* @__PURE__ */ a2("textarea", {
+            class: "lcp-input lcp-textarea",
+            rows: 5,
+            value: change.value ?? "",
+            onInput: (e) => onEdit({ value: e.target.value })
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    }, undefined, false, undefined, this);
+  }
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-lbc-panel",
+    children: [
+      patches.map((patch, index) => /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-patch",
+        children: [
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-lbc-patchhead",
+            children: [
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-lbc-label",
+                children: [
+                  "Patch ",
+                  index + 1
+                ]
+              }, undefined, true, undefined, this),
+              patches.length > 1 && /* @__PURE__ */ a2("button", {
+                type: "button",
+                class: "lcp-linkbtn lcp-danger",
+                onClick: () => onEdit({ patches: patches.filter((_, i) => i !== index) }),
+                children: [
+                  /* @__PURE__ */ a2(Icon, {
+                    name: "x",
+                    size: 12
+                  }, undefined, false, undefined, this),
+                  " Remove"
+                ]
+              }, undefined, true, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Anchor",
+              /* @__PURE__ */ a2("textarea", {
+                class: "lcp-input lcp-textarea",
+                rows: 2,
+                placeholder: "first unique words || last unique words",
+                value: patch.search,
+                onInput: (e) => setPatch(index, "search", e.target.value)
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Replace",
+              /* @__PURE__ */ a2("textarea", {
+                class: "lcp-input lcp-textarea",
+                rows: 2,
+                value: patch.replace,
+                onInput: (e) => setPatch(index, "replace", e.target.value)
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, index, true, undefined, this)),
+      /* @__PURE__ */ a2("div", {
+        children: /* @__PURE__ */ a2("button", {
+          type: "button",
+          class: "lcp-btn lcp-small-btn",
+          onClick: () => onEdit({ patches: [...patches, { search: "", replace: "" }] }),
+          children: [
+            /* @__PURE__ */ a2(Icon, {
+              name: "plus",
+              size: 12
+            }, undefined, false, undefined, this),
+            " Add patch"
+          ]
+        }, undefined, true, undefined, this)
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/char-creation-card.tsx
+function CharCreationCard({ msgId, swipeIndex, data }) {
+  const controller = useController();
+  const [draft, setDraft] = d2(() => creationDraft(data));
+  const [working, setWorking] = d2(null);
+  const busy = working !== null;
+  const nameInput = T2(null);
+  const set = (key, value) => setDraft((prev) => ({ ...prev, [key]: value }));
+  const send = async (mode) => {
+    if (busy)
+      return;
+    const name = draft.name.trim();
+    if (mode === "create" && !name) {
+      controller.env.toast("Character name is required.");
+      nameInput.current?.focus();
+      return;
+    }
+    setWorking(mode);
+    const result = await controller.resolveCreationProposal(msgId, {
+      swipeIndex,
+      mode,
+      data: { ...draft, name: name || data.name_suggestion || "New Character" }
+    });
+    setWorking(null);
+    if (result && mode === "create")
+      controller.env.toast(`Character "${name}" created.`, "success");
+  };
+  return /* @__PURE__ */ a2("section", {
+    class: "lcp-lbc",
+    "aria-label": "New character proposal",
+    "aria-busy": busy,
+    children: [
+      /* @__PURE__ */ a2("header", {
+        class: "lcp-lbc-head",
+        children: [
+          /* @__PURE__ */ a2(Icon, {
+            name: "userPlus",
+            size: 15
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("strong", {
+            children: "New Character Proposal"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-spacer"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(IconButton, {
+            icon: "x",
+            size: 14,
+            class: "lcp-small",
+            title: "Dismiss the proposal",
+            disabled: busy,
+            onClick: () => void send("dismiss")
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-body",
+        children: [
+          /* @__PURE__ */ a2("p", {
+            class: "lcp-muted lcp-lbc-hint",
+            children: "Review and edit the proposed character. Name is required."
+          }, undefined, false, undefined, this),
+          CREATION_FIELDS.map((field) => /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              field.label,
+              field.rows ? /* @__PURE__ */ a2("textarea", {
+                class: "lcp-input lcp-textarea",
+                rows: field.rows,
+                value: draft[field.key],
+                disabled: busy,
+                onInput: (e) => set(field.key, e.target.value)
+              }, undefined, false, undefined, this) : /* @__PURE__ */ a2("input", {
+                class: "lcp-input",
+                type: "text",
+                ref: field.key === "name" ? nameInput : undefined,
+                value: draft[field.key],
+                disabled: busy,
+                onInput: (e) => set(field.key, e.target.value)
+              }, undefined, false, undefined, this)
+            ]
+          }, field.key, true, undefined, this))
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("footer", {
+        class: "lcp-lbc-foot",
+        children: [
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-primary",
+            disabled: busy,
+            onClick: () => void send("create"),
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "userPlus",
+                size: 14
+              }, undefined, false, undefined, this),
+              " ",
+              working === "create" ? "Creating…" : "Create character"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            disabled: busy,
+            onClick: () => void send("reject"),
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "x",
+                size: 14
+              }, undefined, false, undefined, this),
+              " Cancel"
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/lib/chat-edit.ts
+function cloneChatChange(change) {
+  return {
+    ...change,
+    msg_indices: change.msg_indices ? [...change.msg_indices] : undefined,
+    msg_range: change.msg_range ? [change.msg_range[0], change.msg_range[1]] : undefined,
+    patches: change.patches?.map((patch) => ({ ...patch })),
+    replacements: change.replacements?.map((patch) => ({ ...patch }))
+  };
+}
+var chatChangeKey = (change) => stableKey(change);
+var CHAT_ACTION_LABELS = {
+  add: "Add",
+  replace: "Replace",
+  overwrite: "Overwrite",
+  prepend: "Prepend",
+  append: "Append",
+  bulk_replace: "Bulk",
+  regex: "Regex",
+  delete: "Delete",
+  hide: "Hide",
+  unhide: "Unhide",
+  rename_chat: "Rename Chat"
+};
+function chatActionTone(action) {
+  if (action === "delete")
+    return "delete";
+  return action === "overwrite" || action === "bulk_replace" || action === "regex" ? "edit" : "add";
+}
+var CHAT_DIFF_ACTIONS = ["replace", "overwrite", "prepend", "append", "bulk_replace", "regex"];
+function chatItemWarning(item) {
+  if (item.error)
+    return item.error;
+  if (item.validation && !item.validation.ok)
+    return item.validation.error || "This change cannot be applied.";
+  return null;
+}
+var isChatInvalid = (item) => !!item.validation && !item.validation.ok;
+var flat = (text, max) => {
+  const line = (text ?? "").replace(/\r?\n/g, "↵");
+  return line.length > max ? `${line.slice(0, max)}…` : line;
+};
+function chatPreview(change) {
+  switch (change.action) {
+    case "rename_chat":
+      return `New Name: ${change.name ?? ""}`;
+    case "hide":
+      return "Exclude message(s) from AI prompt context.";
+    case "unhide":
+      return "Include message(s) back into AI context.";
+    case "delete":
+      return "";
+    case "replace":
+      return (change.patches ?? []).map((patch, i) => `Patch ${i + 1}: "${flat(patch.search, 60)}" → "${flat(patch.replace, 60)}"`).join(`
+`);
+    case "bulk_replace":
+      return (change.replacements ?? []).map((pair) => `"${flat(pair.search, 40)}" → "${flat(pair.replace, 40)}"`).join(`
+`);
+    case "regex":
+      return `Regex: ${change.regex ?? ""}
+Replace: ${change.replace ?? ""}`;
+    default:
+      return change.content ?? "";
+  }
+}
+function chatTargetLine(change, validation) {
+  const label = chatTargetLabel(change);
+  if (change.action === "add")
+    return `${label} (${change.role ?? "assistant"})`;
+  const targets = validation?.targets ?? [];
+  const single = !change.msg_range && !(change.msg_indices && change.msg_indices.length) && targets.length === 1;
+  if (single && ["replace", "overwrite", "prepend", "append", "delete"].includes(change.action))
+    return `${label} (${targets[0].role})`;
+  return label;
+}
+var CHAT_DIFF_SEPARATOR = `
+${"—".repeat(30)}
+`;
+var ROLE_WORDS = { user: "User", assistant: "Assistant", system: "System" };
+function chatDiff(change, targets) {
+  if (!targets.length)
+    return { note: "Message(s) not found. The chat may have changed since this proposal was written." };
+  const rows = targets.map((target) => ({ target, result: chatChangeResult(change, target.content) }));
+  const changed = rows.filter((row) => row.result.content !== row.target.content);
+  if (!changed.length)
+    return { note: "No changes would be made to these messages." };
+  const shown = targets.length === 1 ? rows : changed;
+  const several = shown.length > 1;
+  const block = (index, text) => several ? `[Message #${index}]
+${text}` : text;
+  return {
+    title: several ? `Diff: Messages [${shown.map((row) => row.target.index).join(", ")}]` : `Diff: ${ROLE_WORDS[shown[0].target.role]} message #${shown[0].target.index}`,
+    original: shown.map((row) => block(row.target.index, row.target.content)).join(CHAT_DIFF_SEPARATOR),
+    modified: shown.map((row) => block(row.target.index, row.result.content)).join(CHAT_DIFF_SEPARATOR)
+  };
+}
+function parseIndexList(text) {
+  const indices = text.split(",").map((part) => part.trim()).filter((part) => /^\d+$/.test(part)).map(Number);
+  return [...new Set(indices)].sort((a, b) => a - b);
+}
+function indexPatch(text) {
+  const trimmed = text.trim();
+  return /^\d+$/.test(trimmed) ? { msg_index: Number(trimmed) } : { msg_index: undefined };
+}
+var chatAppliedToast = (count) => count > 0 ? `[ChatEdit] ${count} change(s) applied.` : null;
+
+// src/frontend/components/chat-proposal-card.tsx
+var VALIDATE_DELAY_MS2 = 500;
+function ChatEditCard({ msgId, swipeIndex, changes }) {
+  const controller = useController();
+  const nextId = T2(0);
+  const newId = () => nextId.current += 1;
+  const makeItem = (change, id) => ({ id, change: cloneChatChange(change) });
+  const [items, setItems] = d2(() => changes.map((change) => makeItem(change, newId())));
+  const [busy, setBusy] = d2(false);
+  const itemsRef = T2(items);
+  itemsRef.current = items;
+  const inflight = T2(new Set);
+  const generation = T2(0);
+  const timers = T2(new Map);
+  const parsedKey = changes.map(chatChangeKey).join("|");
+  const latestChanges = T2(changes);
+  latestChanges.current = changes;
+  const firstRun = T2(true);
+  A2(() => {
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
+    }
+    setItems((prev) => reconcileList(prev, latestChanges.current, chatChangeKey, makeItem, newId));
+  }, [parsedKey]);
+  A2(() => () => timers.current.forEach((timer) => clearTimeout(timer)), []);
+  const validate = async (list) => {
+    const target = controller.env.target();
+    if (!target || !list.length)
+      return;
+    const sent = list.map((item) => ({ id: item.id, change: item.change }));
+    const matches = (item) => sent.findIndex((s) => s.id === item.id && s.change === item.change);
+    const started = generation.current;
+    try {
+      const results = await controller.env.api.call("chatEdit.validate", { chatId: target.chatId, changes: sent.map((s) => s.change) });
+      if (started !== generation.current)
+        return;
+      setItems((prev) => prev.map((item) => {
+        const at = matches(item);
+        return at < 0 ? item : { ...item, validation: results[at] ?? null };
+      }));
+    } catch {
+      if (started !== generation.current)
+        return;
+      setItems((prev) => prev.map((item) => matches(item) >= 0 && item.validation === undefined ? { ...item, validation: null } : item));
+    } finally {
+      for (const s of sent)
+        inflight.current.delete(s.change);
+      if (started !== generation.current) {
+        const again = itemsRef.current.filter((item) => item.validation === undefined && matches(item) >= 0 && !inflight.current.has(item.change));
+        for (const item of again)
+          inflight.current.add(item.change);
+        validate(again);
+      }
+    }
+  };
+  A2(() => {
+    const fresh = items.filter((item) => item.validation === undefined && !inflight.current.has(item.change));
+    if (!fresh.length)
+      return;
+    for (const item of fresh)
+      inflight.current.add(item.change);
+    validate(fresh);
+  }, [items]);
+  const revalidateLater = (id) => {
+    const old = timers.current.get(id);
+    if (old)
+      clearTimeout(old);
+    timers.current.set(id, setTimeout(() => {
+      timers.current.delete(id);
+      const item = itemsRef.current.find((candidate) => candidate.id === id);
+      if (!item || inflight.current.has(item.change))
+        return;
+      inflight.current.add(item.change);
+      validate([item]);
+    }, VALIDATE_DELAY_MS2));
+  };
+  const edit = (id, patch) => {
+    setItems((prev) => prev.map((item) => item.id === id ? { ...item, change: { ...item.change, ...patch }, error: undefined } : item));
+    revalidateLater(id);
+  };
+  const run = async (mode) => {
+    if (busy)
+      return;
+    const plan = planResolve(items.map((item) => ({ id: item.id, change: item.change, invalid: isChatInvalid(item) })), mode);
+    if (!plan.apply.length && !plan.reject.length && !plan.dismiss.length)
+      return;
+    setBusy(true);
+    const results = await controller.resolveChatProposal(msgId, { swipeIndex, apply: plan.apply, reject: plan.reject, dismiss: plan.dismiss, keep: plan.keep });
+    setBusy(false);
+    if (!results)
+      return;
+    generation.current += 1;
+    const ok = okCount(results);
+    const failed = results.length - ok;
+    const text = chatAppliedToast(ok);
+    if (text)
+      controller.env.toast(text, "success");
+    else if (failed)
+      controller.env.toast(`[ChatEdit] ${failed === 1 ? "The change" : `${failed} changes`} could not be applied. See the warnings on the card.`);
+    setItems((prev) => settleItems(prev, plan, results).map((item) => ok ? { ...item, validation: undefined } : item));
+  };
+  if (!items.length)
+    return null;
+  const validCount = items.filter((item) => !isChatInvalid(item)).length;
+  return /* @__PURE__ */ a2("section", {
+    class: "lcp-lbc",
+    "aria-label": "Proposed chat edits",
+    "aria-busy": busy,
+    children: [
+      /* @__PURE__ */ a2("header", {
+        class: "lcp-lbc-head",
+        children: [
+          /* @__PURE__ */ a2(Icon, {
+            name: "message",
+            size: 15
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("strong", {
+            children: "Proposed chat edits"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-badge lcp-badge-accent",
+            children: [
+              items.length,
+              " pending"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-spacer"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(IconButton, {
+            icon: "x",
+            size: 14,
+            class: "lcp-small",
+            title: "Dismiss all pending changes",
+            disabled: busy,
+            onClick: () => void run({ kind: "dismiss" })
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-items",
+        children: items.map((item) => /* @__PURE__ */ a2(ChatItemView, {
+          item,
+          busy,
+          onEdit: (patch) => edit(item.id, patch),
+          onApply: () => void run({ kind: "apply-one", id: item.id }),
+          onReject: () => void run({ kind: "reject-one", id: item.id })
+        }, item.id, false, undefined, this))
+      }, undefined, false, undefined, this),
+      items.length > 1 && /* @__PURE__ */ a2("footer", {
+        class: "lcp-lbc-foot",
+        children: [
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-primary",
+            disabled: busy || validCount === 0,
+            title: validCount < items.length ? "Items with a warning are skipped" : undefined,
+            onClick: () => void run({ kind: "apply-all" }),
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "check",
+                size: 14
+              }, undefined, false, undefined, this),
+              " Apply all"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn",
+            disabled: busy,
+            onClick: () => void run({ kind: "reject-all" }),
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "x",
+                size: 14
+              }, undefined, false, undefined, this),
+              " Reject all"
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function ChatItemView({ item, busy, onEdit, onApply, onReject }) {
+  const controller = useController();
+  const [panel, setPanel] = d2(false);
+  const [expanded, setExpanded] = d2(false);
+  const { change, validation } = item;
+  const warning = chatItemWarning(item);
+  const invalid = isChatInvalid(item);
+  const preview = chatPreview(change);
+  const targets = validation?.targets ?? [];
+  const canDiff = CHAT_DIFF_ACTIONS.includes(change.action);
+  const showDiff = () => {
+    const diff = chatDiff(change, targets);
+    if ("note" in diff)
+      controller.env.toast(diff.note, "success");
+    else
+      openDiffModal(controller, diff);
+  };
+  const togglePreview = () => {
+    if (window.getSelection()?.toString())
+      return;
+    setExpanded((value) => !value);
+  };
+  return /* @__PURE__ */ a2("article", {
+    class: `lcp-lbc-item${warning ? " lcp-invalid" : ""}`,
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-top",
+        children: [
+          /* @__PURE__ */ a2("span", {
+            class: `lcp-lbc-action lcp-act-${chatActionTone(change.action)}`,
+            children: CHAT_ACTION_LABELS[change.action]
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-lbc-name",
+            title: chatTargetLine(change, validation),
+            children: chatTargetLine(change, validation)
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-spacer"
+          }, undefined, false, undefined, this),
+          change.action !== "delete" && /* @__PURE__ */ a2(IconButton, {
+            icon: "pencil",
+            size: 14,
+            class: "lcp-small",
+            title: panel ? "Close the editor" : "Edit this change",
+            active: panel,
+            disabled: busy,
+            onClick: () => setPanel((value) => !value)
+          }, undefined, false, undefined, this),
+          canDiff && /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-linkbtn lcp-lbc-diffbtn",
+            disabled: !targets.length,
+            title: targets.length ? "Compare with the current message text" : "The messages are not available",
+            onClick: showDiff,
+            children: "Diff"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-lbc-btn lcp-primary",
+            disabled: busy || invalid,
+            title: invalid ? warning ?? undefined : "Apply this change",
+            onClick: onApply,
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "check",
+                size: 13
+              }, undefined, false, undefined, this),
+              " Apply"
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-lbc-btn",
+            disabled: busy,
+            title: "Reject this change",
+            onClick: onReject,
+            children: [
+              /* @__PURE__ */ a2(Icon, {
+                name: "x",
+                size: 13
+              }, undefined, false, undefined, this),
+              " Reject"
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      !panel && preview && /* @__PURE__ */ a2("div", {
+        class: `lcp-lbc-preview${expanded ? " lcp-expanded" : ""}`,
+        role: "button",
+        tabIndex: 0,
+        "aria-expanded": expanded,
+        title: expanded ? "Click to collapse" : "Click to show everything",
+        onClick: togglePreview,
+        onKeyDown: (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setExpanded((value) => !value);
+          }
+        },
+        children: expanded ? preview : clip(preview, 140)
+      }, undefined, false, undefined, this),
+      warning && /* @__PURE__ */ a2("button", {
+        type: "button",
+        class: "lcp-lbc-warning",
+        onClick: () => change.action !== "delete" && setPanel(true),
+        title: change.action === "delete" ? undefined : "Open the editor",
+        children: [
+          "⚠ ",
+          warning
+        ]
+      }, undefined, true, undefined, this),
+      panel && /* @__PURE__ */ a2(EditPanel2, {
+        change,
+        onEdit
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function EditPanel2({ change, onEdit }) {
+  const [indicesText, setIndicesText] = d2((change.msg_indices ?? []).join(", "));
+  const action = change.action;
+  const patches = change.patches ?? [];
+  const pairs = change.replacements ?? [];
+  const setPatch = (index, part, value) => onEdit({ patches: patches.map((patch, i) => i === index ? part === "search" ? { ...patch, search: value, anchor: undefined } : { ...patch, replace: value } : patch) });
+  const setPair = (index, part, value) => onEdit({ replacements: pairs.map((pair, i) => i === index ? part === "search" ? { ...pair, search: value, anchor: undefined } : { ...pair, replace: value } : pair) });
+  const range = change.msg_range;
+  const setRange = (at, text) => {
+    if (!range || !/^\d+$/.test(text.trim()))
+      return;
+    const next = [range[0], range[1]];
+    next[at] = Number(text.trim());
+    onEdit({ msg_range: next });
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-lbc-panel",
+    children: [
+      action === "rename_chat" && /* @__PURE__ */ a2("label", {
+        class: "lcp-lbc-label",
+        children: [
+          "New name",
+          /* @__PURE__ */ a2("input", {
+            class: "lcp-input",
+            type: "text",
+            value: change.name ?? "",
+            onInput: (e) => onEdit({ name: e.target.value })
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      action !== "rename_chat" && change.msg_indices ? /* @__PURE__ */ a2("label", {
+        class: "lcp-lbc-label",
+        children: [
+          "Message indices (comma-separated)",
+          /* @__PURE__ */ a2("input", {
+            class: "lcp-input",
+            type: "text",
+            value: indicesText,
+            onInput: (e) => {
+              const text = e.target.value;
+              setIndicesText(text);
+              onEdit({ msg_indices: parseIndexList(text) });
+            }
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this) : action !== "rename_chat" && range ? /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-label",
+        children: [
+          "Message range (start - end)",
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-lbc-rangerow",
+            children: [
+              /* @__PURE__ */ a2("input", {
+                class: "lcp-input lcp-number",
+                type: "number",
+                min: 0,
+                "aria-label": "Range start",
+                value: range[0],
+                onInput: (e) => setRange(0, e.target.value)
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("span", {
+                children: "-"
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("input", {
+                class: "lcp-input lcp-number",
+                type: "number",
+                min: 0,
+                "aria-label": "Range end",
+                value: range[1],
+                onInput: (e) => setRange(1, e.target.value)
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this) : action !== "rename_chat" ? /* @__PURE__ */ a2("label", {
+        class: "lcp-lbc-label",
+        children: [
+          action === "add" ? "Insert before message (empty = append at the end)" : "Message index",
+          /* @__PURE__ */ a2("input", {
+            class: "lcp-input lcp-number",
+            type: "number",
+            min: 0,
+            value: change.msg_index ?? "",
+            onInput: (e) => onEdit(indexPatch(e.target.value))
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this) : null,
+      action === "add" && /* @__PURE__ */ a2("label", {
+        class: "lcp-lbc-label",
+        children: [
+          "Role",
+          /* @__PURE__ */ a2("select", {
+            class: "lcp-input lcp-select",
+            value: change.role ?? "assistant",
+            onChange: (e) => onEdit({ role: e.target.value }),
+            children: [
+              /* @__PURE__ */ a2("option", {
+                value: "user",
+                children: "user"
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("option", {
+                value: "assistant",
+                children: "assistant"
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("option", {
+                value: "system",
+                children: "system"
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      (action === "add" || action === "overwrite" || action === "prepend" || action === "append") && /* @__PURE__ */ a2("label", {
+        class: "lcp-lbc-label",
+        children: [
+          "Content",
+          /* @__PURE__ */ a2("textarea", {
+            class: "lcp-input lcp-textarea",
+            rows: 5,
+            value: change.content ?? "",
+            onInput: (e) => onEdit({ content: e.target.value })
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      action === "replace" && /* @__PURE__ */ a2($, {
+        children: [
+          patches.map((patch, index) => /* @__PURE__ */ a2("div", {
+            class: "lcp-lbc-patch",
+            children: [
+              /* @__PURE__ */ a2("div", {
+                class: "lcp-lbc-patchhead",
+                children: [
+                  /* @__PURE__ */ a2("span", {
+                    class: "lcp-lbc-label",
+                    children: [
+                      "Patch ",
+                      index + 1
+                    ]
+                  }, undefined, true, undefined, this),
+                  patches.length > 1 && /* @__PURE__ */ a2("button", {
+                    type: "button",
+                    class: "lcp-linkbtn lcp-danger",
+                    onClick: () => onEdit({ patches: patches.filter((_, i) => i !== index) }),
+                    children: [
+                      /* @__PURE__ */ a2(Icon, {
+                        name: "x",
+                        size: 12
+                      }, undefined, false, undefined, this),
+                      " Remove"
+                    ]
+                  }, undefined, true, undefined, this)
+                ]
+              }, undefined, true, undefined, this),
+              /* @__PURE__ */ a2("label", {
+                class: "lcp-lbc-label",
+                children: [
+                  "Anchor",
+                  /* @__PURE__ */ a2("textarea", {
+                    class: "lcp-input lcp-textarea",
+                    rows: 2,
+                    placeholder: "first unique words || last unique words",
+                    value: patch.search,
+                    onInput: (e) => setPatch(index, "search", e.target.value)
+                  }, undefined, false, undefined, this)
+                ]
+              }, undefined, true, undefined, this),
+              /* @__PURE__ */ a2("label", {
+                class: "lcp-lbc-label",
+                children: [
+                  "Replace",
+                  /* @__PURE__ */ a2("textarea", {
+                    class: "lcp-input lcp-textarea",
+                    rows: 2,
+                    value: patch.replace,
+                    onInput: (e) => setPatch(index, "replace", e.target.value)
+                  }, undefined, false, undefined, this)
+                ]
+              }, undefined, true, undefined, this)
+            ]
+          }, index, true, undefined, this)),
+          /* @__PURE__ */ a2("div", {
+            children: /* @__PURE__ */ a2("button", {
+              type: "button",
+              class: "lcp-btn lcp-small-btn",
+              onClick: () => onEdit({ patches: [...patches, { search: "", replace: "" }] }),
+              children: [
+                /* @__PURE__ */ a2(Icon, {
+                  name: "plus",
+                  size: 12
+                }, undefined, false, undefined, this),
+                " Add patch"
+              ]
+            }, undefined, true, undefined, this)
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      action === "bulk_replace" && pairs.map((pair, index) => /* @__PURE__ */ a2("div", {
+        class: "lcp-lbc-patch",
+        children: [
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Replace pair ",
+              index + 1,
+              ": anchor",
+              /* @__PURE__ */ a2("textarea", {
+                class: "lcp-input lcp-textarea",
+                rows: 2,
+                value: pair.search,
+                onInput: (e) => setPair(index, "search", e.target.value)
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Replace",
+              /* @__PURE__ */ a2("textarea", {
+                class: "lcp-input lcp-textarea",
+                rows: 2,
+                value: pair.replace,
+                onInput: (e) => setPair(index, "replace", e.target.value)
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, index, true, undefined, this)),
+      action === "regex" && /* @__PURE__ */ a2($, {
+        children: [
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Regex pattern",
+              /* @__PURE__ */ a2("input", {
+                class: "lcp-input",
+                type: "text",
+                value: change.regex ?? "",
+                onInput: (e) => onEdit({ regex: e.target.value })
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("label", {
+            class: "lcp-lbc-label",
+            children: [
+              "Replace",
+              /* @__PURE__ */ a2("input", {
+                class: "lcp-input",
+                type: "text",
+                value: change.replace ?? "",
+                onInput: (e) => onEdit({ replace: e.target.value })
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/history-lines.tsx
+var GLYPHS = { accepted: "✓", rejected: "✕", other: "·" };
+var WORDS = { accepted: "Applied", rejected: "Rejected", other: "Dismissed" };
+function HistoryLines({ lines }) {
+  if (!lines.length)
+    return null;
+  return /* @__PURE__ */ a2("details", {
+    class: "lcp-history",
+    children: [
+      /* @__PURE__ */ a2("summary", {
+        children: /* @__PURE__ */ a2("span", {
+          class: "lcp-history-label",
+          children: historySummary(lines)
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2("ul", {
+        class: "lcp-history-list",
+        children: lines.map((line, index) => {
+          const tone = historyTone(line);
+          return /* @__PURE__ */ a2("li", {
+            class: `lcp-history-${tone}`,
+            children: [
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-history-glyph",
+                role: "img",
+                "aria-label": WORDS[tone],
+                children: GLYPHS[tone]
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("span", {
+                children: historyLineText(line)
+              }, undefined, false, undefined, this)
+            ]
+          }, index, true, undefined, this);
+        })
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
 // src/frontend/components/proposal-card.tsx
 var NEW_BOOK = "__lcp_new_book__";
 var OUTLET_NOTE = "Lumiverse's roleplay does not use outlet entries; Copilot still sees them.";
@@ -8376,7 +10682,7 @@ function ProposalCard({ msgId, swipeIndex, changes }) {
   const [created, setCreated] = d2([]);
   const itemsRef = T2(items);
   itemsRef.current = items;
-  const inflight = T2(new WeakSet);
+  const inflight = T2(new Set);
   const timers = T2(new Map);
   const parsedKey = changes.map(changeKey).join("|");
   const latestChanges = T2(changes);
@@ -8414,6 +10720,9 @@ function ProposalCard({ msgId, swipeIndex, changes }) {
       }));
     } catch {
       setItems((prev) => prev.map((item) => matches(item) >= 0 && item.validation === undefined ? { ...item, validation: null } : item));
+    } finally {
+      for (const s of sent)
+        inflight.current.delete(s.change);
     }
   };
   A2(() => {
@@ -8443,7 +10752,7 @@ function ProposalCard({ msgId, swipeIndex, changes }) {
   const run = async (mode) => {
     if (busy)
       return;
-    const plan = planResolve(items, mode);
+    const plan = planResolve2(items, mode);
     if (!plan.apply.length && !plan.reject.length && !plan.dismiss.length)
       return;
     setBusy(true);
@@ -8732,14 +11041,14 @@ function CardItemView({ item, busy, bookNames, onEdit, onApply, onReject, onNewB
           warning
         ]
       }, undefined, true, undefined, this),
-      panel && change.action !== "delete" && /* @__PURE__ */ a2(EditPanel, {
+      panel && change.action !== "delete" && /* @__PURE__ */ a2(EditPanel3, {
         change,
         onEdit
       }, undefined, false, undefined, this)
     ]
   }, undefined, true, undefined, this);
 }
-function EditPanel({ change, onEdit }) {
+function EditPanel3({ change, onEdit }) {
   const [keysText, setKeysText] = d2(change.triggers ? change.triggers.join(", ") : "");
   const isPatch = change.action === "patch";
   const setPatch = (index, part, value) => onEdit({ patches: (change.patches ?? []).map((patch, i) => i === index ? { ...patch, [part]: value } : patch) }, part === "search" ? "later" : undefined);
@@ -8869,8 +11178,22 @@ function MessageView({ msg, live, isLastAssistant, busy }) {
   const swipeTotal = msg.swipes?.length ?? 1;
   const swipeIndex = msg.swipeIndex ?? 0;
   const showSwipes = !isUser && (swipeTotal > 1 || isLastAssistant);
-  const proposal = !isUser && !streaming && !msg.pending && !msg.error && !editing ? parseLBChangesFromText(parts.content) : null;
-  const shownText = proposal ? stripLBChangesBlock(parts.content) : parts.content;
+  const settled = !isUser && !streaming && !msg.pending && !msg.error && !editing;
+  const proposal = settled ? parseLBChangesFromText(parts.content) : null;
+  const charChanges = settled ? parseCharChangesFromText(parts.content) : null;
+  const creation = settled ? parseCharCreationFromText(parts.content) : null;
+  const chatChanges = settled ? parseChatChangesFromText(parts.content) : null;
+  const hasCards = !!(proposal || charChanges || creation || chatChanges);
+  let shownText = parts.content;
+  if (proposal)
+    shownText = stripLBChangesBlock(shownText);
+  if (charChanges)
+    shownText = stripCharChangesBlock(shownText);
+  if (creation)
+    shownText = stripCharCreationBlock(shownText);
+  if (chatChanges)
+    shownText = stripChatChangesBlock(shownText);
+  const cardSwipe = msg.swipes?.length ? swipeIndex : undefined;
   const historyLines = (msg.swipes?.length ? msg.swipes[swipeIndex]?.historyLines : msg.historyLines) ?? [];
   A2(() => {
     const el = area.current;
@@ -8958,7 +11281,7 @@ function MessageView({ msg, live, isLastAssistant, busy }) {
             children: msg.content
           }, undefined, false, undefined, this) : shownText ? /* @__PURE__ */ a2(Markdown, {
             text: shownText
-          }, undefined, false, undefined, this) : proposal ? null : streaming ? /* @__PURE__ */ a2("div", {
+          }, undefined, false, undefined, this) : hasCards ? null : streaming ? /* @__PURE__ */ a2("div", {
             class: "lcp-typing",
             "aria-label": "Generating",
             children: [
@@ -8972,9 +11295,24 @@ function MessageView({ msg, live, isLastAssistant, busy }) {
           }, undefined, false, undefined, this) : null,
           proposal && /* @__PURE__ */ a2(ProposalCard, {
             msgId: msg.id,
-            swipeIndex: msg.swipes?.length ? swipeIndex : undefined,
+            swipeIndex: cardSwipe,
             changes: proposal
           }, `${msg.id}:${swipeIndex}`, false, undefined, this),
+          charChanges && /* @__PURE__ */ a2(CharacterProposals, {
+            msgId: msg.id,
+            swipeIndex: cardSwipe,
+            changes: charChanges
+          }, `${msg.id}:${swipeIndex}:char`, false, undefined, this),
+          creation && /* @__PURE__ */ a2(CharCreationCard, {
+            msgId: msg.id,
+            swipeIndex: cardSwipe,
+            data: creation
+          }, `${msg.id}:${swipeIndex}:${creationKey(creation)}`, false, undefined, this),
+          chatChanges && /* @__PURE__ */ a2(ChatEditCard, {
+            msgId: msg.id,
+            swipeIndex: cardSwipe,
+            changes: chatChanges
+          }, `${msg.id}:${swipeIndex}:chat`, false, undefined, this),
           streaming && parts.content && /* @__PURE__ */ a2("span", {
             class: "lcp-cursor",
             "aria-hidden": "true"
@@ -9235,6 +11573,34 @@ var LOREBOOK_PROMPT_FIELD = {
   hint: "Empty uses the default. {{active_lorebooks}} and {{lorebook_output}} are placeholders filled in when the prompt is sent.",
   rows: 8,
   defaultText: DEFAULT_LB_MANAGE_PROMPT
+};
+var CHAR_EDIT_FIELD = {
+  key: "charEditAIEnabled",
+  kind: "toggle",
+  label: "AI character edits",
+  hint: "Let Copilot propose changes to character cards, and new characters, that you can apply from a card."
+};
+var CHAR_EDIT_PROMPT_FIELD = {
+  key: "charEditPrompt",
+  kind: "defaultText",
+  label: "Character edit prompt",
+  hint: "Empty uses the default. {{char_edit_fields}}, {{char_edit_format}} and {{char_create_format}} are placeholders filled in when the prompt is sent.",
+  rows: 8,
+  defaultText: DEFAULT_CHAR_EDIT_DIRECTIVE.trim()
+};
+var CHAT_EDIT_FIELD = {
+  key: "chatEditAIEnabled",
+  kind: "toggle",
+  label: "AI chat edits",
+  hint: "Let Copilot propose changes to the roleplay chat itself that you can apply from a card."
+};
+var CHAT_EDIT_PROMPT_FIELD = {
+  key: "chatEditPrompt",
+  kind: "defaultText",
+  label: "Chat edit prompt",
+  hint: "Empty uses the default. {{chat_edit_format}} and {{active_chat_ids}} are placeholders filled in when the prompt is sent.",
+  rows: 8,
+  defaultText: DEFAULT_CHAT_EDIT_DIRECTIVE.trim()
 };
 var SYSTEM_PROMPT_FIELD = { key: "systemPrompt", kind: "systemPrompt", label: "System prompt", hint: "Instructions for Copilot itself.", rows: 8 };
 var OVERRIDE_FIELDS = [
@@ -9915,6 +12281,55 @@ function GlobalTab() {
           }, undefined, false, undefined, this)
         ]
       }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2(Section, {
+        title: "Characters and chat edits",
+        children: [
+          /* @__PURE__ */ a2(FieldControl, {
+            def: CHAR_EDIT_FIELD,
+            value: settings.charEditAIEnabled,
+            onChange: change("charEditAIEnabled"),
+            connections
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(FieldControl, {
+            def: CHAR_EDIT_PROMPT_FIELD,
+            value: settings.charEditPrompt,
+            onChange: change("charEditPrompt"),
+            connections
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-btn-row",
+            children: /* @__PURE__ */ a2("button", {
+              type: "button",
+              class: "lcp-btn",
+              disabled: !settings.charEditPrompt,
+              onClick: () => controller.updateSettings({ charEditPrompt: "" }),
+              children: "Reset to default"
+            }, undefined, false, undefined, this)
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(FieldControl, {
+            def: CHAT_EDIT_FIELD,
+            value: settings.chatEditAIEnabled,
+            onChange: change("chatEditAIEnabled"),
+            connections
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2(FieldControl, {
+            def: CHAT_EDIT_PROMPT_FIELD,
+            value: settings.chatEditPrompt,
+            onChange: change("chatEditPrompt"),
+            connections
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-btn-row",
+            children: /* @__PURE__ */ a2("button", {
+              type: "button",
+              class: "lcp-btn",
+              disabled: !settings.chatEditPrompt,
+              onClick: () => controller.updateSettings({ chatEditPrompt: "" }),
+              children: "Reset to default"
+            }, undefined, false, undefined, this)
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
       /* @__PURE__ */ a2(PromptSection, {}, undefined, false, undefined, this),
       /* @__PURE__ */ a2(QuickPromptsSection, {}, undefined, false, undefined, this),
       /* @__PURE__ */ a2(WindowSection, {}, undefined, false, undefined, this)
@@ -10066,6 +12481,759 @@ function SettingsPanel() {
         class: "lcp-settings-scroll",
         children: tab === "global" ? /* @__PURE__ */ a2(GlobalTab, {}, undefined, false, undefined, this) : /* @__PURE__ */ a2(SessionTab, {}, undefined, false, undefined, this)
       }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/lib/char-manager.ts
+var PERSONA_ID = "__persona__";
+var INFO_GROUPS = [
+  {
+    title: "Identity",
+    fields: [
+      { key: "name", label: "Name", multiline: false },
+      { key: "tags", label: "Tags", multiline: false },
+      { key: "description", label: "Description", multiline: true },
+      { key: "personality", label: "Personality", multiline: true }
+    ]
+  },
+  {
+    title: "Scene",
+    fields: [
+      { key: "scenario", label: "Scenario", multiline: true },
+      { key: "first_mes", label: "First Message", multiline: true },
+      { key: "mes_example", label: "Example Dialogue", multiline: true }
+    ]
+  },
+  {
+    title: "Advanced",
+    fields: [
+      { key: "creator_notes", label: "Creator Notes", multiline: true },
+      { key: "depth_prompt", label: "Character Note", multiline: true },
+      { key: "system_prompt", label: "Main Prompt Override", multiline: true },
+      { key: "post_history_instructions", label: "Post-History Instructions", multiline: true }
+    ]
+  }
+];
+var PERSONA_FIELD = { key: "user_persona", label: "Persona Description", multiline: true };
+function entityTexts(entity, isPersona) {
+  if (!entity)
+    return {};
+  if (isPersona)
+    return { user_persona: entity.description };
+  const values = entity.values;
+  const out = {};
+  for (const group of INFO_GROUPS)
+    for (const field of group.fields)
+      out[field.key] = values[field.key];
+  return out;
+}
+var hasUnsavedEdits = (all) => Object.values(all).some((edits) => !!edits && Object.keys(edits).length > 0);
+function withEdit(edits, baseline, key, value) {
+  const next = { ...edits };
+  if (value === (baseline[key] ?? ""))
+    delete next[key];
+  else
+    next[key] = value;
+  return next;
+}
+function dirtyEdits(edits, baseline) {
+  const out = {};
+  for (const [key, value] of Object.entries(edits))
+    if (value !== (baseline[key] ?? ""))
+      out[key] = value;
+  return out;
+}
+function totalTokens(entity, isPersona, edits = {}) {
+  if (!entity)
+    return 0;
+  if (isPersona)
+    return estimateTokens(edits.user_persona ?? entity.description);
+  const values = entity.values;
+  const keys = ["description", "personality", "scenario", "first_mes", "mes_example", "system_prompt", "post_history_instructions"];
+  return estimateTokens(keys.map((key) => edits[key] ?? values[key]).join(`
+`));
+}
+function withExcluded(excluded, id, included) {
+  const rest = excluded.filter((item) => item !== id);
+  return included ? rest : [...rest, id];
+}
+var OVERRIDE_ROWS = [
+  "tags",
+  "description",
+  "personality",
+  "scenario",
+  "first_mes",
+  "mes_example",
+  "creator_notes",
+  "depth_prompt",
+  "system_prompt",
+  "post_history_instructions",
+  "alternate_greetings"
+].map((field) => ({ field, label: fieldLabel(field) }));
+function fieldDefault(settings, field) {
+  return isCharFieldIncluded({ ...settings, charMgrFieldOverrides: {} }, "", field);
+}
+function withFieldOverride(map, characterId, field, value, defaultValue) {
+  const next = { ...map };
+  const own = { ...map[characterId] ?? {} };
+  if (value === undefined || value === defaultValue)
+    delete own[field];
+  else
+    own[field] = value;
+  if (Object.keys(own).length)
+    next[characterId] = own;
+  else
+    delete next[characterId];
+  return next;
+}
+function selectedGreetings(count, configured) {
+  const all = configured === undefined;
+  return Array.from({ length: count }, (_, i) => all || configured.includes(i));
+}
+function toggleGreeting(count, configured, index, on) {
+  const now = new Set(selectedGreetings(count, configured).flatMap((selected, i) => selected ? [i] : []));
+  if (on)
+    now.add(index);
+  else
+    now.delete(index);
+  return [...now].sort((a, b) => a - b);
+}
+function greetingLabel(index, text) {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return `#${index + 1}: ${flat.length > 80 ? `${flat.slice(0, 80)}…` : flat}`;
+}
+
+// src/frontend/components/character-detail.tsx
+function Avatar({ url, name }) {
+  const [failed, setFailed] = d2(false);
+  return url && !failed ? /* @__PURE__ */ a2("img", {
+    class: "lcp-cm-avatar",
+    src: url,
+    alt: "",
+    loading: "lazy",
+    onError: () => setFailed(true)
+  }, undefined, false, undefined, this) : /* @__PURE__ */ a2("span", {
+    class: "lcp-cm-avatar lcp-cm-avatar-blank",
+    "aria-hidden": "true",
+    children: name.slice(0, 1).toUpperCase()
+  }, undefined, false, undefined, this);
+}
+function CharacterDetail({ entity, isPersona, edits, tab, onTab, onEdits, onSave }) {
+  const [busy, setBusy] = d2(false);
+  const texts = entityTexts(entity, isPersona);
+  const dirty = dirtyEdits(edits, texts);
+  const isDirty = Object.keys(dirty).length > 0;
+  const editsRef = T2(edits);
+  editsRef.current = edits;
+  const shownTab = isPersona ? "info" : tab;
+  const save = async () => {
+    if (!isDirty || busy)
+      return;
+    const sent = dirty;
+    setBusy(true);
+    const ok = await onSave(sent);
+    setBusy(false);
+    if (!ok)
+      return;
+    const rest = {};
+    for (const [key, value] of Object.entries(editsRef.current))
+      if (sent[key] !== value)
+        rest[key] = value;
+    onEdits(rest);
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-cd",
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-cd-banner",
+        children: [
+          /* @__PURE__ */ a2(Avatar, {
+            url: entity.avatarUrl,
+            name: entity.name
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("div", {
+            class: "lcp-cd-title",
+            children: [
+              /* @__PURE__ */ a2("strong", {
+                title: entity.name,
+                children: entity.name
+              }, undefined, false, undefined, this),
+              /* @__PURE__ */ a2("span", {
+                class: "lcp-muted",
+                children: [
+                  "~",
+                  totalTokens(entity, isPersona, dirty),
+                  " tokens"
+                ]
+              }, undefined, true, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          shownTab === "info" && /* @__PURE__ */ a2("div", {
+            class: "lcp-cd-actions",
+            children: [
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                class: "lcp-btn lcp-primary",
+                disabled: !isDirty || busy,
+                onClick: () => void save(),
+                children: [
+                  /* @__PURE__ */ a2(Icon, {
+                    name: "save",
+                    size: 13
+                  }, undefined, false, undefined, this),
+                  " Save"
+                ]
+              }, undefined, true, undefined, this),
+              /* @__PURE__ */ a2("button", {
+                type: "button",
+                class: "lcp-btn",
+                disabled: !isDirty || busy,
+                onClick: () => onEdits({}),
+                children: [
+                  /* @__PURE__ */ a2(Icon, {
+                    name: "rotateCcw",
+                    size: 13
+                  }, undefined, false, undefined, this),
+                  " Revert"
+                ]
+              }, undefined, true, undefined, this)
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-tabs",
+        role: "tablist",
+        children: [
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            role: "tab",
+            "aria-selected": shownTab === "info",
+            class: `lcp-tab${shownTab === "info" ? " lcp-active" : ""}`,
+            onClick: () => onTab("info"),
+            children: "Current info"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            role: "tab",
+            "aria-selected": shownTab === "overrides",
+            class: `lcp-tab${shownTab === "overrides" ? " lcp-active" : ""}`,
+            disabled: isPersona,
+            title: isPersona ? "Adding the persona to context is managed in the global settings." : undefined,
+            onClick: () => onTab("overrides"),
+            children: "Overrides"
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-cd-scroll",
+        children: shownTab === "info" ? /* @__PURE__ */ a2(InfoTab, {
+          isPersona,
+          texts,
+          edits,
+          busy,
+          onEdit: (key, value) => onEdits(withEdit(edits, texts, key, value))
+        }, undefined, false, undefined, this) : /* @__PURE__ */ a2(OverridesTab, {
+          entity
+        }, undefined, false, undefined, this)
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function InfoTab({ isPersona, texts, edits, busy, onEdit }) {
+  const groups = isPersona ? [{ title: "Identity", fields: [PERSONA_FIELD] }] : INFO_GROUPS;
+  return /* @__PURE__ */ a2($, {
+    children: groups.map((group) => /* @__PURE__ */ a2("section", {
+      class: "lcp-cd-group",
+      children: [
+        /* @__PURE__ */ a2("h4", {
+          children: group.title
+        }, undefined, false, undefined, this),
+        group.fields.map((field) => /* @__PURE__ */ a2(FieldRow, {
+          field,
+          value: edits[field.key] ?? texts[field.key] ?? "",
+          dirty: edits[field.key] !== undefined,
+          busy,
+          onChange: (value) => onEdit(field.key, value)
+        }, field.key, false, undefined, this))
+      ]
+    }, group.title, true, undefined, this))
+  }, undefined, false, undefined, this);
+}
+function FieldRow({ field, value, dirty, busy, onChange }) {
+  return /* @__PURE__ */ a2("label", {
+    class: `lcp-lbc-label lcp-cd-field${dirty ? " lcp-dirty-field" : ""}`,
+    children: [
+      /* @__PURE__ */ a2("span", {
+        class: "lcp-cd-fieldhead",
+        children: [
+          /* @__PURE__ */ a2("span", {
+            children: field.label
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-cd-tokens",
+            children: [
+              "~",
+              estimateTokens(value),
+              " tkns"
+            ]
+          }, undefined, true, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      field.multiline ? /* @__PURE__ */ a2("textarea", {
+        class: "lcp-input lcp-textarea",
+        rows: 5,
+        value,
+        disabled: busy,
+        onInput: (e) => onChange(e.target.value)
+      }, undefined, false, undefined, this) : /* @__PURE__ */ a2("input", {
+        class: "lcp-input",
+        type: "text",
+        value,
+        disabled: busy,
+        onInput: (e) => onChange(e.target.value)
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function OverridesTab({ entity }) {
+  const controller = useController();
+  const { settings } = useAppState();
+  const eff = effectiveSettings(settings, controller.env.activeSession()?.overrides);
+  const perChar = settings.charMgrFieldOverrides[entity.id] ?? {};
+  const write = (field, value) => controller.updateSettings({ charMgrFieldOverrides: withFieldOverride(settings.charMgrFieldOverrides, entity.id, field, value, fieldDefault(eff, field)) });
+  return /* @__PURE__ */ a2($, {
+    children: [
+      /* @__PURE__ */ a2("p", {
+        class: "lcp-muted lcp-note",
+        children: [
+          "Override which fields of ",
+          entity.name,
+          " are sent to the AI context. A field without an override follows the settings."
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-cd-ovlist",
+        children: OVERRIDE_ROWS.map(({ field, label }) => {
+          const def = fieldDefault(eff, field);
+          const override = perChar[field];
+          const checked = override ?? def;
+          return /* @__PURE__ */ a2("div", {
+            class: `lcp-cd-ov${override !== undefined ? " lcp-overridden" : ""}`,
+            children: [
+              /* @__PURE__ */ a2("div", {
+                class: "lcp-cd-ovrow",
+                children: [
+                  /* @__PURE__ */ a2("label", {
+                    class: "lcp-cd-ovlabel",
+                    children: [
+                      /* @__PURE__ */ a2("input", {
+                        type: "checkbox",
+                        checked,
+                        onChange: (e) => write(field, e.target.checked)
+                      }, undefined, false, undefined, this),
+                      /* @__PURE__ */ a2("span", {
+                        children: label
+                      }, undefined, false, undefined, this)
+                    ]
+                  }, undefined, true, undefined, this),
+                  /* @__PURE__ */ a2("span", {
+                    class: "lcp-muted lcp-cd-ovdefault",
+                    title: "The value without an override: this session's switch, else the global one.",
+                    children: [
+                      "Default: ",
+                      def ? "sent" : "not sent"
+                    ]
+                  }, undefined, true, undefined, this),
+                  /* @__PURE__ */ a2(IconButton, {
+                    icon: "rotateCcw",
+                    size: 13,
+                    class: "lcp-small",
+                    title: "Clear the override",
+                    disabled: override === undefined,
+                    onClick: () => write(field, undefined)
+                  }, undefined, false, undefined, this)
+                ]
+              }, undefined, true, undefined, this),
+              field === "alternate_greetings" && (checked ? /* @__PURE__ */ a2(GreetingPicker, {
+                entity
+              }, undefined, false, undefined, this) : /* @__PURE__ */ a2("p", {
+                class: "lcp-muted lcp-cd-pickernote",
+                children: "Turn this field on to choose which greetings are sent."
+              }, undefined, false, undefined, this))
+            ]
+          }, field, true, undefined, this);
+        })
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+function GreetingPicker({ entity }) {
+  const controller = useController();
+  const { settings } = useAppState();
+  const greetings = entity.values.alternate_greetings;
+  const configured = settings.altGreetingIndices[entity.id];
+  if (!greetings.length)
+    return /* @__PURE__ */ a2("p", {
+      class: "lcp-muted lcp-cd-pickernote",
+      children: /* @__PURE__ */ a2("em", {
+        children: "No alternate greetings found for this character."
+      }, undefined, false, undefined, this)
+    }, undefined, false, undefined, this);
+  const on = selectedGreetings(greetings.length, configured);
+  const all = on.every(Boolean);
+  const write = (indices) => {
+    const next = { ...settings.altGreetingIndices };
+    if (indices === undefined)
+      delete next[entity.id];
+    else
+      next[entity.id] = indices;
+    controller.updateSettings({ altGreetingIndices: next });
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-cd-picker",
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-cd-pickerhead",
+        children: [
+          /* @__PURE__ */ a2("span", {
+            class: "lcp-muted",
+            children: "Which greetings to include:"
+          }, undefined, false, undefined, this),
+          /* @__PURE__ */ a2("button", {
+            type: "button",
+            class: "lcp-btn lcp-small-btn",
+            onClick: () => write(all ? [] : undefined),
+            children: all ? "Deselect all" : "Select all"
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-cd-pickerlist",
+        children: greetings.map((text, index) => /* @__PURE__ */ a2("label", {
+          class: "lcp-cd-greeting",
+          children: [
+            /* @__PURE__ */ a2("input", {
+              type: "checkbox",
+              checked: on[index],
+              onChange: (e) => write(toggleGreeting(greetings.length, configured, index, e.target.checked))
+            }, undefined, false, undefined, this),
+            /* @__PURE__ */ a2("span", {
+              children: greetingLabel(index, text)
+            }, undefined, false, undefined, this)
+          ]
+        }, index, true, undefined, this))
+      }, undefined, false, undefined, this)
+    ]
+  }, undefined, true, undefined, this);
+}
+
+// src/frontend/components/character-manager.tsx
+var EVENT_DELAY_MS2 = 300;
+var memory = {
+  chatId: null,
+  edits: {},
+  names: {},
+  selected: null,
+  tab: "info"
+};
+var current = null;
+function resetMemory(chatId) {
+  memory.chatId = chatId;
+  memory.edits = {};
+  memory.names = {};
+  memory.selected = null;
+}
+async function saveEntity(controller, chatId, entityId, values) {
+  return controller.env.api.call("character.save", {
+    chatId,
+    target: entityId === PERSONA_ID ? { kind: "persona" } : { kind: "character", id: entityId },
+    values
+  });
+}
+var pendingOf = () => ({ chatId: memory.chatId, edits: memory.edits, names: memory.names });
+var settling = Promise.resolve();
+async function settle(controller, pending) {
+  const { chatId, edits: all, names } = pending;
+  if (!chatId)
+    return;
+  for (const entityId of Object.keys(all)) {
+    const edits = all[entityId];
+    if (!edits || !Object.keys(edits).length)
+      continue;
+    const name = names[entityId] || "this character";
+    const save = await controller.env.confirm({ title: "Unsaved changes", message: `Save changes to ${name}?`, confirmLabel: "Save", cancelLabel: "Discard" });
+    if (!save) {
+      delete all[entityId];
+      continue;
+    }
+    try {
+      await saveEntity(controller, chatId, entityId, edits);
+      delete all[entityId];
+      controller.env.toast(`Saved ${name}.`, "success");
+    } catch (error) {
+      const kept = all === memory.edits ? "The changes are kept for the next time the Character Manager opens." : "The changes were discarded.";
+      controller.env.toast(`Failed to save ${name}: ${errorMessage(error)} ${kept}`);
+    }
+  }
+}
+function settleUnsaved(controller, pending) {
+  settling = settling.then(() => settle(controller, pending)).catch(() => {
+    return;
+  });
+}
+function moveMemory(controller, chatId) {
+  if (memory.chatId === chatId)
+    return false;
+  const old = pendingOf();
+  resetMemory(chatId);
+  if (hasUnsavedEdits(old.edits))
+    settleUnsaved(controller, old);
+  return true;
+}
+function openCharacterManager(controller) {
+  if (current)
+    return;
+  const chatId = controller.store.get().chatId;
+  moveMemory(controller, chatId);
+  current = openHostModal(controller, { title: "Character Manager", width: 940, maxHeight: 760 }, () => /* @__PURE__ */ a2(CharacterManager, {}, undefined, false, undefined, this), () => {
+    current = null;
+    settleUnsaved(controller, pendingOf());
+  });
+}
+function CharacterManager() {
+  const controller = useController();
+  const { settings, chatId } = useAppState();
+  const { api } = controller.env;
+  const [data, setData] = d2(null);
+  const [error, setError] = d2(null);
+  const [selectedId, setSelectedId] = d2(memory.selected);
+  const [notice, setNotice] = d2(null);
+  const [, bump] = _2((n) => n + 1, 0);
+  const noticeTimer = T2(null);
+  const seq = T2(0);
+  const notify = (text, isError = false) => {
+    if (noticeTimer.current)
+      clearTimeout(noticeTimer.current);
+    setNotice({ text, error: isError });
+    noticeTimer.current = setTimeout(() => setNotice(null), isError ? 8000 : 3500);
+  };
+  A2(() => () => noticeTimer.current && clearTimeout(noticeTimer.current), []);
+  const load = async () => {
+    const target = controller.env.target();
+    if (!target) {
+      setData(null);
+      return;
+    }
+    const token = ++seq.current;
+    try {
+      const result = await api.call("character.entities", { chatId: target.chatId });
+      if (token !== seq.current || controller.store.get().chatId !== target.chatId)
+        return;
+      setData(result);
+      setError(null);
+    } catch (e) {
+      if (token === seq.current)
+        setError(errorMessage(e));
+    }
+  };
+  const loadRef = T2(load);
+  loadRef.current = load;
+  A2(() => {
+    if (moveMemory(controller, chatId)) {
+      setSelectedId(null);
+      bump(0);
+    }
+    setData(null);
+    loadRef.current();
+  }, [chatId]);
+  A2(() => {
+    let timer = null;
+    const off = controller.env.rpc.onEvent("character.changed", () => {
+      if (timer)
+        clearTimeout(timer);
+      timer = setTimeout(() => void loadRef.current(), EVENT_DELAY_MS2);
+    });
+    return () => {
+      off();
+      if (timer)
+        clearTimeout(timer);
+    };
+  }, [controller]);
+  const characters = data?.characters ?? [];
+  const persona = data?.persona ?? null;
+  const firstId = persona ? PERSONA_ID : characters[0]?.id ?? null;
+  const openId = selectedId && (selectedId === PERSONA_ID ? persona : characters.some((c) => c.id === selectedId)) ? selectedId : firstId;
+  const openEntity = openId === PERSONA_ID ? persona : characters.find((c) => c.id === openId) ?? null;
+  const excluded = settings.charMgrExcluded;
+  const select = (id) => {
+    memory.selected = id;
+    setSelectedId(id);
+  };
+  const adopt = (result) => setData((prev) => prev && {
+    ...prev,
+    characters: result.character ? prev.characters.map((c) => c.id === result.character.id ? result.character : c) : prev.characters,
+    persona: result.persona ?? prev.persona
+  });
+  const row = (id, name, avatarUrl, isPersona) => {
+    const dirty = Object.keys(memory.edits[id] ?? {}).length > 0;
+    return /* @__PURE__ */ a2("div", {
+      class: `lcp-cm-row${id === openId ? " lcp-open" : ""}${!isPersona && excluded.includes(id) ? " lcp-excluded" : ""}`,
+      children: [
+        /* @__PURE__ */ a2("button", {
+          type: "button",
+          class: "lcp-cm-rowmain",
+          "aria-pressed": id === openId,
+          onClick: () => select(id),
+          children: [
+            /* @__PURE__ */ a2(Avatar, {
+              url: avatarUrl,
+              name
+            }, undefined, false, undefined, this),
+            /* @__PURE__ */ a2("span", {
+              class: "lcp-cm-name",
+              children: name
+            }, undefined, false, undefined, this),
+            dirty && /* @__PURE__ */ a2("span", {
+              class: "lcp-cm-dirty",
+              title: "Unsaved changes",
+              "aria-label": "Unsaved changes"
+            }, undefined, false, undefined, this)
+          ]
+        }, undefined, true, undefined, this),
+        isPersona ? /* @__PURE__ */ a2("span", {
+          class: "lcp-cm-lock",
+          title: "Adding the persona to context is managed in the global settings.",
+          children: /* @__PURE__ */ a2(Icon, {
+            name: "lock",
+            size: 13
+          }, undefined, false, undefined, this)
+        }, undefined, false, undefined, this) : /* @__PURE__ */ a2("input", {
+          type: "checkbox",
+          class: "lcp-cm-check",
+          title: "Include this character in the AI context",
+          "aria-label": `Include ${name} in the AI context`,
+          checked: !excluded.includes(id),
+          onChange: (e) => controller.updateSettings({ charMgrExcluded: withExcluded(excluded, id, e.target.checked) })
+        }, undefined, false, undefined, this)
+      ]
+    }, id, true, undefined, this);
+  };
+  return /* @__PURE__ */ a2("div", {
+    class: "lcp-cm",
+    children: [
+      /* @__PURE__ */ a2("div", {
+        class: "lcp-cm-body",
+        children: [
+          /* @__PURE__ */ a2("aside", {
+            class: "lcp-cm-list",
+            "aria-label": "Participants",
+            children: [
+              /* @__PURE__ */ a2("div", {
+                class: "lcp-lbm-sidehead",
+                children: [
+                  /* @__PURE__ */ a2("strong", {
+                    children: "Participants"
+                  }, undefined, false, undefined, this),
+                  /* @__PURE__ */ a2(IconButton, {
+                    icon: "regen",
+                    size: 14,
+                    class: "lcp-small",
+                    title: "Refresh",
+                    onClick: () => void load()
+                  }, undefined, false, undefined, this)
+                ]
+              }, undefined, true, undefined, this),
+              /* @__PURE__ */ a2("div", {
+                class: "lcp-lbm-booklist",
+                children: !chatId ? /* @__PURE__ */ a2("p", {
+                  class: "lcp-muted lcp-lbm-empty",
+                  children: "Open a chat to see its characters."
+                }, undefined, false, undefined, this) : error && !data ? /* @__PURE__ */ a2("p", {
+                  class: "lcp-error-text lcp-lbm-empty",
+                  children: error
+                }, undefined, false, undefined, this) : !data ? /* @__PURE__ */ a2("p", {
+                  class: "lcp-muted lcp-lbm-empty",
+                  children: "Loading…"
+                }, undefined, false, undefined, this) : /* @__PURE__ */ a2($, {
+                  children: [
+                    persona && row(PERSONA_ID, persona.name, persona.avatarUrl, true),
+                    characters.map((entity) => row(entity.id, entity.name, entity.avatarUrl, false)),
+                    !characters.length && /* @__PURE__ */ a2("p", {
+                      class: "lcp-muted lcp-lbm-empty",
+                      children: "No characters found in this chat."
+                    }, undefined, false, undefined, this)
+                  ]
+                }, undefined, true, undefined, this)
+              }, undefined, false, undefined, this)
+            ]
+          }, undefined, true, undefined, this),
+          /* @__PURE__ */ a2("section", {
+            class: "lcp-cm-main",
+            children: openEntity && openId ? /* @__PURE__ */ a2(CharacterDetail, {
+              chatId,
+              entity: openEntity,
+              isPersona: openId === PERSONA_ID,
+              edits: memory.edits[openId] ?? {},
+              tab: memory.tab,
+              onTab: (tab) => {
+                memory.tab = tab;
+                bump(0);
+              },
+              onEdits: (next) => {
+                if (Object.keys(next).length)
+                  memory.edits[openId] = next;
+                else
+                  delete memory.edits[openId];
+                memory.names[openId] = openEntity.name;
+                bump(0);
+              },
+              onSave: async (values) => {
+                try {
+                  const result = await saveEntity(controller, chatId, openId, values);
+                  adopt(result);
+                  notify("Saved.");
+                  return true;
+                } catch (e) {
+                  notify(`Failed: ${errorMessage(e)}`, true);
+                  return false;
+                }
+              }
+            }, openId, false, undefined, this) : /* @__PURE__ */ a2("div", {
+              class: "lcp-lbm-placeholder",
+              children: [
+                /* @__PURE__ */ a2(Icon, {
+                  name: "user",
+                  size: 26
+                }, undefined, false, undefined, this),
+                /* @__PURE__ */ a2("span", {
+                  class: "lcp-muted",
+                  children: "Select a character to view details"
+                }, undefined, false, undefined, this)
+              ]
+            }, undefined, true, undefined, this)
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this),
+      /* @__PURE__ */ a2("footer", {
+        class: "lcp-lbm-foot",
+        children: [
+          /* @__PURE__ */ a2("span", {
+            children: [
+              characters.filter((c) => !excluded.includes(c.id)).length,
+              " of ",
+              characters.length,
+              " characters in context"
+            ]
+          }, undefined, true, undefined, this),
+          notice && /* @__PURE__ */ a2("span", {
+            class: `lcp-lbm-notice${notice.error ? " lcp-error-text" : ""}`,
+            role: "status",
+            children: notice.text
+          }, undefined, false, undefined, this)
+        ]
+      }, undefined, true, undefined, this)
     ]
   }, undefined, true, undefined, this);
 }
@@ -10439,17 +13607,17 @@ function LorebookEntryDetail({ bookId, bookName, entry, override, onOverride, on
 // src/frontend/components/lorebook-manager.tsx
 var PAGE = 300;
 var SEARCH_DELAY_MS = 200;
-var EVENT_DELAY_MS = 300;
+var EVENT_DELAY_MS3 = 300;
 var remembered = { bookId: null, query: "" };
-var current = null;
+var current2 = null;
 function openLorebookManager(controller) {
-  if (current)
+  if (current2)
     return;
-  current = openHostModal(controller, { title: "Lorebook Manager", width: 940, maxHeight: 760 }, () => /* @__PURE__ */ a2(LorebookManager, {}, undefined, false, undefined, this), () => {
-    current = null;
+  current2 = openHostModal(controller, { title: "Lorebook Manager", width: 940, maxHeight: 760 }, () => /* @__PURE__ */ a2(LorebookManager, {}, undefined, false, undefined, this), () => {
+    current2 = null;
   });
 }
-function useDebounced(value, delay) {
+function useDebounced2(value, delay) {
   const [debounced, setDebounced] = d2(value);
   A2(() => {
     const timer = setTimeout(() => setDebounced(value), delay);
@@ -10476,7 +13644,7 @@ function LorebookManager() {
   const noticeTimer = T2(null);
   const overviewSeq = T2(0);
   const entriesSeq = T2(0);
-  const search = useDebounced(query, SEARCH_DELAY_MS);
+  const search = useDebounced2(query, SEARCH_DELAY_MS);
   const namingInput = T2(null);
   const bookIdRef = T2(bookId);
   bookIdRef.current = bookId;
@@ -10554,7 +13722,7 @@ function LorebookManager() {
         refreshOverview(false);
         if (bookIdRef.current && ids.some((id) => id === null || id === bookIdRef.current))
           loadEntries(bookIdRef.current);
-      }, EVENT_DELAY_MS);
+      }, EVENT_DELAY_MS3);
     });
     return () => {
       off();
@@ -11003,6 +14171,12 @@ function Toolbar() {
         title: "Lorebooks",
         disabled: !session,
         onClick: () => openLorebookManager(controller)
+      }, undefined, false, undefined, this),
+      /* @__PURE__ */ a2(IconButton, {
+        icon: "user",
+        title: "Characters",
+        disabled: !session,
+        onClick: () => openCharacterManager(controller)
       }, undefined, false, undefined, this),
       /* @__PURE__ */ a2(IconButton, {
         icon: "eye",

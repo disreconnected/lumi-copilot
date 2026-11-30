@@ -1,6 +1,6 @@
 // Field definitions shared by the Global and "This session" settings tabs.
 import type { CopilotSettings } from '../../../shared/settings';
-import { DEFAULT_LB_MANAGE_PROMPT, DEFAULT_SYSTEM_PROMPT } from '../../../shared/prompts';
+import { DEFAULT_CHAR_EDIT_DIRECTIVE, DEFAULT_CHAT_EDIT_DIRECTIVE, DEFAULT_LB_MANAGE_PROMPT, DEFAULT_SYSTEM_PROMPT } from '../../../shared/prompts';
 import type { ConnectionOption } from '../../controller/types';
 import { Field, NumberField, SelectField, TextAreaField, Toggle } from '../ui';
 import type { ComponentChildren } from 'preact';
@@ -52,6 +52,39 @@ export const LOREBOOK_PROMPT_FIELD: FieldDef = {
     hint: 'Empty uses the default. {{active_lorebooks}} and {{lorebook_output}} are placeholders filled in when the prompt is sent.',
     rows: 8,
     defaultText: DEFAULT_LB_MANAGE_PROMPT,
+};
+
+/** Characters and chat edits (phase 3). The prompts are shown trimmed, as the backend uses them. */
+export const CHAR_EDIT_FIELD: FieldDef = {
+    key: 'charEditAIEnabled',
+    kind: 'toggle',
+    label: 'AI character edits',
+    hint: 'Let Copilot propose changes to character cards, and new characters, that you can apply from a card.',
+};
+
+export const CHAR_EDIT_PROMPT_FIELD: FieldDef = {
+    key: 'charEditPrompt',
+    kind: 'defaultText',
+    label: 'Character edit prompt',
+    hint: 'Empty uses the default. {{char_edit_fields}}, {{char_edit_format}} and {{char_create_format}} are placeholders filled in when the prompt is sent.',
+    rows: 8,
+    defaultText: DEFAULT_CHAR_EDIT_DIRECTIVE.trim(),
+};
+
+export const CHAT_EDIT_FIELD: FieldDef = {
+    key: 'chatEditAIEnabled',
+    kind: 'toggle',
+    label: 'AI chat edits',
+    hint: 'Let Copilot propose changes to the roleplay chat itself that you can apply from a card.',
+};
+
+export const CHAT_EDIT_PROMPT_FIELD: FieldDef = {
+    key: 'chatEditPrompt',
+    kind: 'defaultText',
+    label: 'Chat edit prompt',
+    hint: 'Empty uses the default. {{chat_edit_format}} and {{active_chat_ids}} are placeholders filled in when the prompt is sent.',
+    rows: 8,
+    defaultText: DEFAULT_CHAT_EDIT_DIRECTIVE.trim(),
 };
 
 export const SYSTEM_PROMPT_FIELD: FieldDef = { key: 'systemPrompt', kind: 'systemPrompt', label: 'System prompt', hint: 'Instructions for Copilot itself.', rows: 8 };
